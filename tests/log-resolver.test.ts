@@ -87,6 +87,25 @@ describe('resolvedor de logs: saída da call', () => {
     expect(delivered.map((entry) => entry.key).sort()).toEqual(['voice.forced_leave', 'voice.leave']);
   });
 
+  it('saídas simultâneas: a desconexão forçada nomeia todos que saíram, sem apontar um só', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    resolver.submit(candidate('voice.leave', { subjectId: '777000000000000001', channelId: '900', values: { member: '<@B>' } }));
+    await settle();
+    const forced = delivered.find((entry) => entry.key === 'voice.forced_leave');
+    expect(forced?.values['member']).toContain('<@A>');
+    expect(forced?.values['member']).toContain('<@B>');
+  });
+
+  it('uma saída só e uma desconexão: nomeia só quem saiu', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    await settle();
+    expect(delivered[0]?.values['member']).toBe('<@A>');
+  });
+
   it('com audit log indisponível, segue o procedimento padrão', async () => {
     const { resolver, delivered } = setup();
     unavailable = true;

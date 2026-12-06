@@ -15,7 +15,7 @@ O bot posta, num canal escolhido pelo servidor, um embed para cada evento do cat
 ## Limites conhecidos
 
 - O log sai 2 segundos depois do fato nos eventos que têm regra (o resto sai na hora). O que ainda espera a janela quando o bot desliga ou reinicia é perdido.
-- O audit log não aponta a vítima de "desconectado da call" e "movido": a regra prova só que alguém foi desconectado ou movido naquele instante. Duas saídas simultâneas, uma delas forçada, podem ser classificadas na ordem errada.
+- O audit log não aponta a vítima de "desconectado da call" e "movido"; a vítima vem do Gateway (quem saiu ou foi movido). Com uma saída só na janela, o cruzamento é exato. Com várias saídas simultâneas da mesma call e menos desconexões que saídas, o log de desconexão forçada nunca se perde, mas nomeia todos os que saíram juntos, sem apontar um só. Movimentação ainda segue a ordem de chegada.
 - O audit log agrupa apagamentos seguidos numa entrada com contagem. Depois de um reinício, a primeira exclusão por moderador dentro de um grupo antigo pode ser classificada como exclusão do próprio autor.
 - Ler o audit log exige **Ver registro de auditoria**; receber convites criados e excluídos exige permissões de gerenciamento no servidor. Sem elas, os logs afetados seguem o padrão.
 - O silêncio de voz escolhido pelo próprio membro não gera log, só o imposto por moderador. Backup do servidor não faz parte do sistema.

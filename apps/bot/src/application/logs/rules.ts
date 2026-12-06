@@ -130,7 +130,15 @@ const voiceLeave: LogRule = async (candidate, context) => {
   if (removed.state === 'found') return { kind: 'suppress', reason: 'saída da call causada por expulsão ou banimento' };
   // Desconectar não aponta a vítima no audit log: a entrada só prova que alguém foi desconectado agora.
   const disconnected = await lookup(candidate, context, 'member_disconnect');
-  if (disconnected.state === 'found') return entryWith(candidate, actorOf(candidate, context, disconnected), { key: 'voice.forced_leave' });
+  if (disconnected.state === 'found') {
+    // Quem saiu vem do Gateway; o audit log só prova que alguém foi desconectado. Se outras pessoas saíram da
+    // mesma call nesta janela, não dá para saber qual foi a forçada: o log não esconde a desconexão, mas nomeia todos.
+    const together = context.pendingMatching(candidate.guildId, (other) => other !== candidate && other.key === 'voice.leave' && other.channelId === candidate.channelId);
+    const names = together.map((other) => other.values['member']).filter((name): name is string => typeof name === 'string' && name !== '');
+    const member = candidate.values['member'];
+    const values = names.length > 0 && member !== undefined ? { member: `${member} (ou ${names.join(', ')}, que saiu junto — o Discord não informa qual foi desconectado)` } : undefined;
+    return entryWith(candidate, actorOf(candidate, context, disconnected), { key: 'voice.forced_leave', ...(values ? { values } : {}) });
+  }
   return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
 };
 

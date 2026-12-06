@@ -62,6 +62,8 @@ export interface RuleContext {
   claim(guildId: string, match: (candidate: LogCandidate) => boolean): LogCandidate | undefined;
   /** Se há outro candidato do servidor esperando ou em decisão, sem tirá-lo da fila. */
   isPending(guildId: string, match: (candidate: LogCandidate) => boolean): boolean;
+  /** Candidatos do servidor que ainda esperam a janela (ou decidem) e casam, sem tirá-los da fila. */
+  pendingMatching(guildId: string, match: (candidate: LogCandidate) => boolean): readonly LogCandidate[];
   /** Se um log com esta chave e estes ids já foi emitido há pouco. */
   emittedRecently(guildId: string, key: LogEventKey, match: { subjectId?: string; channelId?: string; roleId?: string }): boolean;
 }
@@ -155,6 +157,13 @@ export function createLogResolver(options: LogResolverOptions): LogResolver {
         if (item.candidate.guildId === guildId && match(item.candidate)) return true;
       }
       return false;
+    },
+    pendingMatching(guildId, match) {
+      const found: LogCandidate[] = [];
+      for (const item of pending) {
+        if (item.candidate.guildId === guildId && match(item.candidate)) found.push(item.candidate);
+      }
+      return found;
     },
     emittedRecently(guildId, key, wanted) {
       const cutoff = now() - RECENT_TTL_MS;

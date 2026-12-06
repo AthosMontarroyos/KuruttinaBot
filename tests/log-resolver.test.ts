@@ -98,6 +98,18 @@ describe('resolvedor de logs: saída da call', () => {
     expect(forced?.values['member']).toContain('<@B>');
   });
 
+  it('movimentações simultâneas para a mesma call: o log de movido nomeia todos', async () => {
+    const { resolver, delivered } = setup();
+    record('member_move', { count: 1 });
+    resolver.submit(candidate('voice.move', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    resolver.submit(candidate('voice.move', { subjectId: '777000000000000001', channelId: '900', values: { member: '<@B>' } }));
+    await settle();
+    const moved = delivered.find((entry) => entry.key === 'voice.moved');
+    expect(moved?.values['member']).toContain('<@A>');
+    expect(moved?.values['member']).toContain('<@B>');
+    expect(delivered.filter((entry) => entry.key === 'voice.move')).toHaveLength(1);
+  });
+
   it('uma saída só e uma desconexão: nomeia só quem saiu', async () => {
     const { resolver, delivered } = setup();
     record('member_disconnect', { count: 1 });

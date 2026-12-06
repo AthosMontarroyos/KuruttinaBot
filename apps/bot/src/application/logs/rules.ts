@@ -144,7 +144,14 @@ const voiceLeave: LogRule = async (candidate, context) => {
 
 const voiceMove: LogRule = async (candidate, context) => {
   const moved = await lookup(candidate, context, 'member_move');
-  if (moved.state === 'found') return entryWith(candidate, actorOf(candidate, context, moved), { key: 'voice.moved' });
+  if (moved.state === 'found') {
+    // Igual à desconexão: o audit log não aponta quem foi movido. Se outros foram para a mesma call nesta janela, nomeia todos.
+    const together = context.pendingMatching(candidate.guildId, (other) => other !== candidate && other.key === 'voice.move' && other.channelId === candidate.channelId);
+    const names = together.map((other) => other.values['member']).filter((name): name is string => typeof name === 'string' && name !== '');
+    const member = candidate.values['member'];
+    const values = names.length > 0 && member !== undefined ? { member: `${member} (ou ${names.join(', ')}, que foi para a mesma call — o Discord não informa qual foi movido)` } : undefined;
+    return entryWith(candidate, actorOf(candidate, context, moved), { key: 'voice.moved', ...(values ? { values } : {}) });
+  }
   return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
 };
 

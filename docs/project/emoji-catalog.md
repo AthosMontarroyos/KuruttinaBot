@@ -1,12 +1,12 @@
 # Catálogo de emojis para agentes
 
-O DevOps do GrokBot mantém este arquivo atualizado pelo GitHub. A IA de código consulta o catálogo diretamente no checkout do repositório para escolher emojis nas mensagens, sem pesquisar no R2 ou consultar o Discord para descobrir o inventário.
+O Agente Responsável por Ops (DevOps) mantém este arquivo atualizado pelo GitHub. A IA de código consulta o catálogo diretamente no checkout do repositório para escolher emojis nas mensagens, sem pesquisar no R2 ou consultar o Discord para descobrir o inventário.
 
 ## Catálogo
 
 A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Production, com os nomes exatos do Discord. O resolver compara o nome diferenciando maiúsculas de minúsculas (use `API`, não `api`). As respostas atuais usam 36 desses nomes; os outros 35 ficam reservados para o contexto descrito e ainda não entram nas mensagens. `pendente` indica uso ainda não descrito ou disponibilidade não conferida.
 
-Última conferência pelo GrokBot: Development 2026-11-12; Production 2026-11-12.
+Última conferência pelo Agente Responsável: Development 2026-11-12; Production 2026-11-12.
 
 | Nome | Uso na mensagem | Development | Production |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Pr
 | `GiveHeart` | Agradecimento carinhoso ou ao entregar algo com afeto | disponível | disponível |
 | `heart` | Agradecimento ou carinho | disponível | disponível |
 
-## Atualização pelo GrokBot
+## Atualização pelo Agente Responsável
 
 Após administrar os emojis, atualize este arquivo no GitHub: adicione ou remova entradas, descreva brevemente o uso e marque cada ambiente como `disponível` ou `ausente`. Registre a data da conferência. Use os nomes exatos dos emojis da aplicação KuruttinaBot de cada ambiente; preserve os nomes usados pelo código ou coordene sua alteração com os consumidores.
 
@@ -91,7 +91,7 @@ Documente somente metadados públicos em texto. Imagens continuam no armazenamen
 
 ## Uso pela IA de código
 
-Leia esta tabela ao precisar de emojis. Escolha pelo nome, finalidade e disponibilidade no ambiente da tarefa. Se faltar informação, registre a pendência para o GrokBot e use o resolver, sem iniciar uma busca externa de inventário.
+Leia esta tabela ao precisar de emojis. Escolha pelo nome, finalidade e disponibilidade no ambiente da tarefa. Se faltar informação, registre a pendência para o Agente Responsável e use o resolver, sem iniciar uma busca externa de inventário.
 
 A escolha também segue a [preferência por emojis expressivos](bot-personality.md#preferência-por-emojis-expressivos). Consulte essa orientação antes de trocar reações por símbolos neutros durante uma revisão de personalidade.
 

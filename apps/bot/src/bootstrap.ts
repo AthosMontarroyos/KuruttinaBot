@@ -2,12 +2,17 @@ import { Client, Events, GatewayIntentBits, Options, Partials } from 'discord.js
 import { createDatabase } from '@kuruttina/database';
 import type { ComponentAction, MessageTemplate } from '@kuruttina/message-templates';
 import { createEmojiImportService } from '#bot/application/emojis/importEmoji.js';
+import { createLogConfig } from '#bot/application/logs/config.js';
+import { ownActions } from '#bot/application/logs/ownActions.js';
+import { createLogResolver } from '#bot/application/logs/resolver.js';
+import { LOG_RULES } from '#bot/application/logs/rules.js';
 import { loadCommands } from '#bot/command-system/loadCommands.js';
 import { loadConfig } from '#bot/config.js';
 import { createCentralDeployment } from '#bot/deployments/central.js';
 import { createGuildDeployment } from '#bot/deployments/guild.js';
 import { handleClientReady } from '#bot/events/client/clientReady.js';
 import { handleInteractionCreate } from '#bot/events/interactions/interactionCreate.js';
+import { registerLogEvents } from '#bot/events/logs/logEvents.js';
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
 import { handleMessageCreate } from '#bot/events/messages/messageCreate.js';
 import { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
@@ -15,12 +20,17 @@ import { DeploymentsHandler } from '#bot/handlers/DeploymentsHandler.js';
 import { verifyBotIdentity } from '#bot/infrastructure/discord/identity.js';
 import { createDiscordEmojiAdapter } from '#bot/infrastructure/discord/emojis/emojiAdapter.js';
 import { createEmojiLookup } from '#bot/infrastructure/discord/emojis/emojiLookup.js';
+import { createAuditEvidence } from '#bot/infrastructure/discord/logs/auditEvidence.js';
+import { createLogSender } from '#bot/infrastructure/discord/logs/logSender.js';
 import type { ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
 import { createDeliveryPoller, type DeliveryDatabasePort } from '#bot/infrastructure/discord/messages/deliveryPoller.js';
 import { createProductionEmojiDispatch } from '#bot/infrastructure/github/dispatchProductionEmoji.js';
 import { createDiscordImageDownloader } from '#bot/infrastructure/images/downloadDiscordImage.js';
 import { createSharpEmojiProcessor } from '#bot/infrastructure/images/sharpEmojiProcessor.js';
 import { configureLogger, log } from '#bot/infrastructure/logging/logger.js';
+
+/** Mensagens guardadas por canal para o log de apagadas e editadas. */
+const MESSAGE_CACHE_PER_CHANNEL = 50;
 
 export async function startBot(correlationId: string): Promise<void> {
   const config = loadConfig();
@@ -33,9 +43,17 @@ export async function startBot(correlationId: string): Promise<void> {
     await database.getSettings();
     const commands = await loadCommands(undefined, correlationId);
     client = new Client({
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
-      partials: [Partials.Channel],
-      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
+      intents: [
+        GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent,
+        // Logs do servidor: moderação (banimentos), voz, convites e emojis, figurinhas e efeitos sonoros.
+        GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildInvites, GatewayIntentBits.GuildExpressions,
+      ],
+      // Message: apagar e editar mensagens que não estão em cache ainda chegam ao log (sem o conteúdo).
+      partials: [Partials.Channel, Partials.Message],
+      // O log de mensagens apagadas e editadas mostra o texto só enquanto a mensagem está em cache:
+      // poucas por canal e varridas depois de uma hora, para a memória não crescer.
+      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: MESSAGE_CACHE_PER_CHANNEL }),
+      sweepers: { ...Options.DefaultSweeperSettings, messages: { interval: 600, lifetime: 3600 } },
       allowedMentions: { parse: [], repliedUser: false },
     });
     // Uma única fila. Emojis de servidor usam o client ativo e as mesmas
@@ -90,6 +108,19 @@ export async function startBot(correlationId: string): Promise<void> {
     client.on(Events.MessageCreate, (message) => { void handleMessageCreate(message, commandsHandler); });
     client.on(Events.GuildMemberAdd, (member) => { void handleMemberEvent('join', member, database); });
     client.on(Events.GuildMemberRemove, (member) => { void handleMemberEvent('leave', member, database); });
+    // Logs do servidor: o Gateway só descreve os fatos; o resolvedor decide qual log é o certo e o remetente o entrega.
+    const logConfig = createLogConfig(database, (error) => log('error', 'log_config_failed', { correlationId, errorName: error instanceof Error ? error.name : 'UnknownError' }));
+    const logSender = createLogSender(client, logConfig);
+    const logResolver = createLogResolver({
+      rules: LOG_RULES,
+      evidence: createAuditEvidence(client),
+      ownActions,
+      botUserId: () => client?.user?.id,
+      deliver: (entry) => logSender.send(entry),
+      onRuleError: (key, error) => log('error', 'log_rule_failed', { correlationId, eventKey: key, errorName: error instanceof Error ? error.name : 'UnknownError' }),
+      onSuppressed: (key, reason) => log('info', 'log_suppressed', { correlationId, eventKey: key, reason }),
+    });
+    registerLogEvents(client, logResolver, logConfig);
     log('info', 'events_loaded', {
       count: 5,
       events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove].join(', '),
@@ -108,6 +139,8 @@ export async function startBot(correlationId: string): Promise<void> {
         try {
           // Stop admission first, let accepted commands finish while Discord remains connected.
           deliveryPoller.stop();
+          logResolver.stop();
+          logSender.stop();
           await commandsHandler.stop();
           await client?.destroy();
           await database.close();

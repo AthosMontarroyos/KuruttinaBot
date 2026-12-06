@@ -1,0 +1,284 @@
+import {
+  ChannelType, Events,
+  type Channel, type Client, type GuildBan, type GuildChannel, type GuildEmoji, type GuildMember, type GuildSoundboardSound, type GuildTextBasedChannel, type Invite,
+  type Message, type NonThreadGuildBasedChannel, type PartialGuildMember, type PartialMessage, type PartialSoundboardSound, type ReadonlyCollection, type Role, type Sticker, type VoiceState,
+} from 'discord.js';
+import type { LogConfig } from '#bot/application/logs/config.js';
+import type { LogResolver } from '#bot/application/logs/resolver.js';
+import type { LogActor, LogCandidate } from '#bot/application/logs/types.js';
+import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
+import { log } from '#bot/infrastructure/logging/logger.js';
+
+const user = (id: string): LogActor => ({ kind: 'user', id });
+const mention = (id: string): string => `<@${id}>`;
+const channelMention = (id: string): string => `<#${id}>`;
+const roleMention = (id: string): string => `<@&${id}>`;
+const relative = (timestamp: number): string => `<t:${Math.floor(timestamp / 1000)}:R>`;
+const absolute = (timestamp: number): string => `<t:${Math.floor(timestamp / 1000)}:f>`;
+const hex = (color: number): string => (color === 0 ? 'Padrão' : `#${color.toString(16).padStart(6, '0')}`);
+
+const CHANNEL_TYPES: Readonly<Partial<Record<ChannelType, string>>> = {
+  [ChannelType.GuildText]: 'Texto', [ChannelType.GuildVoice]: 'Voz', [ChannelType.GuildCategory]: 'Categoria',
+  [ChannelType.GuildAnnouncement]: 'Anúncios', [ChannelType.GuildStageVoice]: 'Palco', [ChannelType.GuildForum]: 'Fórum',
+  [ChannelType.GuildMedia]: 'Mídia',
+};
+const channelType = (channel: { type: ChannelType }): string => CHANNEL_TYPES[channel.type] ?? 'Canal';
+
+/** Linha "Campo: antes → depois" quando o valor mudou. */
+function change(label: string, before: unknown, after: unknown): string | undefined {
+  const show = (value: unknown): string => (value === null || value === undefined || value === '' ? 'nenhum' : typeof value === 'boolean' ? (value ? 'sim' : 'não') : String(value));
+  return before === after ? undefined : `${label}: ${show(before)} → ${show(after)}`;
+}
+const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.filter((line): line is string => line !== undefined);
+
+/**
+ * Registra no Gateway os eventos que viram logs do servidor. Cada tratador só descreve o fato
+ * (candidato); quem decide qual log é o certo é o resolvedor. Nunca lança: falha vira linha no
+ * logger interno, sem conteúdo nem nomes.
+ */
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig): void {
+  function submit(candidate: LogCandidate): void {
+    // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
+    void config.isActive(candidate.guildId).then((active) => { if (active) resolver.submit(candidate); }).catch(() => undefined);
+  }
+
+  /** Executa o tratador de um evento, isolando falha para não derrubar os demais. */
+  function on<Args extends unknown[]>(event: string, handler: (...args: Args) => void): void {
+    client.on(event, (...args: unknown[]) => {
+      try {
+        handler(...(args as Args));
+      } catch (error: unknown) {
+        log('error', 'log_event_failed', { event, errorName: error instanceof Error ? error.name : 'UnknownError' });
+      }
+    });
+  }
+
+  const base = (key: LogCandidate['key'], guildId: string, extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): LogCandidate => ({ key, guildId, at: Date.now(), ...extra });
+
+  // Membros e moderação
+  on(Events.GuildMemberAdd, (member: GuildMember) => {
+    const app = member.user.bot;
+    submit(base(app ? 'app.add' : 'member.join', member.guild.id, {
+      subjectId: member.id,
+      ...(app ? {} : { actor: user(member.id) }),
+      values: { member: mention(member.id), accountAge: relative(member.user.createdTimestamp), memberCount: String(member.guild.memberCount) },
+      footer: `ID do ${app ? 'aplicativo' : 'membro'}: ${member.id}`,
+    }));
+  });
+
+  on(Events.GuildMemberRemove, (member: GuildMember | PartialGuildMember) => {
+    const app = member.user.bot;
+    const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map((role) => roleMention(role.id)).join(' ');
+    submit(base(app ? 'app.remove' : 'member.leave', member.guild.id, {
+      subjectId: member.id,
+      ...(app ? {} : { actor: user(member.id) }),
+      values: { member: mention(member.id), ...(member.joinedTimestamp ? { joinedAt: relative(member.joinedTimestamp) } : {}), ...(roles ? { roles } : {}) },
+      footer: `ID do ${app ? 'aplicativo' : 'membro'}: ${member.id}`,
+    }));
+  });
+
+  on(Events.GuildMemberUpdate, (before: GuildMember | PartialGuildMember, after: GuildMember) => {
+    const guildId = after.guild.id;
+    const common = { subjectId: after.id, footer: `ID do membro: ${after.id}` };
+    const member = mention(after.id);
+    if (!before.partial) {
+      if (before.nickname !== after.nickname) {
+        const key = before.nickname === null ? 'member.nickname_set' : after.nickname === null ? 'member.nickname_reset' : 'member.nickname_changed';
+        submit(base(key, guildId, { ...common, values: { member, ...(before.nickname ? { before: before.nickname } : {}), ...(after.nickname ? { after: after.nickname } : {}) } }));
+      }
+      for (const role of after.roles.cache.values()) {
+        if (before.roles.cache.has(role.id)) continue;
+        submit(base('member.role_add', guildId, { ...common, roleId: role.id, values: { member, role: roleMention(role.id) }, meta: { managed: role.managed } }));
+      }
+      for (const role of before.roles.cache.values()) {
+        if (after.roles.cache.has(role.id)) continue;
+        submit(base('member.role_remove', guildId, { ...common, roleId: role.id, values: { member, role: roleMention(role.id) }, meta: { managed: role.managed } }));
+      }
+    }
+    const was = before.communicationDisabledUntilTimestamp;
+    const now = after.communicationDisabledUntilTimestamp;
+    if (now !== null && now > Date.now() && now !== was) {
+      submit(base('moderation.timeout', guildId, { ...common, values: { member, until: `${absolute(now)} (${relative(now)})` } }));
+    } else if (was !== null && now === null) {
+      submit(base('moderation.untimeout', guildId, { ...common, actor: user(after.id), values: { member }, meta: { previousUntil: was } }));
+    }
+  });
+
+  on(Events.GuildBanAdd, (ban: GuildBan) => {
+    submit(base('moderation.ban', ban.guild.id, { subjectId: ban.user.id, values: { member: mention(ban.user.id), ...(ban.reason ? { reason: ban.reason } : {}) }, footer: `ID do usuário: ${ban.user.id}` }));
+  });
+  on(Events.GuildBanRemove, (ban: GuildBan) => {
+    submit(base('moderation.unban', ban.guild.id, { subjectId: ban.user.id, values: { member: mention(ban.user.id) }, footer: `ID do usuário: ${ban.user.id}` }));
+  });
+
+  // Mensagens
+  on(Events.MessageDelete, (message: Message | PartialMessage) => {
+    if (!message.guildId || message.author?.id === client.user?.id) return;
+    const content = message.partial ? 'Conteúdo indisponível' : message.content === '' ? 'Sem texto' : message.content;
+    const attachments = [...message.attachments.values()].map((file) => file.name).join(', ');
+    submit(base('message.delete', message.guildId, {
+      ...(message.author ? { subjectId: message.author.id, actor: user(message.author.id) } : {}),
+      channelId: message.channelId,
+      values: { ...(message.author ? { author: mention(message.author.id) } : {}), channel: channelMention(message.channelId), content, ...(attachments ? { attachments } : {}) },
+      footer: `ID da mensagem: ${message.id}`,
+    }));
+  });
+
+  on(Events.MessageUpdate, (before: Message | PartialMessage, after: Message | PartialMessage) => {
+    if (!after.guildId || after.author?.bot || before.content === null || after.content === null || before.content === after.content) return;
+    submit(base('message.edit', after.guildId, {
+      ...(after.author ? { subjectId: after.author.id, actor: user(after.author.id) } : {}),
+      channelId: after.channelId,
+      values: { ...(after.author ? { author: mention(after.author.id) } : {}), channel: channelMention(after.channelId), before: before.content || 'Sem texto', after: after.content || 'Sem texto', link: after.url },
+      footer: `ID da mensagem: ${after.id}`,
+    }));
+  });
+
+  on(Events.MessageBulkDelete, (messages: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel) => {
+    const cached = messages.filter((message) => !message.partial).size;
+    submit(base('message.bulk_delete', channel.guildId, { channelId: channel.id, values: { channel: channelMention(channel.id), count: String(messages.size), cached: String(cached) }, footer: `ID do canal: ${channel.id}` }));
+  });
+
+  // Voz
+  on(Events.VoiceStateUpdate, (before: VoiceState, after: VoiceState) => {
+    const guildId = after.guild.id;
+    const memberId = after.id;
+    const member = mention(memberId);
+    const common = { subjectId: memberId, footer: `ID do membro: ${memberId}` };
+    const self = { actor: user(memberId) };
+    const channelId = after.channelId ?? before.channelId ?? undefined;
+    if (before.channelId === null && after.channelId !== null) {
+      submit(base('voice.join', guildId, { ...common, ...self, channelId: after.channelId, values: { member, channel: channelMention(after.channelId) } }));
+    } else if (before.channelId !== null && after.channelId === null) {
+      submit(base('voice.leave', guildId, { ...common, ...self, channelId: before.channelId, values: { member, channel: channelMention(before.channelId) } }));
+    } else if (before.channelId !== after.channelId && before.channelId !== null && after.channelId !== null) {
+      submit(base('voice.move', guildId, { ...common, ...self, channelId: after.channelId, values: { member, from: channelMention(before.channelId), to: channelMention(after.channelId) } }));
+    }
+    // Silêncio imposto por moderador. O silêncio que o próprio membro escolhe não gera log.
+    if (before.serverMute !== after.serverMute && channelId) {
+      submit(base(after.serverMute ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Microfone' } }));
+    }
+    if (before.serverDeaf !== after.serverDeaf && channelId) {
+      submit(base(after.serverDeaf ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Áudio' } }));
+    }
+    if (Boolean(before.streaming) !== Boolean(after.streaming) && channelId) {
+      submit(base(after.streaming ? 'voice.stream_start' : 'voice.stream_stop', guildId, { ...common, ...self, channelId, values: { member, channel: channelMention(channelId) } }));
+    }
+    if (after.channel?.type === ChannelType.GuildStageVoice && before.channelId === after.channelId && before.suppress !== after.suppress) {
+      const stage = channelMention(after.channelId ?? '');
+      if (before.suppress && !after.suppress) {
+        // Quem pediu a palavra e foi aceito foi autorizado; quem subiu sem pedir foi convidado ou é moderador.
+        const authorized = before.requestToSpeakTimestamp !== null;
+        submit(base(authorized ? 'voice.stage_authorized' : 'voice.stage_join', guildId, { ...common, ...(authorized ? {} : self), channelId: after.channelId ?? '', values: { member, channel: stage } }));
+      } else if (!before.suppress && after.suppress) {
+        submit(base('voice.stage_leave', guildId, { ...common, ...self, channelId: after.channelId ?? '', values: { member, channel: stage } }));
+      }
+    }
+  });
+
+  // Canais
+  const parentName = (channel: GuildChannel | NonThreadGuildBasedChannel): string => ('parent' in channel && channel.parent ? channel.parent.name : '');
+  on(Events.ChannelCreate, (channel: GuildChannel) => {
+    submit(base('channel.create', channel.guildId, { channelId: channel.id, values: { channel: channelMention(channel.id), name: channel.name, type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
+  });
+  on(Events.ChannelDelete, (channel: Channel) => {
+    if (channel.isDMBased() || channel.isThread()) return;
+    submit(base('channel.delete', channel.guildId, { channelId: channel.id, values: { name: channel.name, type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
+  });
+  on(Events.ChannelUpdate, (before: Channel, after: Channel) => {
+    if (before.isDMBased() || after.isDMBased() || before.isThread() || after.isThread()) return;
+    const guildId = after.guildId;
+    const text = before.isTextBased() && after.isTextBased() && 'topic' in before && 'topic' in after;
+    const lines = present([
+      change('Nome', before.name, after.name),
+      text ? change('Tópico', before.topic, after.topic) : undefined,
+      'nsfw' in before && 'nsfw' in after ? change('Conteúdo sensível', before.nsfw, after.nsfw) : undefined,
+      'rateLimitPerUser' in before && 'rateLimitPerUser' in after ? change('Modo lento (s)', before.rateLimitPerUser, after.rateLimitPerUser) : undefined,
+      'bitrate' in before && 'bitrate' in after ? change('Taxa de bits', before.bitrate, after.bitrate) : undefined,
+      'userLimit' in before && 'userLimit' in after ? change('Limite de usuários', before.userLimit, after.userLimit) : undefined,
+      change('Categoria', parentName(before), parentName(after)),
+    ]);
+    if (lines.length > 0) {
+      submit(base('channel.update', guildId, { channelId: after.id, values: { channel: channelMention(after.id), changes: lines.join('\n') }, footer: `ID do canal: ${after.id}` }));
+    }
+    // Permissões: um log por cargo ou membro cujo par permitir/negar mudou.
+    const ids = new Set([...before.permissionOverwrites.cache.keys(), ...after.permissionOverwrites.cache.keys()]);
+    for (const id of ids) {
+      const previous = before.permissionOverwrites.cache.get(id);
+      const current = after.permissionOverwrites.cache.get(id);
+      const changes = overwriteChanges(
+        { allow: previous?.allow.bitfield ?? 0n, deny: previous?.deny.bitfield ?? 0n },
+        { allow: current?.allow.bitfield ?? 0n, deny: current?.deny.bitfield ?? 0n },
+      );
+      if (changes.length === 0) continue;
+      const target = (current ?? previous)?.type === 0 ? roleMention(id) : mention(id);
+      submit(base('channel.permissions', guildId, { channelId: after.id, values: { channel: channelMention(after.id), target, changes: changes.join('\n') }, footer: `ID do canal: ${after.id}` }));
+    }
+  });
+
+  // Cargos
+  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: role.name, color: hex(role.color) });
+  const roleMeta = (role: Role): Record<string, unknown> => ({ managed: role.managed, ...(role.tags?.botId ? { botId: role.tags.botId } : {}) });
+  on(Events.GuildRoleCreate, (role: Role) => {
+    submit(base('role.create', role.guild.id, { roleId: role.id, values: roleValues(role), meta: roleMeta(role), footer: `ID do cargo: ${role.id}`, ...(role.tags?.botId ? { subjectId: role.tags.botId } : {}) }));
+  });
+  on(Events.GuildRoleDelete, (role: Role) => {
+    submit(base('role.delete', role.guild.id, { roleId: role.id, values: roleValues(role), meta: roleMeta(role), footer: `ID do cargo: ${role.id}`, ...(role.tags?.botId ? { subjectId: role.tags.botId } : {}) }));
+  });
+  on(Events.GuildRoleUpdate, (before: Role, after: Role) => {
+    const lines = [
+      ...present([change('Nome', before.name, after.name), before.color !== after.color ? `Cor: ${hex(before.color)} → ${hex(after.color)}` : undefined,
+        change('Separado na lista', before.hoist, after.hoist), change('Mencionável', before.mentionable, after.mentionable)]),
+      ...rolePermissionChanges(before.permissions.bitfield, after.permissions.bitfield),
+    ];
+    if (lines.length === 0) return;
+    submit(base('role.update', after.guild.id, { roleId: after.id, values: { role: roleMention(after.id), changes: lines.join('\n') }, footer: `ID do cargo: ${after.id}` }));
+  });
+
+  // Servidor: emojis, figurinhas, efeitos sonoros e convites
+  on(Events.GuildEmojiCreate, (emoji: GuildEmoji) => {
+    submit(base('emoji.create', emoji.guild.id, { subjectId: emoji.id, values: { name: emoji.name ?? '', emoji: emoji.toString() }, footer: `ID do emoji: ${emoji.id}` }));
+  });
+  on(Events.GuildEmojiDelete, (emoji: GuildEmoji) => {
+    submit(base('emoji.delete', emoji.guild.id, { subjectId: emoji.id, values: { name: emoji.name ?? '' }, footer: `ID do emoji: ${emoji.id}` }));
+  });
+  on(Events.GuildEmojiUpdate, (before: GuildEmoji, after: GuildEmoji) => {
+    if (before.name === after.name) return;
+    submit(base('emoji.update', after.guild.id, { subjectId: after.id, values: { emoji: after.toString(), before: before.name ?? '', after: after.name ?? '' }, footer: `ID do emoji: ${after.id}` }));
+  });
+  on(Events.GuildStickerCreate, (sticker: Sticker) => {
+    if (!sticker.guildId) return;
+    submit(base('sticker.create', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
+  });
+  on(Events.GuildStickerDelete, (sticker: Sticker) => {
+    if (!sticker.guildId) return;
+    submit(base('sticker.delete', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
+  });
+  on(Events.GuildSoundboardSoundCreate, (sound: GuildSoundboardSound) => {
+    submit(base('soundboard.create', sound.guildId, { subjectId: sound.soundId, ...(sound.user ? { actor: user(sound.user.id) } : {}), values: { name: sound.name, ...(sound.emoji ? { emoji: sound.emoji.toString() } : {}) }, footer: `ID do efeito: ${sound.soundId}` }));
+  });
+  on(Events.GuildSoundboardSoundDelete, (sound: GuildSoundboardSound | PartialSoundboardSound) => {
+    if (!sound.guildId) return;
+    submit(base('soundboard.delete', sound.guildId, { subjectId: sound.soundId, values: { name: sound.name ?? 'indisponível' }, footer: `ID do efeito: ${sound.soundId}` }));
+  });
+  on(Events.GuildSoundboardSoundUpdate, (before: GuildSoundboardSound | null, after: GuildSoundboardSound) => {
+    const lines = present([change('Nome', before?.name, after.name), change('Volume', before?.volume, after.volume), change('Emoji', before?.emoji?.toString(), after.emoji?.toString())]);
+    if (lines.length === 0) return;
+    submit(base('soundboard.update', after.guildId, { subjectId: after.soundId, values: { name: after.name, changes: lines.join('\n') }, footer: `ID do efeito: ${after.soundId}` }));
+  });
+  on(Events.InviteCreate, (invite: Invite) => {
+    const guildId = invite.guild?.id;
+    if (!guildId || !invite.channelId) return;
+    submit(base('invite.create', guildId, {
+      channelId: invite.channelId,
+      ...(invite.inviter ? { actor: user(invite.inviter.id) } : {}),
+      values: { code: invite.code, channel: channelMention(invite.channelId), expires: invite.expiresTimestamp ? relative(invite.expiresTimestamp) : 'Nunca', maxUses: invite.maxUses ? String(invite.maxUses) : 'Ilimitado' },
+      footer: `Código: ${invite.code}`,
+    }));
+  });
+  on(Events.InviteDelete, (invite: Invite) => {
+    const guildId = invite.guild?.id;
+    if (!guildId) return;
+    submit(base('invite.delete', guildId, { ...(invite.channelId ? { channelId: invite.channelId } : {}), values: { code: invite.code, ...(invite.channelId ? { channel: channelMention(invite.channelId) } : {}) }, footer: `Código: ${invite.code}` }));
+  });
+}

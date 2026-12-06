@@ -1,5 +1,5 @@
 import type { LogEventKey } from './events.js';
-import type { EmbedLevel } from '#bot/command-system/embedColors.js';
+import type { EmbedLevel } from '#bot/application/messages/embedColors.js';
 
 /** Quem executou a ação. `discord` é o próprio Discord (cargos gerenciados); `unknown` não foi identificado. */
 export type LogActor =

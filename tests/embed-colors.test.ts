@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBED_COLORS, embedColor } from '../apps/bot/src/command-system/embedColors.js';
+import { EMBED_COLORS, embedColor } from '../apps/bot/src/application/messages/embedColors.js';
 
 describe('cores dos embeds', () => {
   it('usa inteiros válidos de cor do Discord', () => {

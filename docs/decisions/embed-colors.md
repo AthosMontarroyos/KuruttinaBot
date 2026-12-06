@@ -1,6 +1,6 @@
 # Cores dos embeds
 
-Status — 6 de dezembro de 2026: aprovada pelo responsável pelo projeto durante o planejamento do sistema de logs do servidor. Vale para todos os embeds do bot (comandos, ajuda, templates sem cor própria e logs). A definição fica em `apps/bot/src/command-system/embedColors.ts`.
+Status — 6 de dezembro de 2026: aprovada pelo responsável pelo projeto durante o planejamento do sistema de logs do servidor. Vale para todos os embeds do bot (comandos, ajuda, templates sem cor própria e logs). A definição fica em `apps/bot/src/application/messages/embedColors.ts`.
 
 ## Decisão
 

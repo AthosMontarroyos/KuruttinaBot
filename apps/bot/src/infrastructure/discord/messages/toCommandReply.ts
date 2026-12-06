@@ -1,7 +1,7 @@
 import { ButtonStyle, ComponentType } from 'discord.js';
 import type { APIActionRowComponent, APIButtonComponent, APIEmbed, APIMessageComponentEmoji, APIStringSelectComponent } from 'discord.js';
 import type { MessageTemplate, TemplateButton, TemplateEmbed, TemplateSelectMenu } from '@kuruttina/message-templates';
-import { EMBED_COLORS } from '#bot/command-system/embedColors.js';
+import { EMBED_COLORS } from '#bot/application/messages/embedColors.js';
 import type { CommandReply } from '#bot/command-system/types.js';
 
 /** Cor padrão dos embeds quando o template não define uma. */

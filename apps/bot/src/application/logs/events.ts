@@ -1,4 +1,4 @@
-import type { EmbedLevel } from '#bot/command-system/embedColors.js';
+import type { EmbedLevel } from '#bot/application/messages/embedColors.js';
 
 /** Categorias de log. O site agrupa a configuração por elas. */
 export const LOG_CATEGORIES = ['members', 'moderation', 'messages', 'voice', 'channels', 'roles', 'server'] as const;

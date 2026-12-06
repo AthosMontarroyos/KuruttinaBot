@@ -9,7 +9,7 @@ import {
   type APIEmbedField,
   type APIMessageComponentEmoji,
 } from 'discord.js';
-import { EMBED_COLORS } from './embedColors.js';
+import { EMBED_COLORS } from '#bot/application/messages/embedColors.js';
 import { withEmojis } from './responses.js';
 import type { CommandReply } from './types.js';
 

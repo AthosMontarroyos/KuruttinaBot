@@ -166,6 +166,10 @@ Na consulta de emoji, a resposta é só o embed. `ID` nomeia Identidade e `photo
 
 Negação de permissão permanece quase igual de propósito: o tom não suaviza nem provoca quando o acesso é recusado.
 
+## Logs do servidor
+
+Os embeds de log postados no canal escolhido pelo servidor são mensagens do bot dirigidas ao usuário: seguem a regra de emoji (primeiro emoji com alternativa Unicode, complementos opcionais) e o tom claro e sereno. O texto é descritivo e neutro, em terceira pessoa ("Fulano entrou no servidor."), sem charme no corpo. O autor da ação fica no slot de autor do embed; o alvo, na frase e no campo Membro. Quando o responsável não pôde ser provado, o embed diz "Autor não identificado" em vez de supor. As falas, os emojis e os campos de cada evento estão em `apps/bot/src/application/logs/events.ts`, a fonte única; a decisão está em [logs do servidor](../decisions/server-logs.md). Os emojis `voice` e `stage` são usados como complemento e ainda não constam no [catálogo](emoji-catalog.md).
+
 ## Fora deste escopo
 
 Logs de terminal em `apps/bot/src/infrastructure/logging/terminalFormatter.ts` e as demais mensagens estritamente operacionais continuam neutros, conforme os [logs humanos do bot](../decisions/human-readable-bot-logs.md). A descrição de slash command (`setDescription`) também fica neutra e curta: a personalidade vale para a resposta, não para o catálogo de comandos. `acknowledge()` só aciona o indicador nativo de carregamento do Discord.

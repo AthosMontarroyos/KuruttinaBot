@@ -1,6 +1,5 @@
 import type { APIEmbed, APIEmbedField } from 'discord.js';
-import { embedColor } from '#bot/command-system/embedColors.js';
-import { withEmojis } from '#bot/command-system/responses.js';
+import { embedColor } from '#bot/application/messages/embedColors.js';
 import { LOG_EVENTS, type LogEventDefinition } from './events.js';
 import type { LogEntry } from './types.js';
 
@@ -32,6 +31,11 @@ export function emojiNamesOf(definition: LogEventDefinition): string[] {
   return [...names];
 }
 
+/** Junta as partes não vazias com um espaço: emoji indisponível some sem deixar espaço sobrando. */
+function join(...parts: string[]): string {
+  return parts.filter((part) => part !== '').join(' ');
+}
+
 function truncate(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, Math.max(0, limit - 1))}…`;
 }
@@ -57,7 +61,7 @@ export function renderLogEmbed({ entry, author, emojis }: RenderLogInput): APIEm
   const definition: LogEventDefinition = LOG_EVENTS[entry.key];
   const emoji = (name: string | undefined): string => (name === undefined ? '' : emojis[name] ?? '');
 
-  const title = truncate(withEmojis(...definition.emojis.map(emoji), definition.title), MAX_TITLE);
+  const title = truncate(join(...definition.emojis.map(emoji), definition.title), MAX_TITLE);
   // Na frase, valor ausente vira "Indisponível": a frase não pode sumir inteira.
   const description = truncate(definition.phrase.replace(PLACEHOLDER, (_, name: string) => {
     const value = entry.values[name];
@@ -69,7 +73,7 @@ export function renderLogEmbed({ entry, author, emojis }: RenderLogInput): APIEm
     const value = fill(field.value, entry.values);
     if (value === null) continue;
     fields.push({
-      name: truncate(withEmojis(emoji(field.emoji), field.name), MAX_FIELD_NAME),
+      name: truncate(join(emoji(field.emoji), field.name), MAX_FIELD_NAME),
       value: truncate(value, MAX_FIELD_VALUE),
       ...(field.inline ? { inline: true } : {}),
     });

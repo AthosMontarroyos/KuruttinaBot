@@ -105,6 +105,17 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted[3]).toMatchObject({ values: { kind: 'Microfone' } });
   });
 
+  it('entrar ou sair da call não vira silêncio removido, mesmo com o estado anterior vazio', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    const state = (channelId: string | null, mute: boolean | null) => ({ id: userId, guild, channelId, channel: null, serverMute: mute, serverDeaf: mute, streaming: false, suppress: false, requestToSpeakTimestamp: null });
+    await emit(Events.VoiceStateUpdate, state(null, null), state('10', false));
+    await emit(Events.VoiceStateUpdate, state('10', true), state(null, null));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave']);
+    await emit(Events.VoiceStateUpdate, state('10', true), state('10', false));
+    expect(submitted.slice(2).map((candidate) => candidate.values['kind'])).toEqual(['Microfone', 'Áudio']);
+  });
+
   it('palco: pedir a palavra e ser aceito é autorização; subir sem pedir é entrada no palco', async () => {
     const { submitted, emit } = setup();
     const guild = { id: guildId };

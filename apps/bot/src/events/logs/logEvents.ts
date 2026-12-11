@@ -219,11 +219,13 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     } else if (before.channelId !== after.channelId && before.channelId !== null && after.channelId !== null) {
       submit(base('voice.move', guildId, { ...common, ...self, channelId: after.channelId, values: { member, from: channelMention(before.channelId), to: channelMention(after.channelId) } }));
     }
-    // Silêncio imposto por moderador. O silêncio que o próprio membro escolhe não gera log.
-    if (before.serverMute !== after.serverMute && channelId) {
+    // Silêncio imposto por moderador. O silêncio que o próprio membro escolhe não gera log. Ao entrar ou sair da call o
+    // estado anterior (ou o novo) vem vazio, e isso não é mudança de silêncio.
+    const inCall = before.channelId !== null && after.channelId !== null;
+    if (inCall && before.serverMute !== after.serverMute && channelId) {
       submit(base(after.serverMute ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Microfone' } }));
     }
-    if (before.serverDeaf !== after.serverDeaf && channelId) {
+    if (inCall && before.serverDeaf !== after.serverDeaf && channelId) {
       submit(base(after.serverDeaf ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Áudio' } }));
     }
     if (Boolean(before.streaming) !== Boolean(after.streaming) && channelId) {

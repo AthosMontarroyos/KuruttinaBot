@@ -223,23 +223,13 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     // estado anterior (ou o novo) vem vazio, e isso não é mudança de silêncio.
     const inCall = before.channelId !== null && after.channelId !== null;
     if (inCall && before.serverMute !== after.serverMute && channelId) {
-      submit(base(after.serverMute ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Microfone' } }));
+      submit(base(after.serverMute ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, channel: channelMention(channelId) } }));
     }
     if (inCall && before.serverDeaf !== after.serverDeaf && channelId) {
-      submit(base(after.serverDeaf ? 'voice.muted' : 'voice.unmuted', guildId, { ...common, channelId, values: { member, kind: 'Áudio' } }));
+      submit(base(after.serverDeaf ? 'voice.deafened' : 'voice.undeafened', guildId, { ...common, channelId, values: { member, channel: channelMention(channelId) } }));
     }
     if (Boolean(before.streaming) !== Boolean(after.streaming) && channelId) {
       submit(base(after.streaming ? 'voice.stream_start' : 'voice.stream_stop', guildId, { ...common, ...self, channelId, values: { member, channel: channelMention(channelId) } }));
-    }
-    if (after.channel?.type === ChannelType.GuildStageVoice && before.channelId === after.channelId && before.suppress !== after.suppress) {
-      const stage = channelMention(after.channelId ?? '');
-      if (before.suppress && !after.suppress) {
-        // Quem pediu a palavra e foi aceito foi autorizado; quem subiu sem pedir foi convidado ou é moderador.
-        const authorized = before.requestToSpeakTimestamp !== null;
-        submit(base(authorized ? 'voice.stage_authorized' : 'voice.stage_join', guildId, { ...common, ...(authorized ? {} : self), channelId: after.channelId ?? '', values: { member, channel: stage } }));
-      } else if (!before.suppress && after.suppress) {
-        submit(base('voice.stage_leave', guildId, { ...common, ...self, channelId: after.channelId ?? '', values: { member, channel: stage } }));
-      }
     }
   });
 

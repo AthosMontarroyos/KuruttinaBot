@@ -88,6 +88,10 @@ describe('Gateway para candidatos de log', () => {
     await emit(Events.MessageDelete, { ...partial, partial: false, content: 'x', author: { id: botUserId } });
     await emit(Events.MessageBulkDelete, new Collection([['1', partial]]), { id: '77', guildId });
     expect(submitted).toEqual([]);
+    // Mensagem de outra pessoa num canal de log continua registrada.
+    await emit(Events.MessageDelete, { ...partial, partial: false, content: 'oi', author: { id: userId } });
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['message.delete']);
+    submitted.length = 0;
     await emit(Events.MessageDelete, { ...partial, channelId: '3' });
     await emit(Events.MessageBulkDelete, new Collection([['1', partial]]), { id: '3', guildId });
     await new Promise((resolve) => setImmediate(resolve));

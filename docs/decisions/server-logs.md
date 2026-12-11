@@ -14,7 +14,7 @@ O bot posta, num canal escolhido pelo servidor, um embed para cada evento do cat
 - **O mesmo fato nunca vira dois logs.** O Gateway só descreve o que viu (candidato); o resolvedor espera uma janela curta (1 s) para consultar o audit log e escolhe o log certo. Sem regra para o evento, ele sai na hora. Sem evidência, ou com o audit log indisponível, vale o log padrão e nunca se afirma o que não foi provado.
 - **Cores**: [cores dos embeds](embed-colors.md). Cada evento tem um nível; uma regra pode sobrescrevê-lo.
 
-- **Apagar um log do bot não gera log.** Mensagens do próprio bot são ignoradas, e também qualquer exclusão (e apagamento em massa) dentro de um canal configurado para receber logs, porque um log antigo pode já ter saído do cache e chegar sem autor. Sem isso, apagar um log geraria "Mensagem apagada" no mesmo canal, que apagado geraria outro. Consequência: mensagens de pessoas apagadas num canal de log também não são registradas.
+- **Apagar um log do bot não gera log.** Mensagens do próprio bot são ignoradas, e, num canal configurado para receber logs, também a exclusão (ou apagamento em massa) de mensagem sem autor conhecido, porque um log antigo pode já ter saído do cache. Sem isso, apagar um log geraria "Mensagem apagada" no mesmo canal, que apagado geraria outro. Mensagem de outra pessoa apagada num canal de log continua registrada.
 
 ## Limites conhecidos
 

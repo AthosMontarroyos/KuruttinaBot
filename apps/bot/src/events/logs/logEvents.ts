@@ -6,7 +6,7 @@ import {
 import type { LogConfig } from '#bot/application/logs/config.js';
 import type { LogResolver } from '#bot/application/logs/resolver.js';
 import type { LogActor, LogCandidate } from '#bot/application/logs/types.js';
-import type { AttachmentStore } from '#bot/infrastructure/discord/logs/attachmentStore.js';
+import type { AttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -37,7 +37,7 @@ const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.fi
  * (candidato); quem decide qual log é o certo é o resolvedor. Nunca lança: falha vira linha no
  * logger interno, sem conteúdo nem nomes.
  */
-export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentStore): void {
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier): void {
   function submit(candidate: LogCandidate): void {
     // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
     void config.isActive(candidate.guildId).then((active) => { if (active) resolver.submit(candidate); }).catch(() => undefined);
@@ -160,9 +160,6 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Mensagens
-  // Guarda as imagens enviadas, por pouco tempo, para mostrá-las se a mensagem for apagada.
-  on(Events.MessageCreate, (message: Message) => { attachments.remember(message); });
-
   on(Events.MessageDelete, (message: Message | PartialMessage) => {
     if (!message.guildId || message.author?.id === client.user?.id) return;
     const guildId = message.guildId;
@@ -171,7 +168,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const reference = message.reference?.messageId;
     const replyTo = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
     void (async () => {
-      // A imagem já guardada sai na hora; sem ela, tenta baixar do Discord antes que o arquivo suma.
+      // As imagens são copiadas agora, antes que o arquivo suma, e seguem só no log; nada fica guardado.
       const kept = await attachments.collect(message);
       submit({
         ...base('message.delete', guildId, {

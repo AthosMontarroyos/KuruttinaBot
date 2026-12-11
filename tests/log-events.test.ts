@@ -5,14 +5,14 @@ import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
 import { registerLogEvents } from '../apps/bot/src/events/logs/logEvents.js';
-import type { AttachmentStore } from '../apps/bot/src/infrastructure/discord/logs/attachmentStore.js';
+import type { AttachmentCopier } from '../apps/bot/src/infrastructure/discord/logs/attachmentCopier.js';
 import { overwriteChanges, rolePermissionChanges } from '../apps/bot/src/infrastructure/discord/logs/permissionNames.js';
 
 const guildId = '1422623678205657160';
 const userId = '666948364507545600';
 const botUserId = '1000000000000000001';
 
-function setup(attachments: AttachmentStore = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = []) {
+function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = []) {
   const client = new EventEmitter() as unknown as Client;
   Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
   const submitted: LogCandidate[] = [];
@@ -25,7 +25,7 @@ function setup(attachments: AttachmentStore = noAttachments, guilds: Array<{ id:
   return { submitted, emit, client };
 }
 
-const noAttachments: AttachmentStore = { remember: () => undefined, collect: async () => ({ files: [], description: '' }) };
+const noAttachments: AttachmentCopier = { collect: async () => ({ files: [], description: '' }) };
 
 const roles = (...items: Array<{ id: string; managed?: boolean }>) => ({ cache: new Map(items.map((role) => [role.id, { managed: false, ...role }])) });
 
@@ -212,21 +212,13 @@ describe('ações próprias do bot', () => {
 
   it('mensagem apagada leva as imagens recuperadas, a descrição dos anexos e a resposta', async () => {
     const files = [{ name: 'foto.png', data: new Uint8Array([1, 2, 3]) }];
-    const { submitted, emit } = setup({ remember: () => undefined, collect: async () => ({ files, description: 'foto.png · 3 B · imagem anexada abaixo, oculta' }) });
+    const { submitted, emit } = setup({ collect: async () => ({ files, description: 'foto.png · 3 B · imagem anexada abaixo, oculta' }) });
     await emit(Events.MessageDelete, { guildId, channelId: '3', id: '9', partial: false, content: '', author: { id: userId }, attachments: new Map(), reference: { messageId: '7', channelId: '3' } });
     expect(submitted).toEqual([expect.objectContaining({
       key: 'message.delete',
       files,
       values: expect.objectContaining({ content: 'Sem texto', attachments: 'foto.png · 3 B · imagem anexada abaixo, oculta', replyTo: `[Ir para a mensagem](https://discord.com/channels/${guildId}/3/7)` }),
     })]);
-  });
-
-  it('mensagem nova passa pelo guardador de imagens', async () => {
-    const remember = vi.fn();
-    const { emit } = setup({ remember, collect: async () => ({ files: [], description: '' }) });
-    const message = { guildId, id: '9', author: { id: userId, bot: false }, attachments: new Map() };
-    await emit(Events.MessageCreate, message);
-    expect(remember).toHaveBeenCalledWith(message);
   });
 });
 

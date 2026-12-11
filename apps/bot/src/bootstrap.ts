@@ -12,7 +12,7 @@ import { createCentralDeployment } from '#bot/deployments/central.js';
 import { createGuildDeployment } from '#bot/deployments/guild.js';
 import { handleClientReady } from '#bot/events/client/clientReady.js';
 import { handleInteractionCreate } from '#bot/events/interactions/interactionCreate.js';
-import { createAttachmentStore } from '#bot/infrastructure/discord/logs/attachmentStore.js';
+import { createAttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { registerLogEvents } from '#bot/events/logs/logEvents.js';
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
 import { handleMessageCreate } from '#bot/events/messages/messageCreate.js';
@@ -121,8 +121,8 @@ export async function startBot(correlationId: string): Promise<void> {
       onRuleError: (key, error) => log('error', 'log_rule_failed', { correlationId, eventKey: key, errorName: error instanceof Error ? error.name : 'UnknownError' }),
       onSuppressed: (key, reason) => log('info', 'log_suppressed', { correlationId, eventKey: key, reason }),
     });
-    const attachmentStore = createAttachmentStore(async (guildId) => (await logConfig.destination(guildId, 'message.delete')) !== null || (await logConfig.destination(guildId, 'message.delete_by_moderator')) !== null);
-    registerLogEvents(client, logResolver, logConfig, attachmentStore);
+    const attachmentCopier = createAttachmentCopier();
+    registerLogEvents(client, logResolver, logConfig, attachmentCopier);
     log('info', 'events_loaded', {
       count: 5,
       events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove].join(', '),

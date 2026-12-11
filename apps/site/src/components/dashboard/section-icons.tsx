@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-type SectionId = 'overview' | 'embeds' | 'member-events' | 'roles';
+type SectionId = 'overview' | 'embeds' | 'member-events' | 'roles' | 'logs';
 type SectionIcon = ComponentType<{ className?: string }>;
 
 /** Ícone de uma seção do painel do servidor: grade 24×24, traço 1.8, pontas arredondadas, 20px por padrão. */
@@ -21,6 +21,7 @@ const sectionIcons: Record<SectionId, SectionIcon> = {
   embeds: sectionIcon('M4 5h16v11H9l-5 4V5z'),
   'member-events': sectionIcon('M10 4H5v16h5M14 8l4 4-4 4M18 12H9'),
   roles: sectionIcon('M3 12V4h8l10 10-8 8zM7.5 8.5h.01'),
+  logs: sectionIcon('M5 4h14v16H5zM9 9h6M9 13h6M9 17h3'),
 };
 
 export { sectionIcons };

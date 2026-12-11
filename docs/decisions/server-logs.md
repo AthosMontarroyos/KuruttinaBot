@@ -1,0 +1,31 @@
+# Logs do servidor
+
+Status — 6 de dezembro de 2026: aprovada pelo responsável pelo projeto durante o planejamento. O catálogo, as falas e as regras estão em `apps/bot/src/application/logs/`; a configuração no banco está em `bot_private.guild_log_events`. A página de configuração no site (etapa 3) ainda não existe: por ora a tabela só é preenchida pelo painel futuro ou à mão.
+
+## Decisão
+
+O bot posta, num canal escolhido pelo servidor, um embed para cada evento do catálogo (membros, moderação, mensagens, voz, canais, cargos e servidor). Isto não é o log de terminal do bot (ver [logs humanos do bot](human-readable-bot-logs.md)).
+
+- **Só postar.** O log vai ao Discord e não é gravado no banco. O banco guarda só a configuração (evento ligado ou desligado e canal). Guardar histórico exigiria retenção e tratamento de dado de terceiros e só se justifica se o site passar a exibi-lo.
+- **Texto de mensagem em cache de memória.** O conteúdo de mensagens apagadas e editadas só aparece enquanto a mensagem está no cache do bot (50 por canal, varridas depois de 1 hora; `MESSAGE_CACHE_PER_CHANNEL` em `bootstrap.ts`). Fora do cache, o log diz "Conteúdo indisponível" e não afirma quem apagou.
+- **O autor fica no slot de autor do embed**: quem executou a ação. Com uma pessoa só, é ela. Cargo gerenciado (aplicativo, impulso, integração) tem "Discord" como autor. Sem evidência, "Autor não identificado" com o ícone do servidor. O alvo fica na frase e no campo Membro.
+- **O mesmo fato nunca vira dois logs.** O Gateway só descreve o que viu (candidato); o resolvedor espera uma janela curta (2 s) para consultar o audit log e escolhe o log certo. Sem regra para o evento, ele sai na hora. Sem evidência, ou com o audit log indisponível, vale o log padrão e nunca se afirma o que não foi provado.
+- **Cores**: [cores dos embeds](embed-colors.md). Cada evento tem um nível; uma regra pode sobrescrevê-lo.
+
+## Limites conhecidos
+
+- O log sai 2 segundos depois do fato nos eventos que têm regra (o resto sai na hora). O que ainda espera a janela quando o bot desliga ou reinicia é perdido.
+- O audit log não aponta a vítima de "desconectado da call" e "movido"; a vítima vem do Gateway (quem saiu ou foi movido). Com uma saída só na janela, o cruzamento é exato. Com várias saídas simultâneas da mesma call e menos desconexões que saídas, o log de desconexão forçada nunca se perde, mas nomeia todos os que saíram juntos, sem apontar um só. A movimentação forçada segue a mesma regra: várias pessoas indo à mesma call na mesma janela, com menos movimentações no audit log que pessoas, geram um log de "movido" que nomeia todas.
+- O audit log agrupa apagamentos seguidos numa entrada com contagem. Depois de um reinício, a primeira exclusão por moderador dentro de um grupo antigo pode ser classificada como exclusão do próprio autor.
+- Ler o audit log exige **Ver registro de auditoria**; receber convites criados e excluídos exige permissões de gerenciamento no servidor. Sem elas, os logs afetados seguem o padrão.
+- O silêncio de voz escolhido pelo próprio membro não gera log, só o imposto por moderador. Backup do servidor não faz parte do sistema.
+
+## Intents e impacto
+
+Novos intents: `GuildModeration`, `GuildVoiceStates`, `GuildInvites` e `GuildExpressions`, além de `Partials.Message`. O bot passa a guardar um cache curto de mensagens, que antes era zero. `GuildMembers` e `MessageContent` já eram usados.
+
+## Pendente
+
+- Página de configuração no site (etapa 3).
+- Os emojis `voice` e `stage` existem na aplicação (confirmado pelo responsável), mas o [catálogo de emojis](../project/emoji-catalog.md) ainda não os lista; quem mantém o catálogo deve incluí-los.
+- A atribuição de cada evento a um nível de cor ainda é a proposta registrada em `events.ts`.

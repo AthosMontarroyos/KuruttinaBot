@@ -63,5 +63,5 @@ function ChannelSelect({ guildId, value, onChange, label = 'Canal', disabled = f
   );
 }
 
-export { ChannelSelect };
+export { ChannelSelect, renderChannels };
 export type { ChannelSelectProps };

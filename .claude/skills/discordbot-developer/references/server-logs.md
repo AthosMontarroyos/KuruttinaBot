@@ -1,0 +1,30 @@
+# Logs do servidor
+
+Leia ao criar, alterar ou revisar um evento de log, uma regra de conflito ou a entrega dos embeds. Decisão e limites: [logs do servidor](../../../../docs/decisions/server-logs.md). Falas e emojis: as regras de [personalidade](../../../../docs/project/bot-personality.md) e o [catálogo de emojis](../../../../docs/project/emoji-catalog.md) valem para o embed (é mensagem ao usuário, não log de terminal).
+
+## Fluxo
+
+`Gateway → candidato (events/logs/logEvents.ts) → resolvedor (application/logs/resolver.ts + rules.ts) → entrada → remetente (infrastructure/discord/logs/logSender.ts) → embed (application/logs/render.ts)`.
+
+O tratador do Gateway só descreve o que viu e nunca decide. Quem escolhe qual log é o certo é a regra da chave. Chave sem regra em `LOG_RULES` sai na hora.
+
+## Adicionar um evento
+
+1. `application/logs/events.ts`: nova entrada em `LOG_EVENTS` (categoria, nível, emojis, título, frase e campos). A chave `categoria.evento` é a mesma gravada no banco. O primeiro emoji precisa ter alternativa Unicode no resolver (`commandContext.ts`); os outros são complementos. Campo cujo `{valor}` falta some; a frase nunca some.
+2. `events/logs/logEvents.ts`: um tratador que monta o candidato (`values` já formatados, `subjectId`/`channelId`/`roleId` para casar com o audit log, `actor` só quando o próprio evento prova quem foi). Candidato novo passa por `submit`, que ignora servidor sem log ligado.
+3. Se o fato pode coincidir com outro, regra em `rules.ts`. Sem regra, não use `AuditKind` novo à toa: cada um é uma leitura do audit log.
+4. Teste em `tests/log-resolver.test.ts` (regra) e `tests/log-events.test.ts` (tradução). Não há tabela de falas para atualizar à mão: `events.ts` é a fonte.
+
+## Escrever uma regra
+
+- Autor: primeiro quem pediu a um command do bot (`ownActions`), depois o executor do audit log, depois o autor que o candidato já trazia, senão não identificado. Nunca afirme um executor sem evidência.
+- `lookup` consome uma unidade da entrada do audit log (entradas agrupadas têm contagem); use `consume: false` só para consultar. Em conflito entre candidatos, use `isPending` e `emittedRecently` para consultar e `claim` só quando a regra for emitir o log do outro. Nunca suprima um candidato sem garantir que o outro será emitido, nas duas ordens de chegada.
+- Falha na regra cai no log padrão; a regra não precisa capturar erro de leitura do audit log, `lookup` já devolve `unavailable`.
+
+## Commands que agem a pedido de alguém
+
+Ban, kick, timeout, untimeout, unban e limpeza passam o `executorId` a `createChannelContext`, e os adaptadores avisam `ownActions` antes de agir. Command novo que mude o servidor e deva aparecer no log com a pessoa (e não o bot) faz o mesmo.
+
+## Validação
+
+`npm run typecheck`, `npx vitest run tests/log-resolver.test.ts tests/log-events.test.ts tests/log-render.test.ts` e, para a tabela, `npm run test:database` (o `initdb` não roda como root: use um usuário comum). Os logs reais só se verificam num servidor de teste com a permissão Ver registro de auditoria; registre se isso não foi feito.

@@ -1,4 +1,5 @@
 import { PermissionFlagsBits, type Guild } from 'discord.js';
+import type { OwnActionRecorder } from '#bot/application/logs/ownActions.js';
 import type { GuildMemberProfile, MemberModerationPort } from '#bot/command-system/types.js';
 
 function hasDiscordCode(error: unknown, code: number): boolean {
@@ -26,8 +27,11 @@ function profileOf(member: {
   };
 }
 
-/** Live guild reads. A missing member is `null`; other failures propagate. */
-export function createMemberModerationAdapter(guild: Guild): MemberModerationPort {
+/**
+ * Live guild reads. A missing member is `null`; other failures propagate.
+ * `actions` avisa o sistema de logs de que a ação é do comando de quem a pediu, não do bot.
+ */
+export function createMemberModerationAdapter(guild: Guild, actions?: OwnActionRecorder): MemberModerationPort {
   return {
     get ownerId() {
       return guild.ownerId;
@@ -44,6 +48,7 @@ export function createMemberModerationAdapter(guild: Guild): MemberModerationPor
       }
     },
     async kick(userId, reason) {
+      actions?.note('kick', userId);
       try {
         const member = await guild.members.fetch(userId);
         await member.kick(reason);
@@ -54,6 +59,7 @@ export function createMemberModerationAdapter(guild: Guild): MemberModerationPor
       }
     },
     async timeout(userId, durationMs, reason) {
+      actions?.note('timeout', userId);
       try {
         const member = await guild.members.fetch(userId);
         await member.timeout(durationMs, reason);
@@ -64,6 +70,7 @@ export function createMemberModerationAdapter(guild: Guild): MemberModerationPor
       }
     },
     async clearTimeout(userId, reason) {
+      actions?.note('untimeout', userId);
       try {
         const member = await guild.members.fetch(userId);
         await member.timeout(null, reason);
@@ -93,6 +100,7 @@ export function createMemberModerationAdapter(guild: Guild): MemberModerationPor
     },
     /** `deleteMessageSeconds: 0` keeps the message history. Discord allows up to seven days. */
     async ban(userId, reason) {
+      actions?.note('ban', userId);
       try {
         await guild.members.ban(userId, { deleteMessageSeconds: 0, reason });
         return 'banned';
@@ -102,6 +110,7 @@ export function createMemberModerationAdapter(guild: Guild): MemberModerationPor
       }
     },
     async unban(userId, reason) {
+      actions?.note('unban', userId);
       try {
         await guild.members.unban(userId, reason);
         return 'unbanned';

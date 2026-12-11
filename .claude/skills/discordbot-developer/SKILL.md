@@ -21,6 +21,7 @@ metadata:
 - [interactions-components](references/interactions-components.md): resposta/defer, components ou modals.
 - [gateway-rest-scale](references/gateway-rest-scale.md): Gateway, REST, filas ou rate limits.
 - [security-permissions-policy](references/security-permissions-policy.md): instalação, OAuth ou permissões Discord.
+- [server-logs](references/server-logs.md): logs do servidor (eventos, regras de conflito, embeds, audit log).
 - [limits](references/limits.md) e [versions-and-sources](references/versions-and-sources.md): investigar limite ou compatibilidade; valores variáveis exigem fonte oficial atual.
 - [Segurança local](../project-maintenance/references/security.md): selecione entrada/autorização/erros para novos handlers; SSRF/uploads para URLs ou importação; secrets para credenciais/logs.
 - [Validação](../project-maintenance/references/validation.md): contrato compartilhado, autorização ou mudança de infraestrutura de testes.

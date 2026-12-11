@@ -1,0 +1,110 @@
+import type { EmbedLevel } from '#bot/application/messages/embedColors.js';
+
+/** Categorias de log. O site agrupa a configuração por elas. */
+export const LOG_CATEGORIES = ['members', 'moderation', 'messages', 'voice', 'channels', 'roles', 'server'] as const;
+export type LogCategory = typeof LOG_CATEGORIES[number];
+
+export interface LogFieldDefinition {
+  readonly name: string;
+  /** Emoji do catálogo antes do nome do campo; some quando indisponível. */
+  readonly emoji?: string;
+  /** Texto com `{valor}`. O campo some quando algum valor citado está ausente ou vazio. */
+  readonly value: string;
+  readonly inline?: boolean;
+}
+
+export interface LogEventDefinition {
+  readonly category: LogCategory;
+  /** Nível padrão da barra do embed; uma regra pode sobrescrevê-lo. */
+  readonly level: EmbedLevel;
+  /**
+   * Emojis do título. O primeiro tem alternativa Unicode no resolver e garante o emoji da
+   * mensagem; os demais são complementos e somem quando indisponíveis.
+   */
+  readonly emojis: readonly [string, ...string[]];
+  readonly title: string;
+  /** Frase do embed, com `{valor}`. */
+  readonly phrase: string;
+  readonly fields: readonly LogFieldDefinition[];
+}
+
+const member = { name: 'Membro', emoji: 'ID', value: '{member}', inline: true } as const;
+const channel = { name: 'Canal', value: '{channel}', inline: true } as const;
+const reason = { name: 'Motivo', emoji: 'Note', value: '{reason}' } as const;
+const changes = { name: 'Alterações', value: '{changes}' } as const;
+
+/**
+ * Todos os eventos de log, na ordem do catálogo aprovado. A chave é a mesma gravada em
+ * `bot_private.guild_log_events.event_key`. Falas e emojis: docs/project/bot-personality.md.
+ */
+export const LOG_EVENTS = {
+  // Membros
+  'member.join': { category: 'members', level: 'default', emojis: ['add', 'Hi'], title: 'Membro entrou', phrase: '{member} entrou no servidor.', fields: [member, { name: 'Conta criada', value: '{accountAge}', inline: true }, { name: 'Total de membros', value: '{memberCount}', inline: true }] },
+  'member.leave': { category: 'members', level: 'default', emojis: ['guild', 'cry'], title: 'Membro saiu', phrase: '{member} saiu do servidor.', fields: [member, { name: 'Entrou em', value: '{joinedAt}', inline: true }, { name: 'Cargos que tinha', value: '{roles}' }] },
+  'app.add': { category: 'members', level: 'default', emojis: ['add', 'developer'], title: 'Aplicativo adicionado', phrase: 'O aplicativo {member} foi adicionado ao servidor.', fields: [{ name: 'Aplicativo', value: '{member}', inline: true }, { name: 'Cargo criado', value: '{role} (automático)', inline: true }] },
+  'app.remove': { category: 'members', level: 'default', emojis: ['guild', 'developer'], title: 'Aplicativo removido', phrase: 'O aplicativo {member} saiu do servidor.', fields: [{ name: 'Aplicativo', value: '{member}', inline: true }, { name: 'Causa', value: '{cause}' }] },
+  'member.nickname_set': { category: 'members', level: 'default', emojis: ['label'], title: 'Apelido definido', phrase: 'O apelido de {member} foi definido.', fields: [member, { name: 'Novo apelido', value: '{after}', inline: true }] },
+  'member.nickname_changed': { category: 'members', level: 'default', emojis: ['label'], title: 'Apelido alterado', phrase: 'O apelido de {member} foi alterado.', fields: [member, { name: 'Antes', value: '{before}', inline: true }, { name: 'Depois', value: '{after}', inline: true }] },
+  'member.nickname_reset': { category: 'members', level: 'default', emojis: ['label'], title: 'Apelido removido', phrase: 'O apelido de {member} foi removido.', fields: [member, { name: 'Apelido anterior', value: '{before}', inline: true }] },
+  'member.role_add': { category: 'members', level: 'default', emojis: ['add', 'star'], title: 'Cargo adicionado', phrase: '{member} recebeu o cargo {role}.', fields: [member, { name: 'Cargo', value: '{role}', inline: true }] },
+  'member.role_remove': { category: 'members', level: 'default', emojis: ['error', 'trash'], title: 'Cargo removido', phrase: '{member} perdeu o cargo {role}.', fields: [member, { name: 'Cargo', value: '{role}', inline: true }] },
+
+  // Moderação
+  'moderation.ban': { category: 'moderation', level: 'danger', emojis: ['moderation', 'ban'], title: 'Membro banido', phrase: '{member} foi banido.', fields: [member, reason] },
+  'moderation.unban': { category: 'moderation', level: 'default', emojis: ['moderation', 'happy'], title: 'Banimento revogado', phrase: 'O banimento de {member} foi revogado.', fields: [member, reason] },
+  'moderation.kick': { category: 'moderation', level: 'danger', emojis: ['moderation', 'kick'], title: 'Membro expulso', phrase: '{member} foi expulso.', fields: [member, reason] },
+  'moderation.timeout': { category: 'moderation', level: 'warning', emojis: ['moderation', 'jail'], title: 'Castigo aplicado', phrase: '{member} recebeu um castigo.', fields: [member, { name: 'Termina em', emoji: 'info', value: '{until}', inline: true }, reason] },
+  'moderation.untimeout': { category: 'moderation', level: 'default', emojis: ['moderation', 'unmute'], title: 'Castigo removido', phrase: 'O castigo de {member} foi removido.', fields: [member, reason] },
+  'moderation.timeout_expired': { category: 'moderation', level: 'default', emojis: ['moderation', 'info'], title: 'Castigo terminou', phrase: 'O castigo de {member} terminou.', fields: [member] },
+
+  // Mensagens
+  'message.delete': { category: 'messages', level: 'default', emojis: ['cleaning', 'trash'], title: 'Mensagem apagada', phrase: 'Uma mensagem de {author} foi apagada em {channel}.', fields: [{ name: 'Conteúdo', value: '{content}' }, channel, { name: 'Anexos', value: '{attachments}', inline: true }] },
+  'message.delete_by_moderator': { category: 'messages', level: 'warning', emojis: ['warning'], title: 'Mensagem apagada por moderador', phrase: '{actor} apagou uma mensagem de {author} em {channel}.', fields: [{ name: 'Autor da mensagem', emoji: 'ID', value: '{author}', inline: true }, channel, { name: 'Conteúdo', value: '{content}' }, { name: 'Anexos', value: '{attachments}', inline: true }] },
+  'message.edit': { category: 'messages', level: 'default', emojis: ['Documentation'], title: 'Mensagem editada', phrase: '{author} editou uma mensagem em {channel}.', fields: [{ name: 'Antes', value: '{before}' }, { name: 'Depois', value: '{after}' }, { name: 'Mensagem', value: '{link}' }] },
+  'message.bulk_delete': { category: 'messages', level: 'default', emojis: ['cleaning', 'trash'], title: 'Mensagens apagadas em massa', phrase: '{count} mensagens foram apagadas em {channel}.', fields: [channel, { name: 'Quantidade', value: '{count}', inline: true }, { name: 'Mensagens em cache', value: '{cached}', inline: true }] },
+
+  // Voz
+  'voice.join': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Entrou na call', phrase: '{member} entrou em {channel}.', fields: [member, channel] },
+  'voice.leave': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Saiu da call', phrase: '{member} saiu de {channel}.', fields: [member, channel] },
+  'voice.forced_leave': { category: 'voice', level: 'danger', emojis: ['moderation', 'kick'], title: 'Desconectado da call', phrase: '{member} foi desconectado de {channel}.', fields: [member, channel] },
+  'voice.move': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Mudou de call', phrase: '{member} foi de {from} para {to}.', fields: [member, { name: 'De', value: '{from}', inline: true }, { name: 'Para', value: '{to}', inline: true }] },
+  'voice.moved': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Movido de call', phrase: '{member} foi movido de {from} para {to}.', fields: [member, { name: 'De', value: '{from}', inline: true }, { name: 'Para', value: '{to}', inline: true }] },
+  'voice.muted': { category: 'voice', level: 'default', emojis: ['moderation', 'mute'], title: 'Membro silenciado', phrase: '{member} foi silenciado.', fields: [member, { name: 'Tipo', value: '{kind}', inline: true }] },
+  'voice.unmuted': { category: 'voice', level: 'default', emojis: ['moderation', 'unmute'], title: 'Silêncio removido', phrase: '{member} teve o silêncio removido.', fields: [member, { name: 'Tipo', value: '{kind}', inline: true }] },
+  'voice.stream_start': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão aberta', phrase: '{member} abriu uma transmissão em {channel}.', fields: [member, channel] },
+  'voice.stream_stop': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão encerrada', phrase: '{member} encerrou a transmissão em {channel}.', fields: [member, channel] },
+  'voice.stage_join': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Subiu ao palco', phrase: '{member} subiu ao palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
+  'voice.stage_leave': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Saiu do palco', phrase: '{member} saiu do palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
+  'voice.stage_authorized': { category: 'voice', level: 'default', emojis: ['moderation', 'unlock'], title: 'Autorizado no palco', phrase: '{member} foi autorizado a falar no palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
+
+  // Canais
+  'channel.create': { category: 'channels', level: 'default', emojis: ['ChannelBrowser', 'add'], title: 'Canal criado', phrase: 'O canal {channel} foi criado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Tipo', value: '{type}', inline: true }, { name: 'Categoria', value: '{parent}', inline: true }] },
+  'channel.delete': { category: 'channels', level: 'danger', emojis: ['ChannelBrowser', 'trash'], title: 'Canal apagado', phrase: 'O canal **{name}** foi apagado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Tipo', value: '{type}', inline: true }, { name: 'Categoria', value: '{parent}', inline: true }] },
+  'channel.update': { category: 'channels', level: 'default', emojis: ['settings'], title: 'Canal alterado', phrase: 'O canal {channel} foi alterado.', fields: [changes] },
+  'channel.permissions': { category: 'channels', level: 'warning', emojis: ['lock'], title: 'Permissões alteradas', phrase: 'As permissões de {channel} foram alteradas.', fields: [{ name: 'Alvo', value: '{target}', inline: true }, channel, changes] },
+
+  // Cargos
+  'role.create': { category: 'roles', level: 'default', emojis: ['guild', 'add'], title: 'Cargo criado', phrase: 'O cargo {role} foi criado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Cor', value: '{color}', inline: true }] },
+  'role.delete': { category: 'roles', level: 'danger', emojis: ['guild', 'trash'], title: 'Cargo apagado', phrase: 'O cargo **{name}** foi apagado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Cor', value: '{color}', inline: true }, { name: 'Causa', value: '{cause}' }] },
+  'role.update': { category: 'roles', level: 'warning', emojis: ['settings'], title: 'Cargo alterado', phrase: 'O cargo {role} foi alterado.', fields: [changes] },
+
+  // Servidor
+  'emoji.create': { category: 'server', level: 'default', emojis: ['add'], title: 'Emoji criado', phrase: 'O emoji **{name}** foi criado.', fields: [{ name: 'Emoji', value: '{emoji}', inline: true }, { name: 'Nome', value: '{name}', inline: true }] },
+  'emoji.delete': { category: 'server', level: 'default', emojis: ['error'], title: 'Emoji removido', phrase: 'O emoji **{name}** foi removido.', fields: [{ name: 'Nome', value: '{name}', inline: true }] },
+  'emoji.update': { category: 'server', level: 'default', emojis: ['label'], title: 'Emoji alterado', phrase: 'O emoji foi renomeado.', fields: [{ name: 'Emoji', value: '{emoji}', inline: true }, { name: 'Antes', value: '{before}', inline: true }, { name: 'Depois', value: '{after}', inline: true }] },
+  'sticker.create': { category: 'server', level: 'default', emojis: ['photo', 'add'], title: 'Figurinha criada', phrase: 'A figurinha **{name}** foi criada.', fields: [{ name: 'Nome', value: '{name}', inline: true }] },
+  'sticker.delete': { category: 'server', level: 'default', emojis: ['photo', 'trash'], title: 'Figurinha removida', phrase: 'A figurinha **{name}** foi removida.', fields: [{ name: 'Nome', value: '{name}', inline: true }] },
+  'soundboard.create': { category: 'server', level: 'default', emojis: ['settings', 'add'], title: 'Efeito sonoro criado', phrase: 'O efeito sonoro **{name}** foi criado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Emoji do efeito', value: '{emoji}', inline: true }] },
+  'soundboard.delete': { category: 'server', level: 'default', emojis: ['settings', 'trash'], title: 'Efeito sonoro removido', phrase: 'O efeito sonoro **{name}** foi removido.', fields: [{ name: 'Nome', value: '{name}', inline: true }] },
+  'soundboard.update': { category: 'server', level: 'default', emojis: ['settings'], title: 'Efeito sonoro alterado', phrase: 'O efeito sonoro **{name}** foi alterado.', fields: [changes] },
+  'invite.create': { category: 'server', level: 'default', emojis: ['add', 'link'], title: 'Convite criado', phrase: 'Um convite foi criado para {channel}.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel, { name: 'Expira em', value: '{expires}', inline: true }, { name: 'Usos máximos', value: '{maxUses}', inline: true }] },
+  'invite.delete': { category: 'server', level: 'default', emojis: ['error', 'link'], title: 'Convite excluído', phrase: 'O convite **{code}** foi excluído.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel] },
+} as const satisfies Record<string, LogEventDefinition>;
+
+export type LogEventKey = keyof typeof LOG_EVENTS;
+
+export const LOG_EVENT_KEYS = Object.keys(LOG_EVENTS) as LogEventKey[];
+
+export function isLogEventKey(value: string): value is LogEventKey {
+  return Object.hasOwn(LOG_EVENTS, value);
+}

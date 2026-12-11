@@ -27,7 +27,7 @@ const catalog: CatalogCommand[] = [
 const banDetail = {
   content: '📖 Aqui está o que sei sobre **/ban**.',
   embeds: [{
-    color: 0xf08db4,
+    color: 0x010101,
     title: '/ban',
     description: 'Bane um membro do servidor',
     fields: [
@@ -66,7 +66,7 @@ describe('buildHelpPage overview', () => {
     expect(buildHelpPage(catalog, 0, undefined, { book: '📖' })).toEqual({
       content: '📖 Estes são os comandos que posso fazer por você.',
       embeds: [{
-        color: 0xf08db4,
+        color: 0x010101,
         title: '📖 Central de ajuda',
         description: 'Use as setas para navegar ou abra um comando direto com `/help comando:ban`.\nTodos funcionam com `/` e com o prefixo `k!`.',
         fields: [
@@ -114,7 +114,7 @@ describe('buildHelpPage overview', () => {
     expect(reply).toEqual({
       content: '📖 Não há comandos para mostrar agora.',
       embeds: [{
-        color: 0xf08db4,
+        color: 0x010101,
         title: '📖 Central de ajuda',
         description: 'Não há comandos para mostrar agora.',
         fields: [],
@@ -141,7 +141,7 @@ describe('buildHelpPage topics', () => {
     expect(buildHelpPage(catalog, 1, undefined, emojis)).toEqual({
       content: '📖 Tópico **Utilidades**.',
       embeds: [{
-        color: 0xf08db4,
+        color: 0x010101,
         title: 'Utilidades',
         description: '*Ferramentas e consultas do dia a dia.*',
         fields: [
@@ -371,7 +371,7 @@ describe('buildHelpReply search', () => {
     expect(buildHelpReply(catalog, 'emoji', emojis)).toEqual({
       content: '📖 Encontrei estes comandos. Use **/help comando** para ver os detalhes.',
       embeds: [{
-        color: 0xf08db4,
+        color: 0x010101,
         fields: [
           { name: 'Utilidades', value: '`/emoji info` · Mostra um emoji do servidor', inline: false },
           { name: 'Moderação', value: '`/emoji add` · Adiciona um emoji', inline: false },

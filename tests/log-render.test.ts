@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LOG_EVENTS, LOG_EVENT_KEYS, LOG_CATEGORIES } from '../apps/bot/src/application/logs/events.js';
-import { emojiNamesOf, renderLogEmbed } from '../apps/bot/src/application/logs/render.js';
+import { emojiNamesInValues, emojiNamesOf, renderLogEmbed } from '../apps/bot/src/application/logs/render.js';
 import type { LogEntry } from '../apps/bot/src/application/logs/types.js';
 
 const entry = (extra: Partial<LogEntry> = {}): LogEntry => ({
@@ -103,5 +103,28 @@ describe('embed do log', () => {
     expect(fields.some((field) => field.name === 'Antes')).toBe(true);
     expect(fields.some((field) => field.name === 'Depois')).toBe(true);
     expect(fields.some((field) => field.name === 'Mensagem')).toBe(true);
+  });
+});
+
+describe('emojis dentro dos valores', () => {
+  const changes = '{emoji:sucess} **Permitidas:** Ver canal\n{emoji:error} **Negadas:** Enviar mensagens\n{emoji:neutral} **Neutras:** Anexar arquivos';
+  const permissions = (emojis: Record<string, string>) => renderLogEmbed({
+    entry: entry({ key: 'channel.permissions', values: { channel: '<#3>', target: '<@&4>', changes } }),
+    author: { name: 'Fulano' },
+    emojis,
+  });
+
+  it('troca {emoji:nome} pelo emoji resolvido, mantendo a palavra', () => {
+    const field = permissions({ sucess: '✅', error: '❌', neutral: '➖' }).fields?.find((item) => item.name === 'Alterações');
+    expect(field?.value).toBe('✅ **Permitidas:** Ver canal\n❌ **Negadas:** Enviar mensagens\n➖ **Neutras:** Anexar arquivos');
+  });
+
+  it('emoji indisponível some sem deixar espaço, e a palavra continua dizendo o estado', () => {
+    const field = permissions({ sucess: '✅' }).fields?.find((item) => item.name === 'Alterações');
+    expect(field?.value).toBe('✅ **Permitidas:** Ver canal\n**Negadas:** Enviar mensagens\n**Neutras:** Anexar arquivos');
+  });
+
+  it('lista os nomes citados nos valores para o resolver buscá-los', () => {
+    expect(emojiNamesInValues({ changes }).sort()).toEqual(['error', 'neutral', 'sucess']);
   });
 });

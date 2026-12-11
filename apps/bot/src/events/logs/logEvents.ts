@@ -164,10 +164,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (!message.guildId || message.author?.id === client.user?.id) return;
     const guildId = message.guildId;
     const at = Date.now();
+    const channelOfMessage = message.channelId;
     const content = message.partial ? 'Conteúdo indisponível' : message.content === '' ? 'Sem texto' : message.content;
     const reference = message.reference?.messageId;
     const replyTo = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
     void (async () => {
+      // Apagar um log do próprio bot não gera outro log. Mensagem do bot já é ignorada acima; num canal de log, a que
+      // chega sem autor é um log que saiu do cache. A de outra pessoa continua sendo registrada.
+      if (!message.author && await config.isLogChannel(guildId, channelOfMessage)) return;
       // As imagens são copiadas agora, antes que o arquivo suma, e seguem só no log; nada fica guardado.
       const kept = await attachments.collect(message);
       submit({
@@ -200,9 +204,15 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   on(Events.MessageBulkDelete, (messages: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel) => {
+    // Num canal de log, limpar só logs do bot (ou de mensagens sem autor conhecido) não vira outro log.
+    const onlyOwn = messages.every((message) => !message.author || message.author.id === client.user?.id);
+    if (!onlyOwn) { bulkDeleted(messages, channel); return; }
+    void config.isLogChannel(channel.guildId, channel.id).then((isLog) => { if (!isLog) bulkDeleted(messages, channel); }).catch(() => undefined);
+  });
+  function bulkDeleted(messages: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel): void {
     const cached = messages.filter((message) => !message.partial).size;
     submit(base('message.bulk_delete', channel.guildId, { channelId: channel.id, values: { channel: channelMention(channel.id), count: String(messages.size), cached: String(cached) }, footer: `ID do canal: ${channel.id}` }));
-  });
+  }
 
   // Voz
   on(Events.VoiceStateUpdate, (before: VoiceState, after: VoiceState) => {

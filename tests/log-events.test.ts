@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { ChannelType, Events, type Client } from 'discord.js';
+import { Events, type Client } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
@@ -114,17 +114,6 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave']);
     await emit(Events.VoiceStateUpdate, state('10', true), state('10', false));
     expect(submitted.slice(2).map((candidate) => candidate.values['kind'])).toEqual(['Microfone', 'Áudio']);
-  });
-
-  it('palco: pedir a palavra e ser aceito é autorização; subir sem pedir é entrada no palco', async () => {
-    const { submitted, emit } = setup();
-    const guild = { id: guildId };
-    const stage = { type: ChannelType.GuildStageVoice };
-    const state = (suppress: boolean, requestToSpeakTimestamp: number | null) => ({ id: userId, guild, channelId: '10', channel: stage, serverMute: false, serverDeaf: false, streaming: false, suppress, requestToSpeakTimestamp });
-    await emit(Events.VoiceStateUpdate, state(true, 5), state(false, null));
-    await emit(Events.VoiceStateUpdate, state(true, null), state(false, null));
-    await emit(Events.VoiceStateUpdate, state(false, null), state(true, null));
-    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.stage_authorized', 'voice.stage_join', 'voice.stage_leave']);
   });
 
   it('cargo de aplicativo traz o id do bot para casar com o log do aplicativo', async () => {

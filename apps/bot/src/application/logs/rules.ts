@@ -244,7 +244,6 @@ export const LOG_RULES: LogRules = {
   'voice.move': voiceMove,
   'voice.muted': byAudit({ kinds: 'member_update', changed: ['mute', 'deaf'] }),
   'voice.unmuted': byAudit({ kinds: 'member_update', changed: ['mute', 'deaf'] }),
-  'voice.stage_authorized': byAudit({ kinds: 'member_update' }),
   'channel.create': byAudit({ kinds: 'channel_create', target: 'channel' }),
   'channel.delete': byAudit({ kinds: 'channel_delete', target: 'channel' }),
   'channel.update': byAudit({ kinds: 'channel_update', target: 'channel' }),

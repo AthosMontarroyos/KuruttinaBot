@@ -29,5 +29,5 @@ Novos intents: `GuildModeration`, `GuildVoiceStates`, `GuildInvites` e `GuildExp
 ## Pendente
 
 - Página de configuração no site (etapa 3).
-- Os emojis `voice` e `stage` existem na aplicação (confirmado pelo responsável), mas o [catálogo de emojis](../project/emoji-catalog.md) ainda não os lista; quem mantém o catálogo deve incluí-los.
+- O emoji `voice` existe na aplicação (confirmado pelo responsável), mas o [catálogo de emojis](../project/emoji-catalog.md) ainda não o lista; quem mantém o catálogo deve incluí-lo.
 - A atribuição de cada evento a um nível de cor ainda é a proposta registrada em `events.ts`.

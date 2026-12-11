@@ -76,9 +76,6 @@ export const LOG_EVENTS = {
   'voice.unmuted': { category: 'voice', level: 'default', emojis: ['moderation', 'unmute'], title: 'Silêncio removido', phrase: '{member} teve o silêncio removido.', fields: [member, { name: 'Tipo', value: '{kind}', inline: true }] },
   'voice.stream_start': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão aberta', phrase: '{member} abriu uma transmissão em {channel}.', fields: [member, channel] },
   'voice.stream_stop': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão encerrada', phrase: '{member} encerrou a transmissão em {channel}.', fields: [member, channel] },
-  'voice.stage_join': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Subiu ao palco', phrase: '{member} subiu ao palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
-  'voice.stage_leave': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Saiu do palco', phrase: '{member} saiu do palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
-  'voice.stage_authorized': { category: 'voice', level: 'default', emojis: ['moderation', 'unlock'], title: 'Autorizado no palco', phrase: '{member} foi autorizado a falar no palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
 
   // Canais
   'channel.create': { category: 'channels', level: 'default', emojis: ['ChannelBrowser', 'add'], title: 'Canal criado', phrase: 'O canal {channel} foi criado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Tipo', value: '{type}', inline: true }, { name: 'Categoria', value: '{parent}', inline: true }] },

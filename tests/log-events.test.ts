@@ -1,29 +1,31 @@
 import { EventEmitter } from 'node:events';
 import { ChannelType, Events, type Client } from 'discord.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
 import { registerLogEvents } from '../apps/bot/src/events/logs/logEvents.js';
+import type { AttachmentStore } from '../apps/bot/src/infrastructure/discord/logs/attachmentStore.js';
 import { overwriteChanges, rolePermissionChanges } from '../apps/bot/src/infrastructure/discord/logs/permissionNames.js';
 
 const guildId = '1422623678205657160';
 const userId = '666948364507545600';
 const botUserId = '1000000000000000001';
 
-function setup() {
+function setup(attachments: AttachmentStore = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = []) {
   const client = new EventEmitter() as unknown as Client;
-  Object.assign(client, { user: { id: botUserId } });
+  Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
   const submitted: LogCandidate[] = [];
   const config = { destination: async () => null, isActive: async () => true };
-  registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config);
+  registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, attachments);
   const emit = async (event: string, ...args: unknown[]) => {
     (client as unknown as EventEmitter).emit(event, ...args);
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
   };
-  return { submitted, emit };
+  return { submitted, emit, client };
 }
+
+const noAttachments: AttachmentStore = { remember: () => undefined, collect: async () => ({ files: [], description: '' }) };
 
 const roles = (...items: Array<{ id: string; managed?: boolean }>) => ({ cache: new Map(items.map((role) => [role.id, { managed: false, ...role }])) });
 
@@ -131,7 +133,7 @@ describe('Gateway para candidatos de log', () => {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId } });
     const submit = vi.fn();
-    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false });
+    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false }, noAttachments);
     (client as unknown as EventEmitter).emit(Events.GuildBanAdd, { guild: { id: guildId }, user: { id: userId }, reason: null });
     await Promise.resolve();
     await Promise.resolve();
@@ -206,5 +208,75 @@ describe('ações próprias do bot', () => {
     expect(actions.take('999', 'kick', '1')).toBeUndefined();
     expect(actions.take(guildId, 'ban', '1')).toBeUndefined();
     expect(actions.take(guildId, 'kick', '1')).toBe(userId);
+  });
+
+  it('mensagem apagada leva as imagens recuperadas, a descrição dos anexos e a resposta', async () => {
+    const files = [{ name: 'foto.png', data: new Uint8Array([1, 2, 3]) }];
+    const { submitted, emit } = setup({ remember: () => undefined, collect: async () => ({ files, description: 'foto.png · 3 B · imagem anexada abaixo, oculta' }) });
+    await emit(Events.MessageDelete, { guildId, channelId: '3', id: '9', partial: false, content: '', author: { id: userId }, attachments: new Map(), reference: { messageId: '7', channelId: '3' } });
+    expect(submitted).toEqual([expect.objectContaining({
+      key: 'message.delete',
+      files,
+      values: expect.objectContaining({ content: 'Sem texto', attachments: 'foto.png · 3 B · imagem anexada abaixo, oculta', replyTo: `[Ir para a mensagem](https://discord.com/channels/${guildId}/3/7)` }),
+    })]);
+  });
+
+  it('mensagem nova passa pelo guardador de imagens', async () => {
+    const remember = vi.fn();
+    const { emit } = setup({ remember, collect: async () => ({ files: [], description: '' }) });
+    const message = { guildId, id: '9', author: { id: userId, bot: false }, attachments: new Map() };
+    await emit(Events.MessageCreate, message);
+    expect(remember).toHaveBeenCalledWith(message);
+  });
+});
+
+describe('castigo que termina sozinho', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  const member = (until: number | null) => ({ partial: false, id: userId, guild: { id: guildId }, nickname: null, roles: roles(), communicationDisabledUntilTimestamp: until });
+
+  it('avisa quando o castigo visto chega ao fim, sem esperar o Discord avisar', async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, member(null), member(1_000_000 + 60_000));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['moderation.timeout']);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(submitted).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(submitted).toHaveLength(2);
+    expect(submitted[1]).toMatchObject({ key: 'moderation.timeout_expired', subjectId: userId, actor: { kind: 'user', id: userId }, values: { member: `<@${userId}>` } });
+  });
+
+  it('castigo removido antes do fim, ou membro que saiu, não gera aviso de fim', async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, member(null), member(1_060_000));
+    await emit(Events.GuildMemberUpdate, member(1_060_000), member(null));
+    await emit(Events.GuildMemberUpdate, member(null), member(1_090_000));
+    await emit(Events.GuildMemberRemove, { id: userId, guild: { id: guildId }, user: { bot: false }, roles: roles() });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['moderation.timeout', 'moderation.untimeout', 'moderation.timeout', 'member.leave']);
+  });
+
+  it('castigo prolongado avisa só no fim novo; o Discord avisando depois não duplica', async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, member(null), member(1_030_000));
+    await emit(Events.GuildMemberUpdate, member(1_030_000), member(1_090_000));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(submitted.filter((candidate) => candidate.key === 'moderation.timeout_expired')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(submitted.filter((candidate) => candidate.key === 'moderation.timeout_expired')).toHaveLength(1);
+    await emit(Events.GuildMemberUpdate, member(1_090_000), member(null));
+    expect(submitted.filter((candidate) => candidate.key === 'moderation.untimeout')).toHaveLength(0);
+  });
+
+  it('ao ligar, retoma os castigos em andamento dos membros que o bot tem em memória', async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const cache = new Map<string, unknown>([[userId, { id: userId, communicationDisabledUntilTimestamp: 1_000_000 + 10_000 }], ['2', { id: '2', communicationDisabledUntilTimestamp: null }]]);
+    const { submitted, client } = setup(noAttachments, [{ id: guildId, members: { cache } }]);
+    (client as unknown as EventEmitter).emit(Events.ClientReady);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(submitted).toEqual([expect.objectContaining({ key: 'moderation.timeout_expired', subjectId: userId })]);
   });
 });

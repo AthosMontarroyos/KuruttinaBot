@@ -1,6 +1,12 @@
 import type { LogEventKey } from './events.js';
 import type { EmbedLevel } from '#bot/application/messages/embedColors.js';
 
+/** Arquivo que acompanha o log (a imagem de uma mensagem apagada). O remetente o envia como spoiler. */
+export interface LogFile {
+  readonly name: string;
+  readonly data: Uint8Array;
+}
+
 /** Quem executou a ação. `discord` é o próprio Discord (cargos gerenciados); `unknown` não foi identificado. */
 export type LogActor =
   | { readonly kind: 'user'; readonly id: string }
@@ -28,6 +34,8 @@ export interface LogCandidate {
   readonly meta?: Readonly<Record<string, unknown>>;
   /** Texto do rodapé, normalmente o ID do objeto principal. */
   readonly footer?: string;
+  /** Arquivos que vão junto do embed. */
+  readonly files?: readonly LogFile[];
 }
 
 /** Log já decidido, pronto para renderizar. */
@@ -38,6 +46,7 @@ export interface LogEntry {
   readonly actor: LogActor;
   readonly values: Readonly<Record<string, string>>;
   readonly footer?: string;
+  readonly files?: readonly LogFile[];
   /** Sobrescreve o nível padrão do evento. */
   readonly level?: EmbedLevel;
 }

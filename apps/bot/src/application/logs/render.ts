@@ -40,6 +40,28 @@ function truncate(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, Math.max(0, limit - 1))}…`;
 }
 
+/** Piso do espaço de um texto longo, mesmo quando o resto do embed já ocupa muito. */
+const MIN_LONG = 300;
+
+/** Parte o texto em pedaços de até `size`, preferindo quebrar em linha ou espaço para não cortar palavras. */
+function splitText(text: string, size: number): string[] {
+  const chunks: string[] = [];
+  let rest = text;
+  while (rest.length > size) {
+    const window = rest.slice(0, size);
+    const cut = Math.max(window.lastIndexOf('\n'), window.lastIndexOf(' '));
+    const at = cut > size * 0.6 ? cut + 1 : size;
+    chunks.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  chunks.push(rest);
+  return chunks.filter((chunk) => chunk.trim() !== '');
+}
+
+function embedFixedLength(entry: LogEntry, author: LogAuthor, title: string, description: string): number {
+  return Math.min(author.name.length, MAX_FIELD_NAME) + title.length + description.length + Math.min(entry.footer?.length ?? 0, MAX_FOOTER);
+}
+
 const PLACEHOLDER = /\{(\w+)\}/gu;
 
 /** Troca `{valor}`; `null` quando algum valor citado está ausente ou vazio. */
@@ -68,14 +90,24 @@ export function renderLogEmbed({ entry, author, emojis }: RenderLogInput): APIEm
     return value === undefined || value.trim() === '' ? 'indisponível' : value;
   }), MAX_DESCRIPTION);
 
-  const fields: APIEmbedField[] = [];
-  for (const field of definition.fields) {
+  const filled = definition.fields.flatMap((field) => {
     const value = fill(field.value, entry.values);
-    if (value === null) continue;
-    fields.push({
-      name: truncate(join(emoji(field.emoji), field.name), MAX_FIELD_NAME),
-      value: truncate(value, MAX_FIELD_VALUE),
-      ...(field.inline ? { inline: true } : {}),
+    return value === null ? [] : [{ field, name: truncate(join(emoji(field.emoji), field.name), MAX_FIELD_NAME), value }];
+  });
+  // Texto longo (conteúdo de mensagem) divide o que sobra do limite do embed entre si, em vez de cortar em 1024.
+  const fixedLength = (embedFixedLength(entry, author, title, description))
+    + filled.reduce((sum, item) => sum + item.name.length + (item.field.long ? 0 : Math.min(item.value.length, MAX_FIELD_VALUE)), 0);
+  const longItems = filled.filter((item) => item.field.long);
+  const perLong = longItems.length === 0 ? 0 : Math.max(MIN_LONG, Math.floor((MAX_TOTAL - fixedLength - longItems.length * 120) / longItems.length));
+
+  const fields: APIEmbedField[] = [];
+  for (const { field, name, value } of filled) {
+    if (!field.long) {
+      fields.push({ name, value: truncate(value, MAX_FIELD_VALUE), ...(field.inline ? { inline: true } : {}) });
+      continue;
+    }
+    splitText(truncate(value, perLong), MAX_FIELD_VALUE).forEach((chunk, index) => {
+      fields.push({ name: index === 0 ? name : truncate(`${name} (continuação)`, MAX_FIELD_NAME), value: chunk });
     });
   }
   const kept = fields.slice(0, MAX_FIELDS);

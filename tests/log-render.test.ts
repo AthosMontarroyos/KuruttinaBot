@@ -81,4 +81,27 @@ describe('embed do log', () => {
   it('lista os nomes de emoji do evento, sem repetir', () => {
     expect(emojiNamesOf(LOG_EVENTS['member.join']).sort()).toEqual(['Hi', 'ID', 'add']);
   });
+
+  it('texto longo de mensagem continua em campos seguintes em vez de ser cortado em 1024', () => {
+    const content = `${'a'.repeat(900)} ${'b'.repeat(900)}\n${'c'.repeat(700)}`;
+    const embed = renderLogEmbed({ entry: entry({ key: 'message.delete', values: { author: '<@2>', channel: '<#3>', content } }), author: { name: 'Fulano' }, emojis: {} });
+    const parts = (embed.fields ?? []).filter((field) => field.name.startsWith('Conteúdo'));
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts[0]?.name).toBe('Conteúdo');
+    expect(parts[1]?.name).toBe('Conteúdo (continuação)');
+    expect(parts.every((field) => field.value.length <= 1024)).toBe(true);
+    expect(parts.map((field) => field.value).join('').replace(/\s/gu, '')).toBe(content.replace(/\s/gu, ''));
+  });
+
+  it('antes e depois de uma edição dividem o espaço do embed e o total fica abaixo de 6000', () => {
+    const before = 'x '.repeat(2500);
+    const after = 'y '.repeat(2500);
+    const embed = renderLogEmbed({ entry: entry({ key: 'message.edit', values: { author: '<@2>', channel: '<#3>', before, after, link: 'https://discord.com/x' } }), author: { name: 'Fulano' }, emojis: {} });
+    const fields = embed.fields ?? [];
+    const total = (embed.author?.name.length ?? 0) + (embed.title?.length ?? 0) + (embed.description?.length ?? 0) + (embed.footer?.text.length ?? 0) + fields.reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+    expect(total).toBeLessThanOrEqual(6000);
+    expect(fields.some((field) => field.name === 'Antes')).toBe(true);
+    expect(fields.some((field) => field.name === 'Depois')).toBe(true);
+    expect(fields.some((field) => field.name === 'Mensagem')).toBe(true);
+  });
 });

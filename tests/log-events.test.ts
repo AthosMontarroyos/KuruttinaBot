@@ -166,19 +166,19 @@ describe('permissões em português', () => {
     const view = 1n << 10n;
     const send = 1n << 11n;
     const attach = 1n << 15n;
-    expect(overwriteChanges({ allow: 0n, deny: 0n }, { allow: manage | view, deny: 0n })).toEqual(['**Permitidas:** Gerenciar canais, Ver canal']);
-    expect(overwriteChanges({ allow: 0n, deny: 0n }, { allow: view, deny: send })).toEqual(['**Permitidas:** Ver canal', '**Negadas:** Enviar mensagens']);
+    expect(overwriteChanges({ allow: 0n, deny: 0n }, { allow: manage | view, deny: 0n })).toEqual(['{emoji:sucess} **Permitidas:** Gerenciar canais, Ver canal']);
+    expect(overwriteChanges({ allow: 0n, deny: 0n }, { allow: view, deny: send })).toEqual(['{emoji:sucess} **Permitidas:** Ver canal', '{emoji:error} **Negadas:** Enviar mensagens']);
     expect(overwriteChanges({ allow: view, deny: send }, { allow: send, deny: attach })).toEqual([
-      '**Permitidas:** Enviar mensagens (antes negada)',
-      '**Negadas:** Anexar arquivos',
-      '**Neutras:** Ver canal (antes permitida)',
+      '{emoji:sucess} **Permitidas:** Enviar mensagens (antes negada)',
+      '{emoji:error} **Negadas:** Anexar arquivos',
+      '{emoji:neutral} **Neutras:** Ver canal (antes permitida)',
     ]);
     expect(overwriteChanges({ allow: view, deny: 0n }, { allow: view, deny: 0n })).toEqual([]);
   });
 
   it('lista as permissões de cargo que mudaram, permitidas e removidas', () => {
-    expect(rolePermissionChanges(1n << 13n, 0n)).toEqual(['**Removidas:** Gerenciar mensagens']);
-    expect(rolePermissionChanges(1n << 13n, (1n << 13n) | (1n << 10n) | (1n << 4n))).toEqual(['**Permitidas:** Gerenciar canais, Ver canal']);
+    expect(rolePermissionChanges(1n << 13n, 0n)).toEqual(['{emoji:error} **Removidas:** Gerenciar mensagens']);
+    expect(rolePermissionChanges(1n << 13n, (1n << 13n) | (1n << 10n) | (1n << 4n))).toEqual(['{emoji:sucess} **Permitidas:** Gerenciar canais, Ver canal']);
   });
 });
 

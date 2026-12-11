@@ -31,6 +31,20 @@ export function emojiNamesOf(definition: LogEventDefinition): string[] {
   return [...names];
 }
 
+const EMOJI_TOKEN = /\{emoji:(\w+)\} ?/gu;
+
+/** Nomes de emoji citados nos valores como `{emoji:nome}` (ex.: os grupos de permissões). */
+export function emojiNamesInValues(values: Readonly<Record<string, string>>): string[] {
+  const names = new Set<string>();
+  for (const value of Object.values(values)) for (const match of value.matchAll(EMOJI_TOKEN)) if (match[1]) names.add(match[1]);
+  return [...names];
+}
+
+/** Troca `{emoji:nome}` pelo emoji resolvido; indisponível some junto com o espaço que o seguia. */
+function expandEmojis(text: string, emojis: Readonly<Record<string, string>>): string {
+  return text.replace(EMOJI_TOKEN, (_, name: string) => (emojis[name] ? `${emojis[name]} ` : ''));
+}
+
 /** Junta as partes não vazias com um espaço: emoji indisponível some sem deixar espaço sobrando. */
 function join(...parts: string[]): string {
   return parts.filter((part) => part !== '').join(' ');
@@ -79,7 +93,8 @@ function fill(template: string, values: Readonly<Record<string, string>>): strin
 }
 
 /** Monta o embed do log: autor no slot de autor, título com emojis, frase, campos e rodapé. */
-export function renderLogEmbed({ entry, author, emojis }: RenderLogInput): APIEmbed {
+export function renderLogEmbed({ entry: original, author, emojis }: RenderLogInput): APIEmbed {
+  const entry: LogEntry = { ...original, values: Object.fromEntries(Object.entries(original.values).map(([name, value]) => [name, expandEmojis(value, emojis)])) };
   const definition: LogEventDefinition = LOG_EVENTS[entry.key];
   const emoji = (name: string | undefined): string => (name === undefined ? '' : emojis[name] ?? '');
 

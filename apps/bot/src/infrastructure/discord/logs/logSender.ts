@@ -1,7 +1,7 @@
 import { AttachmentBuilder, type Channel, type Client, type Guild, type GuildTextBasedChannel } from 'discord.js';
 import type { LogConfig } from '#bot/application/logs/config.js';
 import { LOG_EVENTS } from '#bot/application/logs/events.js';
-import { emojiNamesOf, renderLogEmbed, type LogAuthor } from '#bot/application/logs/render.js';
+import { emojiNamesInValues, emojiNamesOf, renderLogEmbed, type LogAuthor } from '#bot/application/logs/render.js';
 import type { LogActor, LogEntry, LogFile } from '#bot/application/logs/types.js';
 import { createEmojiResolver } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
@@ -104,7 +104,7 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
     const channel = guild.channels.cache.get(destination) ?? await guild.channels.fetch(destination).catch(() => null);
     if (!isGuildSendable(channel, guild.id)) return;
 
-    const names = emojiNamesOf(LOG_EVENTS[entry.key]);
+    const names = [...new Set([...emojiNamesOf(LOG_EVENTS[entry.key]), ...emojiNamesInValues(entry.values)])];
     const [resolved, author] = await Promise.all([Promise.all(names.map((name) => resolveEmoji(name))), describeActor(client, guild, entry.actor)]);
     const embed = renderLogEmbed({
       entry,

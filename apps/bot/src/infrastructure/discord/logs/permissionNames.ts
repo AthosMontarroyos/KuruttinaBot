@@ -24,7 +24,8 @@ export function permissionName(flag: string): string {
 
 export type PermissionState = 'Permitida' | 'Negada' | 'Neutra';
 
-const PLURAL: Readonly<Record<PermissionState, string>> = { Permitida: 'Permitidas', Negada: 'Negadas', Neutra: 'Neutras' };
+/** Cada grupo abre com um emoji do catálogo (resolvido ao enviar) e a palavra, que continua dizendo o estado sem o emoji. */
+const GROUP: Readonly<Record<PermissionState, string>> = { Permitida: '{emoji:sucess} **Permitidas:**', Negada: '{emoji:error} **Negadas:**', Neutra: '{emoji:neutral} **Neutras:**' };
 
 /**
  * Permissões que mudaram entre dois pares permitir/negar de um canal, agrupadas pelo estado novo: uma linha para as
@@ -41,7 +42,7 @@ export function overwriteChanges(before: { allow: bigint; deny: bigint }, after:
     // Neutra → algo é o caso comum; quando antes havia regra (permitida ou negada), o estado anterior aparece.
     groups[current].push(previous === 'Neutra' ? permissionName(flag) : `${permissionName(flag)} (antes ${previous.toLowerCase()})`);
   }
-  return (['Permitida', 'Negada', 'Neutra'] as const).flatMap((state) => (groups[state].length > 0 ? [`**${PLURAL[state]}:** ${groups[state].join(', ')}`] : []));
+  return (['Permitida', 'Negada', 'Neutra'] as const).flatMap((state) => (groups[state].length > 0 ? [`${GROUP[state]} ${groups[state].join(', ')}`] : []));
 }
 
 /** Permissões de cargo que mudaram, agrupadas em permitidas e removidas. */
@@ -56,5 +57,5 @@ export function rolePermissionChanges(before: bigint, after: bigint): string[] {
     if (!had && has) added.push(permissionName(flag));
     else if (had && !has) removed.push(permissionName(flag));
   }
-  return [...(added.length > 0 ? [`**Permitidas:** ${added.join(', ')}`] : []), ...(removed.length > 0 ? [`**Removidas:** ${removed.join(', ')}`] : [])];
+  return [...(added.length > 0 ? [`{emoji:sucess} **Permitidas:** ${added.join(', ')}`] : []), ...(removed.length > 0 ? [`{emoji:error} **Removidas:** ${removed.join(', ')}`] : [])];
 }

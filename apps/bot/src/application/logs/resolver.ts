@@ -7,6 +7,11 @@ import type { LogCandidate, LogDecision, LogEntry } from './types.js';
 const FRESH_MS = 5_000;
 /** Quanto tempo o resolvedor lembra do que já emitiu, para casar eventos que chegam fora de ordem. */
 const RECENT_TTL_MS = 10_000;
+/**
+ * Espera pelo audit log antes de decidir. O audit log costuma registrar a ação em menos de 1 s; esperar mais só
+ * atrasa todo log que tem regra. Se a entrada chegar depois, o log sai sem autor, nunca com um autor errado.
+ */
+export const DEFAULT_WINDOW_MS = 1_000;
 const MAX_PENDING = 500;
 const MAX_SEEN = 500;
 
@@ -104,6 +109,7 @@ export function defaultEntry(candidate: LogCandidate): LogEntry {
     actor: candidate.actor ?? { kind: 'unknown' },
     values: candidate.values,
     ...(candidate.footer === undefined ? {} : { footer: candidate.footer }),
+    ...(candidate.files === undefined ? {} : { files: candidate.files }),
   };
 }
 
@@ -125,7 +131,7 @@ interface Emitted {
 
 export function createLogResolver(options: LogResolverOptions): LogResolver {
   const { rules, deliver } = options;
-  const windowMs = options.windowMs ?? 2_000;
+  const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
   const now = options.now ?? Date.now;
   const seen = options.seen ?? createSeenCounts();
   const pending = new Set<Pending>();

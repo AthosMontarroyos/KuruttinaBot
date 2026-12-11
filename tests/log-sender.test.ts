@@ -1,0 +1,59 @@
+import { Collection, type Client } from 'discord.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLogSender } from '../apps/bot/src/infrastructure/discord/logs/logSender.js';
+import type { LogEntry } from '../apps/bot/src/application/logs/types.js';
+
+const guildId = '1422623678205657160';
+const channelId = '333';
+
+function setup() {
+  const send = vi.fn(async (_payload: unknown) => undefined);
+  const channel = { id: channelId, guildId, isTextBased: () => true, send };
+  const guild = {
+    id: guildId,
+    iconURL: () => null,
+    members: { cache: new Map() },
+    channels: { cache: new Map([[channelId, channel]]), fetch: async () => channel },
+  };
+  const client = {
+    application: { emojis: { fetch: async () => new Collection() } },
+    guilds: { cache: new Map([[guildId, guild]]) },
+    users: { cache: new Map(), fetch: async () => null },
+  } as unknown as Client;
+  const sender = createLogSender(client, { destination: async () => channelId, isActive: async () => true });
+  return { sender, send };
+}
+
+const entry = (extra: Partial<LogEntry> = {}): LogEntry => ({
+  key: 'member.join', guildId, at: Date.now(), actor: { kind: 'unknown' }, values: { member: '<@2>' }, ...extra,
+});
+
+describe('remetente dos logs', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('rajada pequena sai na hora; a que passa do limite do canal espera a janela', async () => {
+    vi.useFakeTimers();
+    const { sender, send } = setup();
+    for (let index = 0; index < 6; index += 1) sender.send(entry());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(send).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(5_300);
+    expect(send).toHaveBeenCalledTimes(6);
+  });
+
+  it('anexa as imagens como spoiler, sem repetir nome', async () => {
+    const { sender, send } = setup();
+    sender.send(entry({ key: 'message.delete', files: [{ name: 'foto.png', data: new Uint8Array([1]) }, { name: 'foto.png', data: new Uint8Array([2]) }] }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const payload = send.mock.calls[0]?.[0] as unknown as { files: Array<{ name: string }>; allowedMentions: { parse: string[] } };
+    expect(payload.files.map((file) => file.name)).toEqual(['SPOILER_1-foto.png', 'SPOILER_2-foto.png']);
+    expect(payload.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it('log sem arquivos não leva o campo files', async () => {
+    const { sender, send } = setup();
+    sender.send(entry());
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).not.toHaveProperty('files');
+  });
+});

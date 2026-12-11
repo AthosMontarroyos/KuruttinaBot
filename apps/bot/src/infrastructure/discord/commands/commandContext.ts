@@ -26,6 +26,8 @@ const emojiFallbacks: Readonly<Record<string, string>> = {
   search: '🔎',
   add: '➕',
   sucess: '✅',
+  // Sem emoji próprio nas aplicações: o log de permissões usa só esta alternativa Unicode até o Ops criar `neutral`.
+  neutral: '➖',
   Angry: '😠',
   Disappointed: '😞',
   cry: '😢',

@@ -72,13 +72,12 @@ export const LOG_EVENTS = {
   'voice.forced_leave': { category: 'voice', level: 'danger', emojis: ['moderation', 'kick'], title: 'Desconectado da call', phrase: '{member} foi desconectado de {channel}.', fields: [member, channel] },
   'voice.move': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Mudou de call', phrase: '{member} foi de {from} para {to}.', fields: [member, { name: 'De', value: '{from}', inline: true }, { name: 'Para', value: '{to}', inline: true }] },
   'voice.moved': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Movido de call', phrase: '{member} foi movido de {from} para {to}.', fields: [member, { name: 'De', value: '{from}', inline: true }, { name: 'Para', value: '{to}', inline: true }] },
-  'voice.muted': { category: 'voice', level: 'default', emojis: ['moderation', 'mute'], title: 'Membro silenciado', phrase: '{member} foi silenciado.', fields: [member, { name: 'Tipo', value: '{kind}', inline: true }] },
-  'voice.unmuted': { category: 'voice', level: 'default', emojis: ['moderation', 'unmute'], title: 'Silêncio removido', phrase: '{member} teve o silêncio removido.', fields: [member, { name: 'Tipo', value: '{kind}', inline: true }] },
+  'voice.muted': { category: 'voice', level: 'default', emojis: ['moderation', 'mute'], title: 'Microfone silenciado', phrase: '{member} teve o microfone silenciado.', fields: [member, channel] },
+  'voice.unmuted': { category: 'voice', level: 'default', emojis: ['moderation', 'unmute'], title: 'Microfone liberado', phrase: '{member} teve o microfone liberado.', fields: [member, channel] },
+  'voice.deafened': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Áudio desativado', phrase: '{member} teve o áudio desativado.', fields: [member, channel] },
+  'voice.undeafened': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Áudio liberado', phrase: '{member} teve o áudio liberado.', fields: [member, channel] },
   'voice.stream_start': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão aberta', phrase: '{member} abriu uma transmissão em {channel}.', fields: [member, channel] },
   'voice.stream_stop': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão encerrada', phrase: '{member} encerrou a transmissão em {channel}.', fields: [member, channel] },
-  'voice.stage_join': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Subiu ao palco', phrase: '{member} subiu ao palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
-  'voice.stage_leave': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'stage'], title: 'Saiu do palco', phrase: '{member} saiu do palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
-  'voice.stage_authorized': { category: 'voice', level: 'default', emojis: ['moderation', 'unlock'], title: 'Autorizado no palco', phrase: '{member} foi autorizado a falar no palco {channel}.', fields: [member, { name: 'Palco', value: '{channel}', inline: true }] },
 
   // Canais
   'channel.create': { category: 'channels', level: 'default', emojis: ['ChannelBrowser', 'add'], title: 'Canal criado', phrase: 'O canal {channel} foi criado.', fields: [{ name: 'Nome', value: '{name}', inline: true }, { name: 'Tipo', value: '{type}', inline: true }, { name: 'Categoria', value: '{parent}', inline: true }] },

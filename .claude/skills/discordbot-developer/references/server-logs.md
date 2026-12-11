@@ -25,6 +25,12 @@ O tratador do Gateway só descreve o que viu e nunca decide. Quem escolhe qual l
 
 Ban, kick, timeout, untimeout, unban e limpeza passam o `executorId` a `createChannelContext`, e os adaptadores avisam `ownActions` antes de agir. Command novo que mude o servidor e deva aparecer no log com a pessoa (e não o bot) faz o mesmo.
 
+## Fatos que o Gateway não entrega
+
+- **Fim de castigo:** não existe evento no Gateway. `logEvents.ts` agenda o fim de cada castigo visto e emite `moderation.timeout_expired`; remoção, troca ou saída do membro cancelam. Teste com `vi.useFakeTimers`.
+- **Imagem de mensagem apagada:** `infrastructure/discord/logs/attachmentCopier.ts` baixa as imagens na hora da exclusão (endereço do anexo e, se falhar, o proxy), e o log as reanexa como spoiler via `LogCandidate.files` / `LogEntry.files`; nada é guardado. Campo de texto fiel ao original usa `long: true` em `events.ts` (o render continua em "(continuação)" até 6000 no total). Mudou campo do catálogo: espelhe em `apps/site/.../logs/log-catalog.ts` (o teste de paridade em `tests/logsApi.test.ts` falha se divergir).
+- **Latência:** janela do resolvedor `DEFAULT_WINDOW_MS` (1 s) mais envio em rajada de até 4 por 5 s por canal; atraso acima de 5 s gera `log_slow`.
+
 ## Validação
 
-`npm run typecheck`, `npx vitest run tests/log-resolver.test.ts tests/log-events.test.ts tests/log-render.test.ts` e, para a tabela, `npm run test:database` (o `initdb` não roda como root: use um usuário comum). Os logs reais só se verificam num servidor de teste com a permissão Ver registro de auditoria; registre se isso não foi feito.
+`npm run typecheck`, `npx vitest run tests/log-resolver.test.ts tests/log-events.test.ts tests/log-render.test.ts tests/log-sender.test.ts tests/attachment-copier.test.ts` e, para a tabela, `npm run test:database` (o `initdb` não roda como root: use um usuário comum). Os logs reais só se verificam num servidor de teste com a permissão Ver registro de auditoria; registre se isso não foi feito.

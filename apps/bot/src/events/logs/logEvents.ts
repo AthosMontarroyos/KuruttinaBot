@@ -6,6 +6,7 @@ import {
 import type { LogConfig } from '#bot/application/logs/config.js';
 import type { LogResolver } from '#bot/application/logs/resolver.js';
 import type { LogActor, LogCandidate } from '#bot/application/logs/types.js';
+import type { AttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -36,7 +37,7 @@ const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.fi
  * (candidato); quem decide qual log é o certo é o resolvedor. Nunca lança: falha vira linha no
  * logger interno, sem conteúdo nem nomes.
  */
-export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig): void {
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier): void {
   function submit(candidate: LogCandidate): void {
     // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
     void config.isActive(candidate.guildId).then((active) => { if (active) resolver.submit(candidate); }).catch(() => undefined);
@@ -55,6 +56,48 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
 
   const base = (key: LogCandidate['key'], guildId: string, extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): LogCandidate => ({ key, guildId, at: Date.now(), ...extra });
 
+  // O Discord não avisa quando um castigo termina sozinho: o bot marca o fim de cada castigo que vê e avisa na hora.
+  const timeoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const expiredAt = new Map<string, number>();
+  const timeoutKey = (guildId: string, memberId: string): string => `${guildId}:${memberId}`;
+
+  function unwatchTimeout(guildId: string, memberId: string): void {
+    const key = timeoutKey(guildId, memberId);
+    const timer = timeoutTimers.get(key);
+    if (timer !== undefined) clearTimeout(timer);
+    timeoutTimers.delete(key);
+  }
+
+  function watchTimeout(guildId: string, memberId: string, until: number): void {
+    unwatchTimeout(guildId, memberId);
+    const key = timeoutKey(guildId, memberId);
+    const wait = until - Date.now();
+    if (wait <= 0) return;
+    const timer = setTimeout(() => {
+      timeoutTimers.delete(key);
+      if (Date.now() < until) { watchTimeout(guildId, memberId, until); return; }
+      // O castigo foi trocado ou removido sem o bot ver: outro agendamento (ou nenhum) já cuida disso.
+      const current = client.guilds.cache.get(guildId)?.members.cache.get(memberId)?.communicationDisabledUntilTimestamp;
+      if (current !== undefined && current !== until) return;
+      expiredAt.set(key, Date.now());
+      for (const [id, at] of expiredAt) if (Date.now() - at > 60_000) expiredAt.delete(id);
+      submit(base('moderation.timeout_expired', guildId, { subjectId: memberId, actor: user(memberId), values: { member: mention(memberId) }, footer: `ID do membro: ${memberId}` }));
+    // setTimeout aceita no máximo ~24,8 dias; o castigo vai até 28, então espera em etapas.
+    }, Math.min(wait + 500, 2_147_000_000));
+    timer.unref();
+    timeoutTimers.set(key, timer);
+  }
+
+  // Castigos que já estavam em andamento quando o bot ligou (só os membros que o bot tem em memória).
+  client.once(Events.ClientReady, () => {
+    for (const guild of client.guilds.cache.values()) {
+      for (const member of guild.members.cache.values()) {
+        const until = member.communicationDisabledUntilTimestamp;
+        if (until !== null && until > Date.now()) watchTimeout(guild.id, member.id, until);
+      }
+    }
+  });
+
   // Membros e moderação
   on(Events.GuildMemberAdd, (member: GuildMember) => {
     const app = member.user.bot;
@@ -67,6 +110,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   on(Events.GuildMemberRemove, (member: GuildMember | PartialGuildMember) => {
+    unwatchTimeout(member.guild.id, member.id);
     const app = member.user.bot;
     const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map((role) => roleMention(role.id)).join(' ');
     submit(base(app ? 'app.remove' : 'member.leave', member.guild.id, {
@@ -98,9 +142,13 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const was = before.communicationDisabledUntilTimestamp;
     const now = after.communicationDisabledUntilTimestamp;
     if (now !== null && now > Date.now() && now !== was) {
+      watchTimeout(guildId, after.id, now);
       submit(base('moderation.timeout', guildId, { ...common, values: { member, until: `${absolute(now)} (${relative(now)})` } }));
     } else if (was !== null && now === null) {
-      submit(base('moderation.untimeout', guildId, { ...common, actor: user(after.id), values: { member }, meta: { previousUntil: was } }));
+      unwatchTimeout(guildId, after.id);
+      // O aviso de fim já saiu pelo agendador: o evento do Gateway que confirma o fim não vira um segundo log.
+      const alreadyExpired = Date.now() - (expiredAt.get(timeoutKey(guildId, after.id)) ?? 0) < 60_000 && was <= Date.now() + 2_000;
+      if (!alreadyExpired) submit(base('moderation.untimeout', guildId, { ...common, actor: user(after.id), values: { member }, meta: { previousUntil: was } }));
     }
   });
 
@@ -114,14 +162,31 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   // Mensagens
   on(Events.MessageDelete, (message: Message | PartialMessage) => {
     if (!message.guildId || message.author?.id === client.user?.id) return;
+    const guildId = message.guildId;
+    const at = Date.now();
     const content = message.partial ? 'Conteúdo indisponível' : message.content === '' ? 'Sem texto' : message.content;
-    const attachments = [...message.attachments.values()].map((file) => file.name).join(', ');
-    submit(base('message.delete', message.guildId, {
-      ...(message.author ? { subjectId: message.author.id, actor: user(message.author.id) } : {}),
-      channelId: message.channelId,
-      values: { ...(message.author ? { author: mention(message.author.id) } : {}), channel: channelMention(message.channelId), content, ...(attachments ? { attachments } : {}) },
-      footer: `ID da mensagem: ${message.id}`,
-    }));
+    const reference = message.reference?.messageId;
+    const replyTo = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
+    void (async () => {
+      // As imagens são copiadas agora, antes que o arquivo suma, e seguem só no log; nada fica guardado.
+      const kept = await attachments.collect(message);
+      submit({
+        ...base('message.delete', guildId, {
+          ...(message.author ? { subjectId: message.author.id, actor: user(message.author.id) } : {}),
+          channelId: message.channelId,
+          values: {
+            ...(message.author ? { author: mention(message.author.id) } : {}),
+            channel: channelMention(message.channelId),
+            content,
+            ...(replyTo ? { replyTo } : {}),
+            ...(kept.description ? { attachments: kept.description } : {}),
+          },
+          footer: `ID da mensagem: ${message.id}`,
+          ...(kept.files.length > 0 ? { files: kept.files } : {}),
+        }),
+        at,
+      });
+    })().catch(() => log('error', 'log_event_failed', { event: Events.MessageDelete, errorName: 'AttachmentCollectFailed' }));
   });
 
   on(Events.MessageUpdate, (before: Message | PartialMessage, after: Message | PartialMessage) => {

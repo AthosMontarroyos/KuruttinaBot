@@ -11,6 +11,8 @@ export interface LogFieldDefinition {
   /** Texto com `{valor}`. O campo some quando algum valor citado está ausente ou vazio. */
   readonly value: string;
   readonly inline?: boolean;
+  /** Texto longo e fiel ao original: acima de 1024 caracteres continua em campos seguintes, até o limite do embed. */
+  readonly long?: boolean;
 }
 
 export interface LogEventDefinition {
@@ -30,6 +32,7 @@ export interface LogEventDefinition {
 
 const member = { name: 'Membro', emoji: 'ID', value: '{member}', inline: true } as const;
 const channel = { name: 'Canal', value: '{channel}', inline: true } as const;
+const replyTo = { name: 'Em resposta a', value: '{replyTo}' } as const;
 const reason = { name: 'Motivo', emoji: 'Note', value: '{reason}' } as const;
 const changes = { name: 'Alterações', value: '{changes}' } as const;
 
@@ -58,9 +61,9 @@ export const LOG_EVENTS = {
   'moderation.timeout_expired': { category: 'moderation', level: 'default', emojis: ['moderation', 'info'], title: 'Castigo terminou', phrase: 'O castigo de {member} terminou.', fields: [member] },
 
   // Mensagens
-  'message.delete': { category: 'messages', level: 'default', emojis: ['cleaning', 'trash'], title: 'Mensagem apagada', phrase: 'Uma mensagem de {author} foi apagada em {channel}.', fields: [{ name: 'Conteúdo', value: '{content}' }, channel, { name: 'Anexos', value: '{attachments}', inline: true }] },
-  'message.delete_by_moderator': { category: 'messages', level: 'warning', emojis: ['warning'], title: 'Mensagem apagada por moderador', phrase: '{actor} apagou uma mensagem de {author} em {channel}.', fields: [{ name: 'Autor da mensagem', emoji: 'ID', value: '{author}', inline: true }, channel, { name: 'Conteúdo', value: '{content}' }, { name: 'Anexos', value: '{attachments}', inline: true }] },
-  'message.edit': { category: 'messages', level: 'default', emojis: ['Documentation'], title: 'Mensagem editada', phrase: '{author} editou uma mensagem em {channel}.', fields: [{ name: 'Antes', value: '{before}' }, { name: 'Depois', value: '{after}' }, { name: 'Mensagem', value: '{link}' }] },
+  'message.delete': { category: 'messages', level: 'default', emojis: ['cleaning', 'trash'], title: 'Mensagem apagada', phrase: 'Uma mensagem de {author} foi apagada em {channel}.', fields: [{ name: 'Conteúdo', value: '{content}', long: true }, channel, replyTo, { name: 'Anexos', value: '{attachments}' }] },
+  'message.delete_by_moderator': { category: 'messages', level: 'warning', emojis: ['warning'], title: 'Mensagem apagada por moderador', phrase: '{actor} apagou uma mensagem de {author} em {channel}.', fields: [{ name: 'Autor da mensagem', emoji: 'ID', value: '{author}', inline: true }, channel, replyTo, { name: 'Conteúdo', value: '{content}', long: true }, { name: 'Anexos', value: '{attachments}' }] },
+  'message.edit': { category: 'messages', level: 'default', emojis: ['Documentation'], title: 'Mensagem editada', phrase: '{author} editou uma mensagem em {channel}.', fields: [{ name: 'Antes', value: '{before}', long: true }, { name: 'Depois', value: '{after}', long: true }, { name: 'Mensagem', value: '{link}' }] },
   'message.bulk_delete': { category: 'messages', level: 'default', emojis: ['cleaning', 'trash'], title: 'Mensagens apagadas em massa', phrase: '{count} mensagens foram apagadas em {channel}.', fields: [channel, { name: 'Quantidade', value: '{count}', inline: true }, { name: 'Mensagens em cache', value: '{cached}', inline: true }] },
 
   // Voz

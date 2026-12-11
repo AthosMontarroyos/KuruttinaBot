@@ -1,13 +1,16 @@
-import type { Channel, Client, Guild, GuildTextBasedChannel } from 'discord.js';
+import { AttachmentBuilder, type Channel, type Client, type Guild, type GuildTextBasedChannel } from 'discord.js';
 import type { LogConfig } from '#bot/application/logs/config.js';
 import { LOG_EVENTS } from '#bot/application/logs/events.js';
 import { emojiNamesOf, renderLogEmbed, type LogAuthor } from '#bot/application/logs/render.js';
-import type { LogActor, LogEntry } from '#bot/application/logs/types.js';
+import type { LogActor, LogEntry, LogFile } from '#bot/application/logs/types.js';
 import { createEmojiResolver } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
-/** O Discord aceita 5 mensagens a cada 5 s por canal; fica folga abaixo disso. */
-const GAP_MS = 1_200;
+/** O Discord aceita 5 mensagens a cada 5 s por canal; o bot usa 4, o resto é folga. Rajadas pequenas saem na hora. */
+const BURST = 4;
+const BURST_WINDOW_MS = 5_200;
+/** Log que sai com mais atraso que isso gera um aviso no logger interno, para medir a lentidão sem conteúdo. */
+const SLOW_MS = 5_000;
 /** Fila por canal limitada: uma rajada (voz, apagar em massa) não cresce sem fim na memória. */
 const MAX_QUEUED = 40;
 /** Os emojis do bot mudam raramente; a lista é relida de tempos em tempos. */
@@ -25,6 +28,11 @@ interface ChannelQueue {
   tail: Promise<void>;
 }
 
+/** Nome do arquivo com prefixo de spoiler: o Discord esconde a imagem até alguém clicar. */
+function spoilerFiles(files: readonly LogFile[]): AttachmentBuilder[] {
+  return files.map((file, index) => new AttachmentBuilder(Buffer.from(file.data), { name: `SPOILER_${index + 1}-${file.name.replace(/[^\w.-]+/gu, '_')}` }));
+}
+
 function isGuildSendable(channel: Channel | null | undefined, guildId: string): channel is GuildTextBasedChannel {
   return channel != null && 'guildId' in channel && channel.guildId === guildId && channel.isTextBased() && 'send' in channel;
 }
@@ -40,6 +48,8 @@ async function describeActor(client: Client, guild: Guild, actor: LogActor): Pro
 
 export function createLogSender(client: Client, config: LogConfig): LogSender {
   const queues = new Map<string, ChannelQueue>();
+  /** Instantes dos últimos envios por canal, para respeitar o limite sem esperar entre cada mensagem. */
+  const sent = new Map<string, number[]>();
   let emoji: { readonly resolve: (name: string) => Promise<string>; readonly at: number } | undefined;
   let stopped = false;
 
@@ -49,7 +59,18 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
     return emoji.resolve;
   }
 
-  function enqueue(channel: GuildTextBasedChannel, payload: Parameters<GuildTextBasedChannel['send']>[0], key: string): void {
+  async function waitForSlot(channelId: string): Promise<void> {
+    const times = (sent.get(channelId) ?? []).filter((time) => time > Date.now() - BURST_WINDOW_MS);
+    const first = times[0];
+    if (times.length >= BURST && first !== undefined) {
+      await new Promise<void>((resolve) => setTimeout(resolve, first + BURST_WINDOW_MS - Date.now()).unref());
+    }
+    const recent = times.filter((time) => time > Date.now() - BURST_WINDOW_MS);
+    recent.push(Date.now());
+    sent.set(channelId, recent);
+  }
+
+  function enqueue(channel: GuildTextBasedChannel, payload: Parameters<GuildTextBasedChannel['send']>[0], key: string, at: number): void {
     const queue = queues.get(channel.id) ?? { size: 0, tail: Promise.resolve() };
     if (queue.size >= MAX_QUEUED) {
       log('warn', 'log_queue_full', { guildId: channel.guildId, channelId: channel.id, eventKey: key });
@@ -58,8 +79,10 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
     queue.size += 1;
     queue.tail = queue.tail
       .then(async () => {
+        await waitForSlot(channel.id);
         await channel.send(payload);
-        await new Promise<void>((resolve) => setTimeout(resolve, GAP_MS).unref());
+        const delayMs = Date.now() - at;
+        if (delayMs > SLOW_MS) log('warn', 'log_slow', { guildId: channel.guildId, channelId: channel.id, eventKey: key, delayMs });
       })
       .catch((error: unknown) => {
         // Canal apagado e falta de permissão caem aqui. Sem conteúdo nem nomes no logger.
@@ -82,14 +105,14 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
     if (!isGuildSendable(channel, guild.id)) return;
 
     const names = emojiNamesOf(LOG_EVENTS[entry.key]);
-    const resolved = await Promise.all(names.map((name) => resolveEmoji(name)));
+    const [resolved, author] = await Promise.all([Promise.all(names.map((name) => resolveEmoji(name))), describeActor(client, guild, entry.actor)]);
     const embed = renderLogEmbed({
       entry,
-      author: await describeActor(client, guild, entry.actor),
+      author,
       emojis: Object.fromEntries(names.map((name, index) => [name, resolved[index] ?? ''])),
     });
     // Menção em embed nunca notifica; o parse vazio garante o mesmo em qualquer outro texto.
-    enqueue(channel, { embeds: [embed], allowedMentions: { parse: [] } }, entry.key);
+    enqueue(channel, { embeds: [embed], allowedMentions: { parse: [] }, ...(entry.files && entry.files.length > 0 ? { files: spoilerFiles(entry.files) } : {}) }, entry.key, entry.at);
   }
 
   return {

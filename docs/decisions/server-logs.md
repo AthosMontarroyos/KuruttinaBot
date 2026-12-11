@@ -20,7 +20,7 @@ O bot posta, num canal escolhido pelo servidor, um embed para cada evento do cat
 - O audit log não aponta a vítima de "desconectado da call" e "movido"; a vítima vem do Gateway (quem saiu ou foi movido). Com uma saída só na janela, o cruzamento é exato. Com várias saídas simultâneas da mesma call e menos desconexões que saídas, o log de desconexão forçada nunca se perde, mas nomeia todos os que saíram juntos, sem apontar um só. A movimentação forçada segue a mesma regra: várias pessoas indo à mesma call na mesma janela, com menos movimentações no audit log que pessoas, geram um log de "movido" que nomeia todas.
 - O audit log agrupa apagamentos seguidos numa entrada com contagem. Depois de um reinício, a primeira exclusão por moderador dentro de um grupo antigo pode ser classificada como exclusão do próprio autor.
 - Ler o audit log exige **Ver registro de auditoria**; receber convites criados e excluídos exige permissões de gerenciamento no servidor. Sem elas, os logs afetados seguem o padrão.
-- O silêncio de voz escolhido pelo próprio membro não gera log, só o imposto por moderador. Backup do servidor não faz parte do sistema.
+- O silêncio de voz escolhido pelo próprio membro não gera log, só o imposto por moderador. Microfone e áudio são eventos separados: `voice.muted` / `voice.unmuted` (microfone silenciado e liberado) e `voice.deafened` / `voice.undeafened` (áudio desativado e liberado). Antes, `voice.muted` e `voice.unmuted` cobriam os dois com um campo "Tipo" e geravam dois logs iguais quando o moderador fazia os dois; quem já tinha esses eventos ligados continua recebendo só os de microfone e precisa ligar os de áudio na página Logs. Backup do servidor não faz parte do sistema.
 
 ## Intents e impacto
 

@@ -26,6 +26,8 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'voice.moved',
   'voice.muted',
   'voice.unmuted',
+  'voice.deafened',
+  'voice.undeafened',
   'voice.stream_start',
   'voice.stream_stop',
   'channel.create',

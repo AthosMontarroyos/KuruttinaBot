@@ -102,7 +102,7 @@ describe('Gateway para candidatos de log', () => {
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { streaming: true }));
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { selfMute: true }));
     expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave', 'voice.move', 'voice.muted', 'voice.stream_start']);
-    expect(submitted[3]).toMatchObject({ values: { kind: 'Microfone' } });
+    expect(submitted[3]).toMatchObject({ values: { member: `<@${userId}>`, channel: '<#10>' } });
   });
 
   it('entrar ou sair da call não vira silêncio removido, mesmo com o estado anterior vazio', async () => {
@@ -113,7 +113,9 @@ describe('Gateway para candidatos de log', () => {
     await emit(Events.VoiceStateUpdate, state('10', true), state(null, null));
     expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave']);
     await emit(Events.VoiceStateUpdate, state('10', true), state('10', false));
-    expect(submitted.slice(2).map((candidate) => candidate.values['kind'])).toEqual(['Microfone', 'Áudio']);
+    expect(submitted.slice(2).map((candidate) => candidate.key)).toEqual(['voice.unmuted', 'voice.undeafened']);
+    await emit(Events.VoiceStateUpdate, state('10', false), state('10', true));
+    expect(submitted.slice(4).map((candidate) => candidate.key)).toEqual(['voice.muted', 'voice.deafened']);
   });
 
   it('cargo de aplicativo traz o id do bot para casar com o log do aplicativo', async () => {

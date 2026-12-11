@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuditKind, AuditRecord, LogEvidence } from '../apps/bot/src/application/logs/evidence.js';
+import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
+import { createLogResolver, createSeenCounts } from '../apps/bot/src/application/logs/resolver.js';
+import { LOG_RULES } from '../apps/bot/src/application/logs/rules.js';
+import type { LogCandidate, LogEntry } from '../apps/bot/src/application/logs/types.js';
+import type { LogEventKey } from '../apps/bot/src/application/logs/events.js';
+
+const guildId = '1422623678205657160';
+const member = '666948364507545600';
+const moderator = '1509331533348212808';
+const botId = '1000000000000000001';
+const channelId = '1422623678205657161';
+
+let audit: AuditRecord[] = [];
+let unavailable = false;
+let nextId = 1;
+let clock = 1_000_000;
+
+const evidence: LogEvidence = {
+  async recent(_guild, kind: AuditKind) {
+    if (unavailable) return 'unavailable';
+    return audit.filter((record) => record.kind === kind);
+  },
+};
+
+function record(kind: AuditKind, extra: Partial<AuditRecord> = {}): AuditRecord {
+  const created: AuditRecord = { id: `audit-${nextId++}`, kind, executorId: moderator, targetId: null, channelId: null, count: null, reason: null, changes: [], createdAt: clock, ...extra };
+  audit.push(created);
+  return created;
+}
+
+function candidate(key: LogEventKey, extra: Partial<LogCandidate> = {}): LogCandidate {
+  return { key, guildId, at: clock, values: { member: `<@${member}>` }, ...extra };
+}
+
+function setup(rules = LOG_RULES) {
+  const delivered: LogEntry[] = [];
+  const suppressed: string[] = [];
+  const errors: LogEventKey[] = [];
+  const ownActions = createOwnActions(() => clock);
+  const resolver = createLogResolver({
+    rules, evidence, ownActions, botUserId: () => botId,
+    deliver: (entry) => delivered.push(entry),
+    onSuppressed: (_key, reason) => suppressed.push(reason),
+    onRuleError: (key) => errors.push(key),
+    windowMs: 2_000, now: () => clock, seen: createSeenCounts(),
+  });
+  return { resolver, delivered, suppressed, errors, ownActions };
+}
+
+async function settle(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(2_100);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  audit = [];
+  unavailable = false;
+  nextId = 1;
+  clock = 1_000_000;
+});
+afterEach(() => vi.useRealTimers());
+
+describe('resolvedor de logs: saída da call', () => {
+  it('sem evidência de desconexão, é saída comum e o autor é o próprio membro', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('voice.leave', { subjectId: member, actor: { kind: 'user', id: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'voice.leave', actor: { kind: 'user', id: member } })]);
+  });
+
+  it('com desconexão no audit log, vira "saiu à força" e o responsável é o moderador, sem log de saída', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member, actor: { kind: 'user', id: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'voice.forced_leave', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('duas saídas e uma só desconexão: só uma vira à força', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member }));
+    resolver.submit(candidate('voice.leave', { subjectId: '777000000000000001' }));
+    await settle();
+    expect(delivered.map((entry) => entry.key).sort()).toEqual(['voice.forced_leave', 'voice.leave']);
+  });
+
+  it('saídas simultâneas: a desconexão forçada nomeia todos que saíram, sem apontar um só', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    resolver.submit(candidate('voice.leave', { subjectId: '777000000000000001', channelId: '900', values: { member: '<@B>' } }));
+    await settle();
+    const forced = delivered.find((entry) => entry.key === 'voice.forced_leave');
+    expect(forced?.values['member']).toContain('<@A>');
+    expect(forced?.values['member']).toContain('<@B>');
+  });
+
+  it('movimentações simultâneas para a mesma call: o log de movido nomeia todos', async () => {
+    const { resolver, delivered } = setup();
+    record('member_move', { count: 1 });
+    resolver.submit(candidate('voice.move', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    resolver.submit(candidate('voice.move', { subjectId: '777000000000000001', channelId: '900', values: { member: '<@B>' } }));
+    await settle();
+    const moved = delivered.find((entry) => entry.key === 'voice.moved');
+    expect(moved?.values['member']).toContain('<@A>');
+    expect(moved?.values['member']).toContain('<@B>');
+    expect(delivered.filter((entry) => entry.key === 'voice.move')).toHaveLength(1);
+  });
+
+  it('uma saída só e uma desconexão: nomeia só quem saiu', async () => {
+    const { resolver, delivered } = setup();
+    record('member_disconnect', { count: 1 });
+    resolver.submit(candidate('voice.leave', { subjectId: member, channelId: '900', values: { member: '<@A>' } }));
+    await settle();
+    expect(delivered[0]?.values['member']).toBe('<@A>');
+  });
+
+  it('com audit log indisponível, segue o procedimento padrão', async () => {
+    const { resolver, delivered } = setup();
+    unavailable = true;
+    resolver.submit(candidate('voice.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'voice.leave' })]);
+  });
+
+  it('expulsão do servidor não gera log de saída da call', async () => {
+    const { resolver, delivered, suppressed } = setup();
+    record('member_kick', { targetId: member });
+    resolver.submit(candidate('voice.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([]);
+    expect(suppressed).toHaveLength(1);
+  });
+
+  it('movido por moderador substitui "mudou de call"', async () => {
+    const { resolver, delivered } = setup();
+    record('member_move', { count: 1 });
+    resolver.submit(candidate('voice.move', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'voice.moved', actor: { kind: 'user', id: moderator } })]);
+  });
+});
+
+describe('resolvedor de logs: saída do servidor', () => {
+  it('saída comum', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('member.leave', { subjectId: member, actor: { kind: 'user', id: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'member.leave' })]);
+  });
+
+  it('expulsão vira moderation.kick com o motivo', async () => {
+    const { resolver, delivered } = setup();
+    record('member_kick', { targetId: member, reason: 'spam' });
+    resolver.submit(candidate('member.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'moderation.kick', actor: { kind: 'user', id: moderator }, values: expect.objectContaining({ reason: 'spam' }) })]);
+  });
+
+  it('banimento: só o log de banimento, nos dois ordens de chegada', async () => {
+    for (const banFirst of [true, false]) {
+      const { resolver, delivered } = setup();
+      audit = [];
+      record('member_ban_add', { targetId: member });
+      const ban = candidate('moderation.ban', { subjectId: member });
+      const leave = candidate('member.leave', { subjectId: member });
+      for (const item of banFirst ? [ban, leave] : [leave, ban]) resolver.submit(item);
+      await settle();
+      expect(delivered.map((entry) => entry.key)).toEqual(['moderation.ban']);
+    }
+  });
+
+  it('/kick do próprio bot mostra quem rodou o comando, não o bot', async () => {
+    const { resolver, delivered, ownActions } = setup();
+    record('member_kick', { targetId: member, executorId: botId });
+    ownActions.recorderFor(guildId, moderator).note('kick', member);
+    resolver.submit(candidate('member.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'moderation.kick', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('/kick do bot sem leitura do audit log ainda mostra quem rodou o comando', async () => {
+    const { resolver, delivered, ownActions } = setup();
+    unavailable = true;
+    ownActions.recorderFor(guildId, moderator).note('kick', member);
+    resolver.submit(candidate('member.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'moderation.kick', actor: { kind: 'user', id: moderator } })]);
+  });
+});
+
+describe('resolvedor de logs: mensagem apagada', () => {
+  const deleted = (extra: Partial<LogCandidate> = {}) => candidate('message.delete', { subjectId: member, channelId, actor: { kind: 'user', id: member }, values: { author: `<@${member}>` }, ...extra });
+
+  it('sem entrada no audit log, o próprio autor apagou: log padrão', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(deleted());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.delete', actor: { kind: 'user', id: member } })]);
+  });
+
+  it('com entrada de moderador, vira apagada por moderador com ele no autor', async () => {
+    const { resolver, delivered } = setup();
+    record('message_delete', { targetId: member, channelId, count: 1 });
+    resolver.submit(deleted());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.delete_by_moderator', actor: { kind: 'user', id: moderator }, values: expect.objectContaining({ actor: `<@${moderator}>` }) })]);
+  });
+
+  it('entrada antiga e já usada não torna a exclusão do próprio autor em ação de moderador', async () => {
+    const { resolver, delivered } = setup();
+    record('message_delete', { targetId: member, channelId, count: 1 });
+    resolver.submit(deleted());
+    await settle();
+    clock += 60_000;
+    resolver.submit(deleted({ at: clock }));
+    await settle();
+    expect(delivered.map((entry) => entry.key)).toEqual(['message.delete_by_moderator', 'message.delete']);
+  });
+
+  it('a contagem agregada do audit log explica a segunda exclusão do moderador', async () => {
+    const { resolver, delivered } = setup();
+    const entry = record('message_delete', { targetId: member, channelId, count: 1 });
+    resolver.submit(deleted());
+    await settle();
+    clock += 3_000;
+    audit = audit.map((item) => (item.id === entry.id ? { ...item, count: 2 } : item));
+    resolver.submit(deleted({ at: clock }));
+    await settle();
+    expect(delivered.map((item) => item.key)).toEqual(['message.delete_by_moderator', 'message.delete_by_moderator']);
+  });
+
+  it('autor desconhecido (mensagem fora do cache) segue o log padrão, sem afirmar quem apagou', async () => {
+    const { resolver, delivered } = setup();
+    record('message_delete', { targetId: member, channelId, count: 1 });
+    resolver.submit(candidate('message.delete', { channelId, values: {} }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.delete', actor: { kind: 'unknown' } })]);
+  });
+
+  it('limpeza em massa pelo /clear mostra quem rodou o comando', async () => {
+    const { resolver, delivered, ownActions } = setup();
+    record('message_bulk_delete', { targetId: channelId, channelId, executorId: botId, count: 10 });
+    ownActions.recorderFor(guildId, moderator).note('clear', channelId);
+    resolver.submit(candidate('message.bulk_delete', { channelId, values: { count: '10' } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.bulk_delete', actor: { kind: 'user', id: moderator } })]);
+  });
+});
+
+describe('resolvedor de logs: cargos gerenciados e aplicativos', () => {
+  const botRole = (key: 'role.create' | 'role.delete') => candidate(key, { roleId: '555000000000000001', values: { role: '<@&555000000000000001>', name: 'Helper' }, meta: { managed: true, botId } });
+
+  it('cargo do aplicativo apagado: o autor é o Discord e a causa vem do audit log', async () => {
+    const { resolver, delivered } = setup();
+    record('member_kick', { targetId: botId });
+    resolver.submit(botRole('role.delete'));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'role.delete', actor: { kind: 'discord' }, values: expect.objectContaining({ cause: `Aplicativo removido por <@${moderator}>` }) })]);
+  });
+
+  it('cargo do aplicativo apagado sem evidência de quem removeu: só diz que o aplicativo saiu', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(botRole('role.delete'));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ actor: { kind: 'discord' }, values: expect.objectContaining({ cause: 'O aplicativo saiu do servidor.' }) })]);
+  });
+
+  it.each([true, false])('cargo criado junto com o aplicativo entra no log do aplicativo (aplicativo primeiro: %s)', async (appFirst) => {
+    const { resolver, delivered } = setup();
+    record('bot_add', { targetId: botId });
+    const app = candidate('app.add', { subjectId: botId, values: { member: `<@${botId}>` } });
+    const role = botRole('role.create');
+    for (const item of appFirst ? [app, role] : [role, app]) resolver.submit(item);
+    await settle();
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toEqual(expect.objectContaining({ key: 'app.add', actor: { kind: 'user', id: moderator }, values: expect.objectContaining({ role: '<@&555000000000000001>' }) }));
+  });
+
+  it('cargo gerenciado dado a um membro (impulso) tem o Discord como autor, sem consultar o audit log', async () => {
+    const { resolver, delivered } = setup();
+    unavailable = true;
+    resolver.submit(candidate('member.role_add', { subjectId: member, meta: { managed: true } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'member.role_add', actor: { kind: 'discord' } })]);
+  });
+
+  it('cargo comum dado por moderador mostra o moderador', async () => {
+    const { resolver, delivered } = setup();
+    record('member_role_update', { targetId: member });
+    resolver.submit(candidate('member.role_add', { subjectId: member, meta: { managed: false } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ actor: { kind: 'user', id: moderator } })]);
+  });
+});
+
+describe('resolvedor de logs: castigo', () => {
+  it('castigo que terminou sozinho vira "terminou", com o membro como autor', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('moderation.untimeout', { subjectId: member, actor: { kind: 'user', id: member }, meta: { previousUntil: clock - 500 } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'moderation.timeout_expired', actor: { kind: 'user', id: member } })]);
+  });
+
+  it('castigo removido por moderador antes do fim mostra o moderador', async () => {
+    const { resolver, delivered } = setup();
+    record('member_update', { targetId: member, changes: ['communication_disabled_until'] });
+    resolver.submit(candidate('moderation.untimeout', { subjectId: member, meta: { previousUntil: clock + 600_000 } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'moderation.untimeout', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('apelido e castigo no mesmo instante não se confundem', async () => {
+    const { resolver, delivered } = setup();
+    record('member_update', { targetId: member, executorId: moderator, changes: ['communication_disabled_until'] });
+    resolver.submit(candidate('member.nickname_changed', { subjectId: member, actor: { kind: 'user', id: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'member.nickname_changed', actor: { kind: 'user', id: member } })]);
+  });
+});
+
+describe('resolvedor de logs: robustez', () => {
+  it('evento sem regra sai na hora', () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('member.join', { subjectId: member }));
+    expect(delivered).toHaveLength(1);
+    expect(resolver.pendingCount()).toBe(0);
+  });
+
+  it('regra que falha cai no procedimento padrão e avisa o logger', async () => {
+    const { resolver, delivered, errors } = setup({ 'voice.leave': async () => { throw new Error('falhou'); } });
+    resolver.submit(candidate('voice.leave', { subjectId: member }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'voice.leave' })]);
+    expect(errors).toEqual(['voice.leave']);
+  });
+
+  it('o desligamento cancela o que ainda espera a janela', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('voice.leave', { subjectId: member }));
+    resolver.stop();
+    await settle();
+    expect(delivered).toEqual([]);
+  });
+});

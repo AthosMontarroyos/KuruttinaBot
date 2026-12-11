@@ -373,7 +373,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     // (20261030120000_role_groups.sql) seguem o mesmo isolamento: RLS habilitada e forçada,
     // sem grant para PUBLIC nem para as roles de API. member_event_messages
     // (20261101120000_member_event_messages.sql) também. bot_dev_guilds
-    // (20261102120000_dev_guilds.sql) também: SELECT só para kuruttina_bot.
+    // (20261102120000_dev_guilds.sql) também: SELECT só para kuruttina_bot. guild_log_events
+    // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages.
     // Uma tabela nova entra aqui pelo nome.
     const appTables = [
       'bot_dev_guilds',
@@ -384,6 +385,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'custom_select_option_functions',
       'custom_select_options',
       'custom_selects',
+      'guild_log_events',
       'member_event_messages',
       'message_components',
       'message_deliveries',
@@ -414,6 +416,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       custom_select_option_functions: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       custom_select_options: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       custom_selects: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
+      guild_log_events: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       member_event_messages: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       message_components: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       message_deliveries: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
@@ -1386,5 +1389,97 @@ describe('apagar uma ação desvincula os modelos do servidor que a referenciam'
 
     expect(await site.customActions.remove('buttons', ids.guildId, buttonId)).toEqual({ removed: true, unlinked: 0 });
     expect(await site.templates.get(ids.guildId, 'modelo-legado')).toEqual(expect.objectContaining({ version: 1, content }));
+  });
+});
+
+describe('configuração dos logs do servidor (site grava, bot só lê)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const channelId = '1422623678205657161';
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.guild_log_events WHERE guild_id = ANY($1)', [[ids.guildId, otherGuild]]);
+  });
+  afterAll(dispose, 30_000);
+
+  it('cria, atualiza com a versão e lê a configuração de um evento', async () => {
+    expect(await site.guildLogs.get(ids.guildId, 'member.join')).toBeNull();
+    expect(await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId }))
+      .toEqual({ ok: true, version: 1 });
+    expect(await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: 1, enabled: false, channelId, actorId: ids.devId }))
+      .toEqual({ ok: true, version: 2 });
+    expect(await bot.guildLogs.get(ids.guildId, 'member.join')).toEqual(expect.objectContaining({ eventKey: 'member.join', enabled: false, channelId, version: 2 }));
+  });
+
+  it('recusa versão antiga, evento inexistente e criação repetida, sem alterar nada', async () => {
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'voice.leave', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    expect(await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'voice.leave', expectedVersion: 7, enabled: false, channelId, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'conflict' });
+    expect(await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'voice.move', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'conflict' });
+    expect(await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'voice.leave', expectedVersion: null, enabled: false, channelId, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'conflict' });
+    expect(await site.guildLogs.get(ids.guildId, 'voice.leave')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+
+  it('lista em ordem de chave e só do próprio servidor', async () => {
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'voice.leave', expectedVersion: null, enabled: false, channelId: null, actorId: ids.creatorId });
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    await site.guildLogs.save({ guildId: otherGuild, eventKey: 'member.leave', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    expect((await bot.guildLogs.list(ids.guildId)).map((row) => row.eventKey)).toEqual(['member.join', 'voice.leave']);
+    expect(await bot.guildLogs.get(ids.guildId, 'member.leave')).toBeNull();
+  });
+
+  it('o banco recusa ligar sem canal e chave fora do formato', async () => {
+    await expect(site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: true, channelId: null, actorId: ids.creatorId }))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(site.guildLogs.save({ guildId: ids.guildId, eventKey: 'Membro Entrou', expectedVersion: null, enabled: false, channelId: null, actorId: ids.creatorId }))
+      .rejects.toMatchObject({ code: '23514' });
+    expect(await site.guildLogs.list(ids.guildId)).toEqual([]);
+  });
+
+  it('nega ao bot gravar a configuração', async () => {
+    await expect(bot.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: false, channelId: null, actorId: ids.devId }))
+      .rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('isola os servidores: outro servidor não lê nem altera a configuração', async () => {
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    expect(await site.guildLogs.get(otherGuild, 'member.join')).toBeNull();
+    expect(await site.guildLogs.save({ guildId: otherGuild, eventKey: 'member.join', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'conflict' });
+    expect(await site.guildLogs.get(ids.guildId, 'member.join')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
   });
 });

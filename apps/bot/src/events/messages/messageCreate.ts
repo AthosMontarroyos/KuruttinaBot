@@ -36,7 +36,7 @@ export async function handleMessageCreate(message: MessageCommandPort, commandsH
     const emoji = createEmojiResolver(message.client.application);
     await commandsHandler.execute(commandName, {
       userId: message.author.id,
-      ...createChannelContext(message.channel, memberPermissions),
+      ...createChannelContext(message.channel, memberPermissions, undefined, message.author.id),
       attachments: attachmentsOf(message),
       apiPing: Math.max(0, Date.now() - message.createdTimestamp),
       gatewayPing: Math.max(0, Math.round(message.client.ws.ping)),

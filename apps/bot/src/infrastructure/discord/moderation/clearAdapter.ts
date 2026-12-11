@@ -1,11 +1,12 @@
 import type { GuildTextBasedChannel } from 'discord.js';
+import type { OwnActionRecorder } from '#bot/application/logs/ownActions.js';
 import type { BulkDeletePort } from '#bot/command-system/types.js';
 
-type ClearChannelPort = Pick<GuildTextBasedChannel, 'bulkDelete' | 'isThread'> & {
+type ClearChannelPort = Pick<GuildTextBasedChannel, 'bulkDelete' | 'isThread' | 'id'> & {
   readonly messages: Pick<GuildTextBasedChannel['messages'], 'fetch' | 'delete'>;
 };
 
-export function createClearChannelAdapter(channel: ClearChannelPort): BulkDeletePort {
+export function createClearChannelAdapter(channel: ClearChannelPort, actions?: OwnActionRecorder): BulkDeletePort {
   return {
     isThread: channel.isThread(),
     async fetchMessages({ limit, before }) {
@@ -26,6 +27,8 @@ export function createClearChannelAdapter(channel: ClearChannelPort): BulkDelete
 
     async bulkDelete(messages) {
       if (messages.length === 0) return 0;
+      // O audit log mostra o bot como executor; o log mostra quem rodou o comando.
+      actions?.note('clear', channel.id);
       if (messages.length === 1) {
         const first = messages[0];
         if (!first) return 0;

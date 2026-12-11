@@ -5,6 +5,7 @@ import * as deliveries from './deliveries.js';
 import * as folders from './folders.js';
 import * as roleGroups from './role-groups.js';
 import * as memberEvents from './member-events.js';
+import * as guildLogs from './guild-logs.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
 export { readDatabaseConfig } from './config.js';
@@ -165,6 +166,15 @@ export function createDatabase(config, environment, onError = () => {}) {
       list: (guildId) => connection((client) => memberEvents.list(client, guildId), 'list_member_events'),
       /** @param {{guildId: string, event: 'join'|'leave', expectedVersion: number|null, enabled: boolean, channelId: string|null, ignoreBots: boolean, content: unknown, actorId: string}} input */
       save: (input) => connection((client) => memberEvents.save(client, input), 'save_member_event'),
+    },
+    // Configuração dos logs do servidor, um registro por evento e servidor; o site grava e o bot só lê (RLS por servidor).
+    guildLogs: {
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => guildLogs.list(client, guildId), 'list_guild_logs'),
+      /** @param {string} guildId @param {string} eventKey */
+      get: (guildId, eventKey) => connection((client) => guildLogs.get(client, guildId, eventKey), 'get_guild_log'),
+      /** @param {{guildId: string, eventKey: string, expectedVersion: number|null, enabled: boolean, channelId: string|null, actorId: string}} input */
+      save: (input) => connection((client) => guildLogs.save(client, input), 'save_guild_log'),
     },
     // Ações personalizadas (botões e menus de seleção); o site administra e o bot só lê (RLS por servidor).
     customActions: {

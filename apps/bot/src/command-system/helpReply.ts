@@ -9,10 +9,11 @@ import {
   type APIEmbedField,
   type APIMessageComponentEmoji,
 } from 'discord.js';
+import { EMBED_COLORS } from '#bot/application/messages/embedColors.js';
 import { withEmojis } from './responses.js';
 import type { CommandReply } from './types.js';
 
-const COLOR = 0xf08db4;
+const COLOR = EMBED_COLORS.default;
 const FIELD_LIMIT = 1024;
 const OVERVIEW_INTRO = 'Estes são os comandos que posso fazer por você.';
 const OVERVIEW_HOW_TO = 'Use as setas para navegar ou abra um comando direto com `/help comando:ban`.\nTodos funcionam com `/` e com o prefixo `k!`.';

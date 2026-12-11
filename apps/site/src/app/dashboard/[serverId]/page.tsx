@@ -6,6 +6,7 @@ import { GuildIdProvider } from '../../../lib/guild-context';
 import { OverviewView } from './overview/view';
 import { EmbedsView } from './embeds/view';
 import { RoleGroupsView } from './role-groups/view';
+import { LogsView } from './logs/view';
 import { MemberEventsView } from './member-events/view';
 import { primaryButton, outlineButton, StatusSkeleton, Message } from '../ui';
 import { sectionIcons, type SectionId } from '../../../components/dashboard/section-icons';
@@ -22,6 +23,7 @@ const sectionGroups: { label: string; items: { id: Section; label: string }[] }[
       { id: 'embeds', label: 'Mensagens' },
       { id: 'member-events', label: 'Entrada e saída' },
       { id: 'roles', label: 'Cargos' },
+      { id: 'logs', label: 'Logs' },
     ],
   },
 ];
@@ -181,6 +183,8 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
             <EmbedsView guildId={guild.id} />
           ) : section === 'member-events' ? (
             <MemberEventsView guildId={guild.id} />
+          ) : section === 'logs' ? (
+            <LogsView guildId={guild.id} />
           ) : (
             <RoleGroupsView guildId={guild.id} />
           )}

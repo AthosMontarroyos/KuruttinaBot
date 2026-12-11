@@ -150,7 +150,7 @@ export async function handleChatInputCommand(
   try {
     const context: CommandContext = {
       userId: interaction.userId,
-      ...createChannelContext(interaction.channel, interaction.memberPermissions, interaction.appPermissions),
+      ...createChannelContext(interaction.channel, interaction.memberPermissions, interaction.appPermissions, interaction.userId),
       attachments: interaction.attachments,
       acknowledge: async () => {
         if (!interaction.isDeferred() && !interaction.isReplied()) await interaction.deferReply({ flags: MessageFlags.Ephemeral });

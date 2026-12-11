@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { LOG_EVENTS, LOG_EVENT_KEYS, LOG_CATEGORIES } from '../apps/bot/src/application/logs/events.js';
+import { emojiNamesOf, renderLogEmbed } from '../apps/bot/src/application/logs/render.js';
+import type { LogEntry } from '../apps/bot/src/application/logs/types.js';
+
+const entry = (extra: Partial<LogEntry> = {}): LogEntry => ({
+  key: 'member.join', guildId: '1', at: Date.UTC(2026, 11, 6, 12, 0, 0), actor: { kind: 'user', id: '2' },
+  values: { member: '<@2>', accountAge: 'há 3 anos', memberCount: '1284' }, footer: 'ID do membro: 2', ...extra,
+});
+const emojis = { add: '➕', Hi: '<:Hi:1>', ID: '🪪' };
+
+describe('catálogo de eventos de log', () => {
+  it('toda chave tem o formato aceito pelo banco e categoria conhecida', () => {
+    for (const key of LOG_EVENT_KEYS) {
+      expect(key).toMatch(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u);
+      expect(key.length).toBeLessThanOrEqual(64);
+      expect(LOG_CATEGORIES).toContain(LOG_EVENTS[key].category);
+    }
+  });
+
+  it('todo evento tem emoji, título e frase', () => {
+    for (const key of LOG_EVENT_KEYS) {
+      const definition = LOG_EVENTS[key];
+      expect(definition.emojis.length).toBeGreaterThan(0);
+      expect(definition.title).not.toBe('');
+      expect(definition.phrase).not.toBe('');
+    }
+  });
+
+  it('o primeiro emoji de cada título é um dos que têm alternativa Unicode', () => {
+    const withFallback = ['add', 'guild', 'label', 'error', 'moderation', 'cleaning', 'warning', 'Documentation', 'ChannelBrowser', 'settings', 'lock', 'photo'];
+    for (const key of LOG_EVENT_KEYS) expect(withFallback).toContain(LOG_EVENTS[key].emojis[0]);
+  });
+});
+
+describe('embed do log', () => {
+  it('usa o autor no slot de autor, o título com emojis, a frase e a cor padrão', () => {
+    const embed = renderLogEmbed({ entry: entry(), author: { name: 'Fulano', iconUrl: 'https://cdn/x.png' }, emojis });
+    expect(embed).toMatchObject({
+      color: 0x010101,
+      author: { name: 'Fulano', icon_url: 'https://cdn/x.png' },
+      title: '➕ <:Hi:1> Membro entrou',
+      description: '<@2> entrou no servidor.',
+      footer: { text: 'ID do membro: 2' },
+      timestamp: '2026-12-06T12:00:00.000Z',
+    });
+    expect(embed.fields?.map((field) => field.name)).toEqual(['🪪 Membro', 'Conta criada', 'Total de membros']);
+  });
+
+  it('omite o campo cujo valor falta e mantém a frase', () => {
+    const embed = renderLogEmbed({ entry: entry({ values: { member: '<@2>' } }), author: { name: 'Fulano' }, emojis });
+    expect(embed.fields?.map((field) => field.name)).toEqual(['🪪 Membro']);
+    expect(embed.description).toBe('<@2> entrou no servidor.');
+    expect(embed.author).toEqual({ name: 'Fulano' });
+  });
+
+  it('mensagem apagada por moderador usa a barra de aviso e o moderador na frase', () => {
+    const embed = renderLogEmbed({
+      entry: entry({ key: 'message.delete_by_moderator', values: { actor: '<@9>', author: '<@2>', channel: '<#3>', content: 'oi' } }),
+      author: { name: 'Ana' }, emojis: { warning: '⚠️', ID: '🪪' },
+    });
+    expect(embed.color).toBe(0xb8860b);
+    expect(embed.title).toBe('⚠️ Mensagem apagada por moderador');
+    expect(embed.description).toBe('<@9> apagou uma mensagem de <@2> em <#3>.');
+  });
+
+  it('o nível da entrada sobrescreve o do evento', () => {
+    const embed = renderLogEmbed({ entry: entry({ key: 'role.delete', level: 'default', values: { name: 'Helper' } }), author: { name: 'Discord' }, emojis: {} });
+    expect(embed.color).toBe(0x010101);
+  });
+
+  it('corta valor longo e respeita o limite total do Discord', () => {
+    const long = 'x'.repeat(5000);
+    const embed = renderLogEmbed({ entry: entry({ key: 'message.edit', values: { author: '<@2>', channel: '<#3>', before: long, after: long, link: long } }), author: { name: 'A' }, emojis });
+    for (const field of embed.fields ?? []) expect(field.value.length).toBeLessThanOrEqual(1024);
+    const total = (embed.author?.name.length ?? 0) + (embed.title?.length ?? 0) + (embed.description?.length ?? 0) + (embed.footer?.text.length ?? 0)
+      + (embed.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+    expect(total).toBeLessThanOrEqual(6000);
+  });
+
+  it('lista os nomes de emoji do evento, sem repetir', () => {
+    expect(emojiNamesOf(LOG_EVENTS['member.join']).sort()).toEqual(['Hi', 'ID', 'add']);
+  });
+});

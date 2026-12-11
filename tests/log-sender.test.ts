@@ -20,7 +20,7 @@ function setup() {
     guilds: { cache: new Map([[guildId, guild]]) },
     users: { cache: new Map(), fetch: async () => null },
   } as unknown as Client;
-  const sender = createLogSender(client, { destination: async () => channelId, isActive: async () => true });
+  const sender = createLogSender(client, { destination: async () => channelId, isActive: async () => true, isLogChannel: async () => false });
   return { sender, send };
 }
 

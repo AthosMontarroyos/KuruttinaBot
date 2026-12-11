@@ -12,6 +12,8 @@ export interface LogConfig {
   destination(guildId: string, key: LogEventKey): Promise<string | null>;
   /** Se o servidor tem algum log ligado. Servidor sem log não gasta consulta ao audit log. */
   isActive(guildId: string): Promise<boolean>;
+  /** Se o canal recebe algum log do servidor. Apagar mensagem nele nunca gera outro log. */
+  isLogChannel(guildId: string, channelId: string): Promise<boolean>;
 }
 
 const TTL_MS = 30_000;
@@ -58,5 +60,6 @@ export function createLogConfig(port: LogConfigPort, onFailure: (error: unknown)
   return {
     destination: async (guildId, key) => (await load(guildId)).byKey.get(key) ?? null,
     isActive: async (guildId) => (await load(guildId)).byKey.size > 0,
+    isLogChannel: async (guildId, channelId) => [...(await load(guildId)).byKey.values()].includes(channelId),
   };
 }

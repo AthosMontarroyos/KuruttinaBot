@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { Events, type Client } from 'discord.js';
+import { Collection, Events, type Client } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
@@ -12,11 +12,11 @@ const guildId = '1422623678205657160';
 const userId = '666948364507545600';
 const botUserId = '1000000000000000001';
 
-function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = []) {
+function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = [], logChannel = '') {
   const client = new EventEmitter() as unknown as Client;
   Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
   const submitted: LogCandidate[] = [];
-  const config = { destination: async () => null, isActive: async () => true };
+  const config = { destination: async () => null, isActive: async () => true, isLogChannel: async (_guildId: string, channelId: string) => channelId === logChannel };
   registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, attachments);
   const emit = async (event: string, ...args: unknown[]) => {
     (client as unknown as EventEmitter).emit(event, ...args);
@@ -81,6 +81,19 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted[1]?.actor).toBeUndefined();
   });
 
+  it('apagar um log do próprio bot não gera log, nem quando a mensagem já saiu do cache', async () => {
+    const { submitted, emit } = setup(noAttachments, [], '77');
+    const partial = { guildId, channelId: '77', id: '9', partial: true, content: null, author: null, attachments: new Map() };
+    await emit(Events.MessageDelete, partial);
+    await emit(Events.MessageDelete, { ...partial, partial: false, content: 'x', author: { id: botUserId } });
+    await emit(Events.MessageBulkDelete, new Collection([['1', partial]]), { id: '77', guildId });
+    expect(submitted).toEqual([]);
+    await emit(Events.MessageDelete, { ...partial, channelId: '3' });
+    await emit(Events.MessageBulkDelete, new Collection([['1', partial]]), { id: '3', guildId });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['message.delete', 'message.bulk_delete']);
+  });
+
   it('mensagem editada só quando o texto mudou e o antes é conhecido', async () => {
     const { submitted, emit } = setup();
     const message = (content: string | null) => ({ guildId, channelId: '3', id: '9', url: 'https://discord.com/x', content, author: { id: userId, bot: false } });
@@ -135,7 +148,7 @@ describe('Gateway para candidatos de log', () => {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId } });
     const submit = vi.fn();
-    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false }, noAttachments);
+    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false, isLogChannel: async () => false }, noAttachments);
     (client as unknown as EventEmitter).emit(Events.GuildBanAdd, { guild: { id: guildId }, user: { id: userId }, reason: null });
     await Promise.resolve();
     await Promise.resolve();
@@ -169,6 +182,8 @@ describe('cache da configuração dos logs', () => {
     expect(first).toBe('1');
     expect(second).toBeNull();
     expect(await config.destination(guildId, 'voice.join')).toBeNull();
+    expect(await config.isLogChannel(guildId, '1')).toBe(true);
+    expect(await config.isLogChannel(guildId, '2')).toBe(false);
     expect(list).toHaveBeenCalledTimes(1);
     clock = 31_000;
     await config.isActive(guildId);

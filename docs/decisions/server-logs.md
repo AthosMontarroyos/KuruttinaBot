@@ -14,6 +14,8 @@ O bot posta, num canal escolhido pelo servidor, um embed para cada evento do cat
 - **O mesmo fato nunca vira dois logs.** O Gateway só descreve o que viu (candidato); o resolvedor espera uma janela curta (1 s) para consultar o audit log e escolhe o log certo. Sem regra para o evento, ele sai na hora. Sem evidência, ou com o audit log indisponível, vale o log padrão e nunca se afirma o que não foi provado.
 - **Cores**: [cores dos embeds](embed-colors.md). Cada evento tem um nível; uma regra pode sobrescrevê-lo.
 
+- **Apagar um log do bot não gera log.** Mensagens do próprio bot são ignoradas, e também qualquer exclusão (e apagamento em massa) dentro de um canal configurado para receber logs, porque um log antigo pode já ter saído do cache e chegar sem autor. Sem isso, apagar um log geraria "Mensagem apagada" no mesmo canal, que apagado geraria outro. Consequência: mensagens de pessoas apagadas num canal de log também não são registradas.
+
 ## Limites conhecidos
 
 - O log sai 1 segundo depois do fato nos eventos que têm regra (o resto sai na hora); a janela era de 2 s e caiu para 1 s depois de teste real, que achou os logs lentos. Se o audit log demorar mais que a janela, o log sai sem autor, nunca com autor errado. O envio respeita 4 mensagens a cada 5 s por canal: rajadas pequenas saem na hora, e um aviso `log_slow` no logger interno marca o log que sair com mais de 5 s de atraso. O que ainda espera a janela quando o bot desliga ou reinicia é perdido.

@@ -1,0 +1,130 @@
+name: Migrar banco de desenvolvimento
+
+# Aplica as migrations do banco de desenvolvimento na VPS. Só roda por acionamento manual.
+# Não toca nos contêineres de produção: o checkout é uma cópia temporária do commit pedido.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: SHA de 40 caracteres ou tag alcançável a partir de origin/main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-development
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Aplicar migrations no desenvolvimento
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: development
+    steps:
+      - name: Preparar acesso SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ] || [ -z "${VPS_SSH_KEY}" ]; then
+            echo "Os segredos VPS_HOST, VPS_USER e VPS_SSH_KEY precisam estar configurados no ambiente development."
+            exit 1
+          fi
+          if [ -z "${VPS_KNOWN_HOSTS//[[:space:]]/}" ]; then
+            echo "O segredo VPS_KNOWN_HOSTS está vazio. Configure a chave de host fixada no ambiente development."
+            exit 1
+          fi
+          key_dir="${RUNNER_TEMP}/ssh"
+          mkdir -p "${key_dir}"
+          chmod 700 "${key_dir}"
+          printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > "${key_dir}/id"
+          chmod 600 "${key_dir}/id"
+          mkdir -p "${HOME}/.ssh"
+          chmod 700 "${HOME}/.ssh"
+          printf '%s\n' "${VPS_KNOWN_HOSTS}" | tr -d '\r' > "${HOME}/.ssh/known_hosts"
+          chmod 644 "${HOME}/.ssh/known_hosts"
+          if [ ! -s "${HOME}/.ssh/known_hosts" ]; then
+            echo "VPS_KNOWN_HOSTS não gerou nenhuma linha válida."
+            exit 1
+          fi
+
+      - name: Aplicar migration na VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          MIGRATE_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${MIGRATE_REF}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "A referência informada tem caracteres não permitidos."
+            exit 1
+          fi
+          ssh -T \
+            -i "${RUNNER_TEMP}/ssh/id" \
+            -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o StrictHostKeyChecking=yes \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            "${VPS_USER}@${VPS_HOST}" \
+            bash -s -- "${MIGRATE_REF}" <<'REMOTE' | tee "${RUNNER_TEMP}/migrate-development.log"
+          set -euo pipefail
+          cd /home/deploy/Projects/KuruttinaBot
+          ref="$1"
+
+          git fetch --tags --prune origin
+
+          if [[ "${ref}" =~ ^[0-9a-f]{40}$ ]]; then
+            resolved=$(git rev-parse --verify --quiet "${ref}^{commit}") || {
+              echo "O commit ${ref} não existe no repositório da VPS."
+              exit 1
+            }
+          elif git check-ref-format "refs/tags/${ref}" && git rev-parse --verify --quiet "refs/tags/${ref}^{commit}" >/dev/null; then
+            resolved=$(git rev-parse "refs/tags/${ref}^{commit}")
+          else
+            echo "A referência informada precisa ser um SHA de 40 caracteres ou uma tag."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${resolved}" origin/main; then
+            echo "O commit ${resolved} não é alcançável a partir de origin/main."
+            exit 1
+          fi
+
+          # Cópia temporária do commit: não altera o checkout usado pela publicação de produção.
+          work=$(mktemp -d)
+          trap 'rm -rf "${work}"' EXIT
+          git archive "${resolved}" | tar -x -C "${work}"
+          cd "${work}"
+
+          image="kuruttina-migrate-development:${resolved:0:12}"
+          docker build --target release -t "${image}" .
+
+          # O segredo entra só pelo nome (-e NOME), sem ser impresso.
+          # Doppler config dev: DATABASE_MIGRATION_URL e DATABASE_CA.
+          doppler run --config dev --only-secrets -- sh -c '
+            if [ -z "${DATABASE_MIGRATION_URL:-}" ]; then
+              echo "DATABASE_MIGRATION_URL ausente ou vazio no Doppler dev. Nenhuma migration foi aplicada."
+              exit 1
+            fi
+            docker run --rm \
+              -e APP_ENV=development \
+              -e DATABASE_MIGRATION_URL \
+              -e DATABASE_CA \
+              "$0" node packages/database/cli.js migrate development
+          ' "${image}"
+
+          echo "Migration de desenvolvimento concluída para ${resolved}."
+          REMOTE
+
+      - name: Apagar chave SSH
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/ssh/id" "${HOME}/.ssh/known_hosts"

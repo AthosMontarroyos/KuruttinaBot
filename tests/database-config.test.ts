@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isDiscordId, readDatabaseConfig } from '@kuruttina/database';
 import { selectBotEnvironment } from '../apps/bot/src/config.js';
 describe('database configuration', () => {
-  const remote = 'postgresql://kuruttina_bot.abcdefghijklmnopqrst:fake@aws-1-sa-east-1.pooler.supabase.com:5432/postgres';
+  const remote = 'postgresql://kuruttina_bot:fake@postgres.vps.example:5432/kuruttina';
   const certificate = rootCertificates[0]!;
   it.each([
     certificate,
@@ -24,7 +24,16 @@ describe('database configuration', () => {
   it('reads the unsuffixed URL and still rejects a local database for production', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL_DEVELOPMENT: remote }, 'production')).toThrow('DATABASE_URL');
     expect(() => readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@localhost/postgres' }, 'production')).toThrow('DATABASE_URL');
-    expect(readDatabaseConfig({ DATABASE_URL: remote }, 'development').host).toBe('aws-1-sa-east-1.pooler.supabase.com');
+    expect(readDatabaseConfig({ DATABASE_URL: remote }, 'development').host).toBe('postgres.vps.example');
+  });
+  it('accepts only the exact runtime role, without Supabase pooler suffixes', () => {
+    expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'kuruttina_bot.abcdefghijklmnopqrst:') }, 'production')).toThrow('DATABASE_URL');
+    expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'postgres:') }, 'production')).toThrow('DATABASE_URL');
+    expect(readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'kuruttina_site:') }, 'production', 'runtime', 'kuruttina_site').user).toBe('kuruttina_site');
+  });
+  it('does not treat the compose service name as a local database', () => {
+    expect(() => readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@postgres/kuruttina' }, 'production')).not.toThrow();
+    expect(readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@postgres/kuruttina' }, 'production').ssl).toMatchObject({ rejectUnauthorized: true });
   });
   it('enforces verified TLS for remote connections and bounded timeouts', () => {
     expect(readDatabaseConfig({ DATABASE_URL: remote }, 'production')).toMatchObject({
@@ -35,13 +44,13 @@ describe('database configuration', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL: remote + suffix }, 'development')).toThrow();
   });
   it('rejects owner credentials and local production endpoints', () => {
-    expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot.', 'postgres.') }, 'production')).toThrow();
+    expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'postgres:') }, 'production')).toThrow();
     expect(() => readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@localhost/postgres' }, 'production')).toThrow();
   });
   it('reads the migration URL without falling back to the runtime URL', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL: remote }, 'production', 'migration')).toThrow('DATABASE_MIGRATION_URL');
     expect(readDatabaseConfig({ DATABASE_MIGRATION_URL: remote, DATABASE_CA: certificate }, 'production', 'migration')).toMatchObject({
-      user: 'kuruttina_bot.abcdefghijklmnopqrst',
+      user: 'kuruttina_bot',
       ssl: { rejectUnauthorized: true },
     });
   });

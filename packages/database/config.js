@@ -40,8 +40,8 @@ export function readDatabaseConfig(env, target, purpose = 'runtime', expectedUse
     password = decodeURIComponent(url.password);
     database = decodeURIComponent(url.pathname.slice(1));
   } catch { throw invalid(); }
-  if (purpose === 'runtime' && !new RegExp(`^${expectedUser}(?:\\.[a-z0-9]+)?$`, 'u').test(user)) throw invalid();
-  const local = ['localhost', '127.0.0.1', '[::1]', 'postgres'].includes(url.hostname);
+  if (purpose === 'runtime' && user !== expectedUser) throw invalid();
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (local && target !== 'development') throw invalid();
   const ca = readCertificate(env.DATABASE_CA, 'DATABASE_CA');
   return Object.freeze({

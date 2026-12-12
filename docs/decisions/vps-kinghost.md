@@ -2,6 +2,14 @@
 
 Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução passa a ser Docker Compose, gerenciado pelo painel externo quando a VPS for ativada. Esta atualização não afirma que a migração na máquina ocorreu. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
 
+## Atualização — 12 de dezembro de 2026: banco na VPS
+
+Os bancos de development e production deixam o Supabase e passam para o PostgreSQL da própria VPS. Uma única instância (um contêiner) hospeda os dois bancos, cada um com roles próprias de runtime e de migration. A publicação de bot e Home segue o que está abaixo, sem mudança.
+
+A separação entre ambientes continua: bancos distintos, roles e credenciais distintas, nenhum fallback entre eles. A conexão exige TLS com verificação de certificado, usando a CA da instância em `DATABASE_CA`. O código não aceita host local em production.
+
+O contrato de dados e de migrations em `packages/database` não muda. A migração dos dados e a configuração do servidor ficam no procedimento operacional, fora deste ADR.
+
 ## Atualização — 16 de outubro de 2026
 
 O repositório passa a ter os workflows descritos em [Publicação](../project/deploy.md). Eles automatizam a sequência desta decisão e não afirmam que a VPS já foi ativada. Rollback de código continua sem desfazer migrations. O restante desta decisão permanece vigente.

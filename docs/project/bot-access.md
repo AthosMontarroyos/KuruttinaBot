@@ -1,15 +1,15 @@
 # Guilda e contas privilegiadas
 
-O bot usa PostgreSQL no Supabase por `@kuruttina/database`. Tokens Discord e credenciais de conexão permanecem no ambiente; IDs e papéis ficam no banco.
+O bot usa PostgreSQL por `@kuruttina/database`. Tokens Discord e credenciais de conexão permanecem no ambiente; IDs e papéis ficam no banco.
 
 ## Cadastros
 
-| Ambiente | Projeto Supabase |
+| Ambiente | Banco no PostgreSQL da VPS |
 | --- | --- |
-| development | Dev Kuruttina Bot. O ref fica em `SUPABASE_PROJECT_REF` no config Doppler `dev`. |
-| production | Kuruttina Bot. O ref fica em `SUPABASE_PROJECT_REF` no config Doppler `prd`. |
+| development | Um banco só para development, na mesma instância de PostgreSQL (um contêiner) que o de production. O nome fica fora do repositório. |
+| production | Um banco só para production, na mesma instância. O nome fica fora do repositório. |
 
-Os dois projetos receberam a migration e o cadastro inicial em 23/09/2026. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
+Os dois bancos ficam no mesmo contêiner, com roles próprias de cada ambiente. Os cadastros iniciais dos projetos Supabase foram feitos em 23/09/2026 e continuam válidos até a migração dos dados. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
 
 - Guilda inicial: `SEED_GUILD_ID`.
 - Creator: `SEED_CREATOR_ID`.
@@ -23,16 +23,16 @@ Os cadastros são independentes. Alterar uma conta ou guilda em development não
 
 ## Credenciais e primeiro startup
 
-As conexões dos dois ambientes foram validadas com senhas distintas, usando o pooler IPv4 do projeto (host em `DATABASE_POOLER_HOST`, porta 5432) e a CA oficial Supabase Root 2021. Senha, ref de projeto e host do pooler não são versionados. O processo não lê `SUPABASE_PROJECT_REF` nem `DATABASE_POOLER_HOST`; a conexão continua em `DATABASE_URL`, `SITE_DATABASE_URL` e `DATABASE_MIGRATION_URL`. Cada config Doppler (`dev` e `prd`) guarda `DATABASE_URL` (role `kuruttina_bot`), `SITE_DATABASE_URL` (role `kuruttina_site`) e `DATABASE_CA` daquele projeto.
+Senhas e o host do PostgreSQL da VPS não são versionados. O processo não lê nomes de projeto nem de host; a conexão fica em `DATABASE_URL`, `SITE_DATABASE_URL` e `DATABASE_MIGRATION_URL`. A CA usada é a da instância de PostgreSQL da VPS, emitida para o nome do host. Cada config Doppler (`dev` e `prd`) guarda `DATABASE_URL` (role `kuruttina_bot`), `SITE_DATABASE_URL` (role `kuruttina_site`) e `DATABASE_CA` daquele projeto.
 
 Para recriar o provisionamento, siga os passos abaixo. A migration cria `kuruttina_owner` (NOLOGIN, owner) e `kuruttina_bot` (LOGIN, sem senha inicial e sem escrita). A senha do projeto/role `postgres` não deve ser usada pelo bot.
 
-1. Conecte administrativamente ao projeto pelo cliente PostgreSQL, usando a conexão indicada no painel Supabase.
+1. Conecte administrativamente à instância de PostgreSQL da VPS, pela role de administração do contêiner, no banco do ambiente.
 2. No psql, execute `\password kuruttina_bot` para definir uma senha forte exclusiva daquele ambiente. O prompt evita colocar a senha em SQL versionado ou no histórico do shell.
-3. Copie a conexão do painel, substituindo a role por `kuruttina_bot`; no pooler, preserve o sufixo `.<project-ref>` (o ref é o valor de `SUPABASE_PROJECT_REF` naquele config). Codifique caracteres especiais da senha na URL.
+3. Monte a URL com a role `kuruttina_bot`, sem sufixo, no host e banco do ambiente. Codifique caracteres especiais da senha na URL.
 4. Grave `DATABASE_URL` no config Doppler do ambiente (`dev` ou `prd`). O processo do bot recebe somente essa conexão, role `kuruttina_bot`.
 5. Grave `SITE_DATABASE_URL` no mesmo config, com a role `kuruttina_site`. Os configs `dev` e `prd` precisam desse nome. O Compose entrega o valor como `DATABASE_URL` só no serviço `site`, junto com `DATABASE_CA`. O bot não recebe `SITE_DATABASE_URL`.
-6. Remova query parameters como `sslmode` ou `options`: o código define TLS com verificação de certificado e timeouts. Se a CA do projeto não estiver na cadeia confiável do sistema, forneça o PEM em `DATABASE_CA`. O site e o bot recebem esse PEM.
+6. Remova query parameters como `sslmode` ou `options`: o código define TLS com verificação de certificado e timeouts. A conexão com o PostgreSQL da VPS usa TLS com certificado emitido pela CA da instância; forneça o PEM dessa CA em `DATABASE_CA`. O site e o bot recebem esse PEM.
 7. Grave `DATABASE_MIGRATION_URL` no mesmo config, somente para scripts de administração/release. Nome ausente ou valor vazio faz o deploy pular a migration. Nunca injete essa variável no bot nem no site.
 8. O startup valida conexão, o registro de ambiente e cada guilda cadastrada antes do Gateway. Um cadastro sem guildas é válido. `APP_ENV` continua distinguindo development de production. Um banco de development é rejeitado por um bot production porque `bot_settings.environment` não confere.
 
@@ -107,7 +107,7 @@ Exemplos para diagnóstico na Square:
 
 - `SELF_SIGNED_CERT_IN_CHAIN` / `UNABLE_TO_VERIFY_LEAF_SIGNATURE`: conferir a CA oficial em `DATABASE_CA`, como PEM. O carregamento aceita quebras de linha reais, `\n` literal ou espaços entre blocos base64, com ou sem um par de aspas externas. Certificados malformados são rejeitados no startup, sem registrar seu conteúdo. Não desative a verificação TLS.
 - `28P01`: conferir usuário runtime e senha do ambiente ativo na URL protegida.
-- `ENOTFOUND`, `ENETUNREACH`, `ECONNREFUSED` ou `CONNECTION_TIMEOUT`: conferir endpoint/pooler, conectividade e disponibilidade do projeto Supabase.
+- `ENOTFOUND`, `ENETUNREACH`, `ECONNREFUSED` ou `CONNECTION_TIMEOUT`: conferir host, conectividade e se o contêiner do PostgreSQL da VPS está no ar.
 - `42501` ou `42P01`: conferir permissões runtime e migrations aplicadas.
 - `SETTINGS_MISSING`, `SETTINGS_INVALID` ou `ENVIRONMENT_MISMATCH`: conferir o registro de ambiente, os snowflakes em `bot_dev_guilds` e a correspondência entre banco e ambiente. Cadastro sem guildas não é erro.
 

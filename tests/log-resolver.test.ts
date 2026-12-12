@@ -346,3 +346,44 @@ describe('resolvedor de logs: robustez', () => {
     expect(delivered).toEqual([]);
   });
 });
+
+describe('resolvedor de logs: convites', () => {
+  const invite = (meta?: Record<string, number>) => candidate('invite.delete', { channelId, values: { code: 'abc' }, ...(meta ? { meta } : {}) });
+
+  it('passou do prazo guardado na criação: convite expirado, sem autor', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(invite({ expiresAt: clock - 1_000 }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'invite.expired', actor: { kind: 'discord' } })]);
+  });
+
+  it('exclusão manual com entrada no audit log segue como convite excluído, com o responsável', async () => {
+    const { resolver, delivered } = setup();
+    record('invite_delete');
+    resolver.submit(invite({ expiresAt: clock + 3_600_000, maxUses: 5 }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'invite.delete', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('sem audit log, antes do prazo e com limite de usos: convite esgotado', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(invite({ expiresAt: clock + 3_600_000, maxUses: 5 }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'invite.exhausted', values: expect.objectContaining({ maxUses: '5' }) })]);
+  });
+
+  it('audit log indisponível não autoriza dizer "esgotado"', async () => {
+    const { resolver, delivered } = setup();
+    unavailable = true;
+    resolver.submit(invite({ maxUses: 5 }));
+    await settle();
+    expect(delivered.map((entry) => entry.key)).toEqual(['invite.delete']);
+  });
+
+  it('convite desconhecido, sem entrada no audit log, continua como excluído', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(invite());
+    await settle();
+    expect(delivered.map((entry) => entry.key)).toEqual(['invite.delete']);
+  });
+});

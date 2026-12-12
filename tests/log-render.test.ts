@@ -28,7 +28,7 @@ describe('catálogo de eventos de log', () => {
   });
 
   it('o primeiro emoji de cada título é um dos que têm alternativa Unicode', () => {
-    const withFallback = ['add', 'guild', 'label', 'error', 'moderation', 'cleaning', 'warning', 'Documentation', 'ChannelBrowser', 'settings', 'lock', 'photo'];
+    const withFallback = ['add', 'guild', 'label', 'error', 'moderation', 'cleaning', 'warning', 'Documentation', 'ChannelBrowser', 'settings', 'lock', 'photo', 'loading', 'stats'];
     for (const key of LOG_EVENT_KEYS) expect(withFallback).toContain(LOG_EVENTS[key].emojis[0]);
   });
 });

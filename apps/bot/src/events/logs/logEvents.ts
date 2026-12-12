@@ -1,5 +1,5 @@
 import {
-  ChannelType, Events,
+  ChannelType, Events, PermissionFlagsBits,
   type Channel, type Client, type GuildBan, type GuildChannel, type GuildEmoji, type GuildMember, type GuildSoundboardSound, type GuildTextBasedChannel, type Invite,
   type Message, type NonThreadGuildBasedChannel, type PartialGuildMember, type PartialMessage, type PartialSoundboardSound, type ReadonlyCollection, type Role, type Sticker, type VoiceState,
 } from 'discord.js';
@@ -87,6 +87,26 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     timer.unref();
     timeoutTimers.set(key, timer);
   }
+
+  // Convites: o evento de exclusão não traz prazo nem limite de usos, então o bot guarda os dos convites que conhece.
+  const knownInvites = new Map<string, { expiresAt: number | null; maxUses: number | null }>();
+  const inviteKey = (guildId: string, code: string): string => `${guildId}:${code}`;
+  function rememberInvite(invite: Invite): void {
+    const guildId = invite.guild?.id;
+    if (!guildId) return;
+    if (knownInvites.size >= 5_000) {
+      const oldest = knownInvites.keys().next().value;
+      if (oldest !== undefined) knownInvites.delete(oldest);
+    }
+    knownInvites.set(inviteKey(guildId, invite.code), { expiresAt: invite.expiresTimestamp ?? null, maxUses: invite.maxUses ? invite.maxUses : null });
+  }
+  // Convites que já existiam quando o bot ligou (só onde ele pode listá-los).
+  client.once(Events.ClientReady, () => {
+    for (const guild of client.guilds.cache.values()) {
+      if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) continue;
+      void guild.invites.fetch().then((invites) => { for (const invite of invites.values()) rememberInvite(invite); }).catch(() => undefined);
+    }
+  });
 
   // Castigos que já estavam em andamento quando o bot ligou (só os membros que o bot tem em memória).
   client.once(Events.ClientReady, () => {
@@ -317,6 +337,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (!sticker.guildId) return;
     submit(base('sticker.create', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
   });
+  on(Events.GuildStickerUpdate, (before: Sticker, after: Sticker) => {
+    if (!after.guildId) return;
+    // O Discord guarda o emoji relacionado da figurinha como o nome dele (`tags`).
+    const related = (sticker: Sticker): string | undefined => (sticker.tags ? `:${sticker.tags}:` : undefined);
+    const lines = present([change('Nome', before.name, after.name), change('Emoji relacionado', related(before), related(after)), change('Descrição', before.description, after.description)]);
+    if (lines.length === 0) return;
+    submit(base('sticker.update', after.guildId, { subjectId: after.id, values: { name: after.name, changes: lines.join('\n') }, footer: `ID da figurinha: ${after.id}` }));
+  });
   on(Events.GuildStickerDelete, (sticker: Sticker) => {
     if (!sticker.guildId) return;
     submit(base('sticker.delete', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
@@ -336,6 +364,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   on(Events.InviteCreate, (invite: Invite) => {
     const guildId = invite.guild?.id;
     if (!guildId || !invite.channelId) return;
+    rememberInvite(invite);
     submit(base('invite.create', guildId, {
       channelId: invite.channelId,
       ...(invite.inviter ? { actor: user(invite.inviter.id) } : {}),
@@ -346,6 +375,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   on(Events.InviteDelete, (invite: Invite) => {
     const guildId = invite.guild?.id;
     if (!guildId) return;
-    submit(base('invite.delete', guildId, { ...(invite.channelId ? { channelId: invite.channelId } : {}), values: { code: invite.code, ...(invite.channelId ? { channel: channelMention(invite.channelId) } : {}) }, footer: `Código: ${invite.code}` }));
+    // O Discord entrega só o código; prazo e limite de usos vêm do que o bot guardou na criação.
+    const known = knownInvites.get(inviteKey(guildId, invite.code));
+    knownInvites.delete(inviteKey(guildId, invite.code));
+    submit(base('invite.delete', guildId, {
+      ...(invite.channelId ? { channelId: invite.channelId } : {}),
+      values: { code: invite.code, ...(invite.channelId ? { channel: channelMention(invite.channelId) } : {}) },
+      ...(known ? { meta: { ...(known.expiresAt !== null ? { expiresAt: known.expiresAt } : {}), ...(known.maxUses !== null ? { maxUses: known.maxUses } : {}) } } : {}),
+      footer: `Código: ${invite.code}`,
+    }));
   });
 }

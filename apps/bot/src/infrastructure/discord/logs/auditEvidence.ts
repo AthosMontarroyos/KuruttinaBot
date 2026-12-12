@@ -26,6 +26,7 @@ const EVENTS: Readonly<Record<AuditKind, AuditLogEvent>> = {
   emoji_delete: AuditLogEvent.EmojiDelete,
   emoji_update: AuditLogEvent.EmojiUpdate,
   sticker_create: AuditLogEvent.StickerCreate,
+  sticker_update: AuditLogEvent.StickerUpdate,
   sticker_delete: AuditLogEvent.StickerDelete,
   soundboard_create: AuditLogEvent.SoundboardSoundCreate,
   soundboard_delete: AuditLogEvent.SoundboardSoundDelete,

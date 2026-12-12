@@ -135,6 +135,29 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted.slice(4).map((candidate) => candidate.key)).toEqual(['voice.muted', 'voice.deafened']);
   });
 
+  it('figurinha alterada lista nome, emoji relacionado e descrição que mudaram; sem mudança não gera log', async () => {
+    const { submitted, emit } = setup();
+    const sticker = (name: string, tags: string | null, description: string | null) => ({ id: '55', guildId, name, tags, description });
+    await emit(Events.GuildStickerUpdate, sticker('RT', 'face_with_raised_eyebrow', null), sticker('RT2', 'smile', 'TE'));
+    await emit(Events.GuildStickerUpdate, sticker('RT', 'smile', 'TE'), sticker('RT', 'smile', 'TE'));
+    expect(submitted).toEqual([expect.objectContaining({
+      key: 'sticker.update',
+      subjectId: '55',
+      values: { name: 'RT2', changes: 'Nome: RT → RT2\nEmoji relacionado: :face_with_raised_eyebrow: → :smile:\nDescrição: nenhum → TE' },
+    })]);
+  });
+
+  it('convite apagado leva o prazo e o limite guardados na criação; convite desconhecido segue sem eles', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    await emit(Events.InviteCreate, { code: 'abc', guild, channelId: '10', expiresTimestamp: 5_000, maxUses: 3, inviter: null });
+    await emit(Events.InviteDelete, { code: 'abc', guild, channelId: '10' });
+    await emit(Events.InviteDelete, { code: 'abc', guild, channelId: '10' });
+    const deletes = submitted.filter((candidate) => candidate.key === 'invite.delete');
+    expect(deletes[0]).toMatchObject({ meta: { expiresAt: 5_000, maxUses: 3 } });
+    expect(deletes[1]?.meta).toBeUndefined();
+  });
+
   it('cargo de aplicativo traz o id do bot para casar com o log do aplicativo', async () => {
     const { submitted, emit } = setup();
     await emit(Events.GuildRoleCreate, { id: '55', name: 'Helper', color: 0, managed: true, tags: { botId: botUserId }, guild: { id: guildId } });

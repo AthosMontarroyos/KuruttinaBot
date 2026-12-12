@@ -57,6 +57,8 @@ doppler run -- docker compose --profile release run --rm migrate
 
 Esse comando executa `node packages/database/cli.js migrate production`. Não roda no build, no startup permanente nem em `compose.dev.yaml`. No modo nativo, a migration continua `npm run database:migrate -- development` ou `production`, como em [desenvolvimento](../../../../docs/project/development.md).
 
+**MUST:** A migration de desenvolvimento na VPS roda pelo workflow manual `migrate-development.yml`, com a entrada `ref` (SHA de 40 caracteres ou tag alcançável a partir de `origin/main`). Ele conecta por SSH no ambiente `development` (segredos `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS`), constrói a imagem `release` de uma cópia temporária do commit e executa `migrate development` com `DATABASE_MIGRATION_URL` e `DATABASE_CA` do Doppler `dev`, entregues só por nome. O checkout de produção não muda. Nome ausente ou vazio interrompe o job sem aplicar nada.
+
 **MUST:** Publicar comandos continua manual, com a imagem do bot e sem depender dos outros serviços:
 
 ```text

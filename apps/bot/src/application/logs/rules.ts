@@ -191,6 +191,21 @@ const managedRoleChange: LogRule = async (candidate, context) => {
   return byAudit({ kinds: 'member_role_update', target: 'subject' })(candidate, context);
 };
 
+/**
+ * O Discord apaga o convite quando ele expira ou chega ao limite de usos, e avisa com o mesmo evento da exclusão por uma
+ * pessoa. O prazo e o limite vêm do que o bot guardou na criação (meta). Passou do prazo: expirou, sem autor. Sem entrada
+ * no audit log (lido com sucesso) e com limite de usos: esgotou, uma dedução, já que exclusão manual deixa entrada.
+ * Sem esses dados, ou com o audit log indisponível, vale o log de exclusão, sem afirmar o motivo.
+ */
+const inviteDelete: LogRule = async (candidate, context) => {
+  const expiresAt = typeof candidate.meta?.['expiresAt'] === 'number' ? candidate.meta['expiresAt'] : undefined;
+  if (expiresAt !== undefined && expiresAt <= candidate.at + 5_000) return entryWith(candidate, { kind: 'discord' }, { key: 'invite.expired' });
+  const found = await lookup(candidate, context, 'invite_delete');
+  const maxUses = typeof candidate.meta?.['maxUses'] === 'number' ? candidate.meta['maxUses'] : 0;
+  if (found.state === 'none' && maxUses > 0) return entryWith(candidate, { kind: 'discord' }, { key: 'invite.exhausted', values: { maxUses: String(maxUses) } });
+  return entryWith(candidate, actorOf(candidate, context, found));
+};
+
 const appAdd: LogRule = async (candidate, context) => {
   // O Discord cria o cargo do aplicativo junto: ele entra neste log em vez de virar um "cargo criado".
   const role = context.claim(candidate.guildId, (other) => other.key === 'role.create' && other.meta?.['botId'] === candidate.subjectId);
@@ -257,9 +272,10 @@ export const LOG_RULES: LogRules = {
   'emoji.delete': byAudit({ kinds: 'emoji_delete' }),
   'emoji.update': byAudit({ kinds: 'emoji_update' }),
   'sticker.create': byAudit({ kinds: 'sticker_create' }),
+  'sticker.update': byAudit({ kinds: 'sticker_update' }),
   'sticker.delete': byAudit({ kinds: 'sticker_delete' }),
   'soundboard.create': byAudit({ kinds: 'soundboard_create' }),
   'soundboard.delete': byAudit({ kinds: 'soundboard_delete' }),
   'soundboard.update': byAudit({ kinds: 'soundboard_update' }),
-  'invite.delete': byAudit({ kinds: 'invite_delete', target: 'none' }),
+  'invite.delete': inviteDelete,
 };

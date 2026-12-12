@@ -7,7 +7,7 @@ export type AuditKind =
   | 'channel_overwrite_create' | 'channel_overwrite_update' | 'channel_overwrite_delete'
   | 'role_create' | 'role_delete' | 'role_update'
   | 'emoji_create' | 'emoji_delete' | 'emoji_update'
-  | 'sticker_create' | 'sticker_delete'
+  | 'sticker_create' | 'sticker_update' | 'sticker_delete'
   | 'soundboard_create' | 'soundboard_delete' | 'soundboard_update'
   | 'invite_delete';
 

@@ -41,11 +41,14 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'emoji.delete',
   'emoji.update',
   'sticker.create',
+  'sticker.update',
   'sticker.delete',
   'soundboard.create',
   'soundboard.delete',
   'soundboard.update',
   'invite.create',
+  'invite.expired',
+  'invite.exhausted',
   'invite.delete',
 ]);
 

@@ -317,6 +317,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (!sticker.guildId) return;
     submit(base('sticker.create', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
   });
+  on(Events.GuildStickerUpdate, (before: Sticker, after: Sticker) => {
+    if (!after.guildId) return;
+    // O Discord guarda o emoji relacionado da figurinha como o nome dele (`tags`).
+    const related = (sticker: Sticker): string | undefined => (sticker.tags ? `:${sticker.tags}:` : undefined);
+    const lines = present([change('Nome', before.name, after.name), change('Emoji relacionado', related(before), related(after)), change('Descrição', before.description, after.description)]);
+    if (lines.length === 0) return;
+    submit(base('sticker.update', after.guildId, { subjectId: after.id, values: { name: after.name, changes: lines.join('\n') }, footer: `ID da figurinha: ${after.id}` }));
+  });
   on(Events.GuildStickerDelete, (sticker: Sticker) => {
     if (!sticker.guildId) return;
     submit(base('sticker.delete', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));

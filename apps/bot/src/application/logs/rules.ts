@@ -257,6 +257,7 @@ export const LOG_RULES: LogRules = {
   'emoji.delete': byAudit({ kinds: 'emoji_delete' }),
   'emoji.update': byAudit({ kinds: 'emoji_update' }),
   'sticker.create': byAudit({ kinds: 'sticker_create' }),
+  'sticker.update': byAudit({ kinds: 'sticker_update' }),
   'sticker.delete': byAudit({ kinds: 'sticker_delete' }),
   'soundboard.create': byAudit({ kinds: 'soundboard_create' }),
   'soundboard.delete': byAudit({ kinds: 'soundboard_delete' }),

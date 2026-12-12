@@ -105,6 +105,15 @@ jobs:
           git archive "${resolved}" | tar -x -C "${work}"
           cd "${work}"
 
+          # Falha cedo: confere o Doppler do config dev antes de construir a imagem.
+          # O valor não é impresso; só o código de saída é lido.
+          for name in DATABASE_MIGRATION_URL DATABASE_CA; do
+            if ! doppler secrets get "${name}" --config dev --plain >/dev/null 2>&1; then
+              echo "O Doppler não respondeu para ${name} no config dev, ou o nome está ausente. Nenhuma migration foi aplicada."
+              exit 1
+            fi
+          done
+
           image="kuruttina-migrate-development:${resolved:0:12}"
           docker build --target release -t "${image}" .
 

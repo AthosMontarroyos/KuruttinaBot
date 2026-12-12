@@ -1,0 +1,5 @@
+# Migrations e configuração do banco exigem revisão do dono do repositório.
+# Para a regra bloquear o merge, ative "Require review from Code Owners" na proteção da main.
+/packages/database/ @AthosMontarroyos
+/.github/workflows/ @AthosMontarroyos
+/docs/decisions/ @AthosMontarroyos

@@ -101,6 +101,8 @@ export const LOG_EVENTS = {
   'soundboard.delete': { category: 'server', level: 'default', emojis: ['settings', 'trash'], title: 'Efeito sonoro removido', phrase: 'O efeito sonoro **{name}** foi removido.', fields: [{ name: 'Nome', value: '{name}', inline: true }] },
   'soundboard.update': { category: 'server', level: 'default', emojis: ['settings'], title: 'Efeito sonoro alterado', phrase: 'O efeito sonoro **{name}** foi alterado.', fields: [changes] },
   'invite.create': { category: 'server', level: 'default', emojis: ['add', 'link'], title: 'Convite criado', phrase: 'Um convite foi criado para {channel}.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel, { name: 'Expira em', value: '{expires}', inline: true }, { name: 'Usos máximos', value: '{maxUses}', inline: true }] },
+  'invite.expired': { category: 'server', level: 'default', emojis: ['loading', 'link'], title: 'Convite expirado', phrase: 'O convite **{code}** expirou.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel] },
+  'invite.exhausted': { category: 'server', level: 'default', emojis: ['stats', 'link'], title: 'Convite esgotado', phrase: 'O convite **{code}** atingiu o limite de usos.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel, { name: 'Usos máximos', value: '{maxUses}', inline: true }] },
   'invite.delete': { category: 'server', level: 'default', emojis: ['error', 'link'], title: 'Convite excluído', phrase: 'O convite **{code}** foi excluído.', fields: [{ name: 'Código', value: '{code}', inline: true }, channel] },
 } as const satisfies Record<string, LogEventDefinition>;
 

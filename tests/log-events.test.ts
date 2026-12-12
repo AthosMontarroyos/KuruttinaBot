@@ -147,6 +147,17 @@ describe('Gateway para candidatos de log', () => {
     })]);
   });
 
+  it('convite apagado leva o prazo e o limite guardados na criação; convite desconhecido segue sem eles', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    await emit(Events.InviteCreate, { code: 'abc', guild, channelId: '10', expiresTimestamp: 5_000, maxUses: 3, inviter: null });
+    await emit(Events.InviteDelete, { code: 'abc', guild, channelId: '10' });
+    await emit(Events.InviteDelete, { code: 'abc', guild, channelId: '10' });
+    const deletes = submitted.filter((candidate) => candidate.key === 'invite.delete');
+    expect(deletes[0]).toMatchObject({ meta: { expiresAt: 5_000, maxUses: 3 } });
+    expect(deletes[1]?.meta).toBeUndefined();
+  });
+
   it('cargo de aplicativo traz o id do bot para casar com o log do aplicativo', async () => {
     const { submitted, emit } = setup();
     await emit(Events.GuildRoleCreate, { id: '55', name: 'Helper', color: 0, managed: true, tags: { botId: botUserId }, guild: { id: guildId } });

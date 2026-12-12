@@ -47,6 +47,8 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'soundboard.delete',
   'soundboard.update',
   'invite.create',
+  'invite.expired',
+  'invite.exhausted',
   'invite.delete',
 ]);
 

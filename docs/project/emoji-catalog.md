@@ -82,8 +82,8 @@ A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Pr
 | `love` | Carinho, amor ou agradecimento afetuoso | disponível | disponível |
 | `GiveHeart` | Agradecimento carinhoso ou ao entregar algo com afeto | disponível | disponível |
 | `heart` | Agradecimento ou carinho | disponível | disponível |
-| `stage` | pendente | disponível | disponível |
-| `voice` | pendente | disponível | disponível |
+| `stage` | Palco: eventos ao vivo, anúncios em canal de palco ou convite para ouvir uma transmissão. | disponível | disponível |
+| `voice` | Canal de voz: convites para entrar numa call, ou avisos de quem entrou ou saiu. | disponível | disponível |
 
 ## Atualização pelo Agente Responsável
 

@@ -1,5 +1,7 @@
 # Inventário dos túneis Cloudflare
 
+> **Domínio atual:** a Home e o `/healthz` de produção são servidos em `kuruttina.kurutta.dev`, e o túnel de produção aponta só para esse domínio. As seções abaixo são histórico datado e citam o domínio antigo `kuruttina.athosmontarroyos.com` de propósito; não as use como estado atual.
+
 ## Histórico de setembro de 2026
 
 Foram configurados `kuruttina-development` (`ef7d23f9-b164-45a1-b316-f45a02045102`) e `kuruttina-production` (`b1460ee3-03f7-49e7-a35c-12d6a6f07ba7`), com CNAMEs `kuruttina.dev.athosmontarroyos.com` e `kuruttina.athosmontarroyos.com`. Na época a origem registrada era `http://localhost:3666`. Os launchers locais e a validação do manifesto de túneis foram aposentados. A configuração remota permanece fora deste repositório. Veja o [registro de ferramentas aposentadas](tooling-retirement.md). Não reative esses launchers.

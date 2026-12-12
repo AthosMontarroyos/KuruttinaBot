@@ -270,7 +270,7 @@ jobs:
             if doppler run -- docker compose logs bot >"${log_file}" 2>&1 && grep -F -q 'Bot pronto' "${log_file}"; then
               bot_ok=1
             fi
-            http_code=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' https://kuruttina.athosmontarroyos.com/healthz || true)
+            http_code=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' https://kuruttina.kurutta.dev/healthz || true)
             if [ "${http_code}" = "200" ]; then
               site_ok=1
             fi

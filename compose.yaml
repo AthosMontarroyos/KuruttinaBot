@@ -31,7 +31,7 @@ services:
       APP_ENV: production
       HOST: 0.0.0.0
       PORT: "3666"
-      SITE_URL: https://kuruttina.athosmontarroyos.com
+      SITE_URL: https://kuruttina.kurutta.dev
       ASSETS_BASE_URL: ${ASSETS_BASE_URL:-}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}

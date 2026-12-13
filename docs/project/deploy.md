@@ -1,6 +1,6 @@
 # Publicação
 
-A publicação de produção acontece automaticamente depois que o workflow de qualidade passa num push para `main`. O workflow [deploy.yml](../../.github/workflows/deploy.yml) recebe esse resultado e publica exatamente o commit verificado. A passagem para publicação por GitHub Release fica planejada para o lançamento da primeira versão.
+A publicação de produção acontece quando uma GitHub Release é publicada, e só então: o merge em `main` não publica mais. O workflow [deploy.yml](../../.github/workflows/deploy.yml) roda a Quality na tag da Release e publica exatamente o commit dessa tag, depois da aprovação do revisor no ambiente `production`. A tag segue `vX.Y.Z` (exemplo `v1.4.0`); pré-lançamentos não publicam. A publicação manual (`workflow_dispatch` com tag ou SHA) continua para rollback. Procedimento em [project-operations](../../.claude/skills/project-operations/references/deployment.md).
 
 Para rollback, execute o workflow Publicar produção manualmente e informe o SHA do commit anterior. O disparo manual também aceita uma tag e roda as verificações de qualidade nessa ref antes de publicar.
 

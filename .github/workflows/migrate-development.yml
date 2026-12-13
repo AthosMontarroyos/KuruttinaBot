@@ -78,7 +78,9 @@ jobs:
             "${VPS_USER}@${VPS_HOST}" \
             bash -s -- "${MIGRATE_REF}" <<'REMOTE' | tee "${RUNNER_TEMP}/migrate-development.log"
           set -euo pipefail
-          cd /home/deploy/Projects/KuruttinaBot
+          # Checkout de desenvolvimento (usuário deploydev). Nunca o checkout de produção.
+          dev_checkout=/srv/kuruttina-dev/KuruttinaBot
+          cd "${dev_checkout}"
           ref="$1"
 
           git fetch --tags --prune origin
@@ -105,10 +107,10 @@ jobs:
           git archive "${resolved}" | tar -x -C "${work}"
           cd "${work}"
 
-          # Falha cedo: confere o Doppler do config dev antes de construir a imagem.
-          # O valor não é impresso; só o código de saída é lido.
+          # Falha cedo: confere o Doppler do config dev antes de construir a imagem. O token de serviço do
+          # deploydev é só do config dev e vale dentro do checkout de dev. O valor não é impresso.
           for name in DATABASE_MIGRATION_URL DATABASE_CA; do
-            if ! doppler secrets get "${name}" --config dev --plain >/dev/null 2>&1; then
+            if ! (cd "${dev_checkout}" && doppler secrets get "${name}" --plain >/dev/null 2>&1); then
               echo "O Doppler não respondeu para ${name} no config dev, ou o nome está ausente. Nenhuma migration foi aplicada."
               exit 1
             fi
@@ -119,12 +121,15 @@ jobs:
 
           # O segredo entra só pelo nome (-e NOME), sem ser impresso.
           # Doppler config dev: DATABASE_MIGRATION_URL e DATABASE_CA.
-          doppler run --config dev --only-secrets -- sh -c '
+          # A rede kuruttina-dev é a do banco de desenvolvimento (kuruttina-db-dev); produção não está nela.
+          cd "${dev_checkout}"
+          doppler run --only-secrets DATABASE_MIGRATION_URL,DATABASE_CA -- sh -c '
             if [ -z "${DATABASE_MIGRATION_URL:-}" ]; then
               echo "DATABASE_MIGRATION_URL ausente ou vazio no Doppler dev. Nenhuma migration foi aplicada."
               exit 1
             fi
             docker run --rm \
+              --network kuruttina-dev \
               -e APP_ENV=development \
               -e DATABASE_MIGRATION_URL \
               -e DATABASE_CA \

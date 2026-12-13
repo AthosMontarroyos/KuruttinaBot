@@ -7,7 +7,6 @@ coverage
 *.log
 .npm-cache
 .tools
-packages/database/supabase/.temp
 *.pem
 *.key
 *.p12

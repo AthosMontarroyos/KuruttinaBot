@@ -40,7 +40,7 @@ O convite público está em breve.
 
 ## Stack
 
-TypeScript e Node.js. O CI, as imagens e a VPS usam Node 24; o pacote também declara Node 22.14+ e 26. O bot usa discord.js 14.27. O site usa React 19, Vite e Tailwind CSS 4, com servidor HTTP em Node. A persistência é PostgreSQL, acessado no servidor pelo driver `pg`; o Supabase entra como Postgres, sem SDK no runtime.
+TypeScript e Node.js. O CI, as imagens e a VPS usam Node 24; o pacote também declara Node 22.14+ e 26. O bot usa discord.js 14.27. O site usa React 19, Vite e Tailwind CSS 4, com servidor HTTP em Node. A persistência é PostgreSQL, acessado no servidor pelo driver `pg`; o banco roda em contêineres PostgreSQL na VPS, sem SDK de banco gerenciado no runtime.
 
 O monorepo tem `apps/bot`, `apps/site` e os pacotes `config`, `database`, `message-templates` e `command-catalog`.
 

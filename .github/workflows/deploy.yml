@@ -246,7 +246,8 @@ jobs:
               restore_built_images
               exit 1
             fi
-            if ! doppler run -- docker compose --profile release run --rm migrate; then
+            # -T e </dev/null: o script remoto chega por stdin (ssh bash -s); sem isso o compose run consome o resto dele.
+            if ! doppler run -- docker compose --profile release run --rm -T migrate </dev/null; then
               echo "A migration falhou. Os contêineres em execução não foram recriados."
               restore_built_images
               exit 1

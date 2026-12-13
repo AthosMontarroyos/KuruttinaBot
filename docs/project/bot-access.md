@@ -9,7 +9,7 @@ O bot usa PostgreSQL por `@kuruttina/database`. Tokens Discord e credenciais de 
 | development | Um banco só para development, na mesma instância de PostgreSQL (um contêiner) que o de production. O nome fica fora do repositório. |
 | production | Um banco só para production, na mesma instância. O nome fica fora do repositório. |
 
-Os dois bancos ficam no mesmo contêiner, com roles próprias de cada ambiente. Os cadastros iniciais dos projetos Supabase foram feitos em 23/09/2026 e continuam válidos até a migração dos dados. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
+Os dois bancos ficam em contêineres PostgreSQL da VPS (`kuruttina-db-dev` e `kuruttina-db-prod`), um por ambiente, com roles próprias. Os cadastros iniciais de 23/09/2026 foram copiados dos antigos projetos Supabase para a VPS em 13/12/2026. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
 
 - Guilda inicial: `SEED_GUILD_ID`.
 - Creator: `SEED_CREATOR_ID`.
@@ -49,11 +49,11 @@ npm run database:migrate -- production
 npm run database:seed -- production
 ```
 
-O runner usa transação, advisory lock e ledger com checksum em `kuruttina_migrations`. Migrations aplicadas são imutáveis. Na aplicação inicial via MCP, o mesmo checksum foi registrado nesse ledger, além do histórico nativo Supabase.
+O runner usa transação, advisory lock e ledger com checksum em `kuruttina_migrations`. Migrations aplicadas são imutáveis. Dev e prd devem ter as mesmas migrations com os mesmos checksums; diferença entre os dois é divergência de schema e deve ser corrigida antes de seguir.
 
 O seed usa parâmetros, transação e lock; repetições com dados iguais são inofensivas. Ele só grava a guilda inicial quando `bot_settings` ainda não existe. Uma guilda a mais, a menos ou diferente faz o seed falhar e desfazer a transação, sem alterar o cadastro. Incluir ou tirar guilda é um SQL administrativo, não um seed. Dados divergentes de equipe ou ambiente também não são sobrescritos. Credenciais não fazem parte das migrations.
 
-No Table Editor do Supabase, selecione o schema `bot_private` para editar guildas (`bot_dev_guilds`), usuário ou `active`. O schema não deve ser adicionado aos schemas expostos pela Data API. A alteração de status vale na próxima execução de comando, sem cache ou reinício. A revogação não cancela uma operação já autorizada e iniciada.
+Para editar guildas (`bot_dev_guilds`), usuário ou `active`, use `psql` como `kuruttina_admin` no contêiner do ambiente (schema `bot_private`). Os contêineres de banco não publicam porta em interface pública. A alteração de status vale na próxima execução de comando, sem cache ou reinício. A revogação não cancela uma operação já autorizada e iniciada.
 
 ## Políticas de comandos
 
@@ -95,9 +95,9 @@ O bot não procura nem apaga registros de guildas fora do cadastro.
 
 `npm run test:database` exige binários PostgreSQL (`initdb` e `pg_ctl`); `pg_config` é usado para localizá-los quando disponível. A própria suíte cria um cluster temporário no diretório temporário do sistema, acessível somente por TCP em `127.0.0.1`, executa a integração com login runtime real e encerra/remove o cluster ao final. Não lê `.env` nem acessa Supabase. `npm test` executa somente os testes herméticos.
 
-Para desenvolvimento persistente, instale PostgreSQL localmente com credenciais descartáveis e URLs distintas das do Supabase. O teste de integração cria seu próprio cluster temporário sem acessar o `.env`.
+Para desenvolvimento persistente, instale PostgreSQL localmente com credenciais descartáveis e URLs distintas das dos bancos da VPS. O teste de integração cria seu próprio cluster temporário sem acessar o `.env`.
 
-A CI executa typecheck, testes unitários, PostgreSQL descartável e build. A dependência `pg` (MIT) implementa o protocolo PostgreSQL; `@types/pg` permanece em dependencies porque a Square compila após instalação sem devDependencies. Não há SDK Supabase no runtime.
+A CI executa typecheck, testes unitários, PostgreSQL descartável e build. A dependência `pg` (MIT) implementa o protocolo PostgreSQL; `@types/pg` permanece em dependencies porque a Square compila após instalação sem devDependencies. Não há SDK de banco gerenciado no runtime.
 
 ## Recuperação
 
@@ -119,7 +119,7 @@ As migrations anteriores a `20261102120000_dev_guilds.sql` são aditivas. Essa m
 - Sete cenários com PostgreSQL descartável aprovados, incluindo RLS e privilégios com login runtime real.
 - Conexões development/production verificadas pelo driver pg com TLS e CA oficial.
 - Em ambos: Creator/Dev reconhecidos; usuário externo e guilda errada recusados; SELECT de equipe sem contexto vazio; escrita, TEMP e CREATE no schema public não concedidos.
-- Security Advisors Supabase sem alertas nos dois projetos após as migrations.
+- Dev e prd com as mesmas migrations e checksums após aplicar.
 - Nenhum Gateway Discord foi iniciado e nenhum comando foi publicado remotamente nesta implementação.
 
 O estado e as validações atuais devem ser conferidos no CI; resultados históricos pertencem ao Git.

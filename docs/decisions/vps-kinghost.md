@@ -1,10 +1,10 @@
-# ADR: VPS KingHost para bot e Home; Supabase preservado
+# ADR: VPS KingHost para bot, Home e bancos
 
 Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução passa a ser Docker Compose, gerenciado pelo painel externo quando a VPS for ativada. Esta atualização não afirma que a migração na máquina ocorreu. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
 
 ## Atualização — 12 de dezembro de 2026: banco na VPS
 
-Os bancos de development e production deixam o Supabase e passam para o PostgreSQL da própria VPS. Uma única instância (um contêiner) hospeda os dois bancos, cada um com roles próprias de runtime e de migration. A publicação de bot e Home segue o que está abaixo, sem mudança.
+Os bancos de development e production deixam o Supabase e passam para o PostgreSQL da própria VPS. Cada ambiente tem o seu contêiner (`kuruttina-db-dev` e `kuruttina-db-prod`), com roles próprias de runtime e de migration. A migração dos dados do Supabase para a VPS foi feita em 13 de dezembro de 2026; os projetos Supabase ficam como backup até o responsável decidir desligá-los. A publicação de bot e Home segue o que está abaixo, sem mudança.
 
 A separação entre ambientes continua: bancos distintos, roles e credenciais distintas, nenhum fallback entre eles. A conexão exige TLS com verificação de certificado, usando a CA da instância em `DATABASE_CA`. O código não aceita host local em production.
 
@@ -18,7 +18,7 @@ Os segredos deixam o `.env` da raiz. Eles ficam no Doppler, configs `dev` e `prd
 
 ## Contexto
 
-O produto tem bot Discord e Home local em processos Node separados. A hospedagem anterior era uma aplicação Square Cloud, com manifesto removido do checkout. O responsável definiu produção no Ubuntu 24.04 da KingHost e publicação da Home por Cloudflare Tunnel no host. Supabase e R2 permanecem os provedores atuais. Na decisão de 15 de outubro de 2026, o repositório ainda não tinha pipeline de deploy e a interpolação prevista era o `.env` da raiz. A atualização acima substitui essa origem pelo Doppler.
+O produto tem bot Discord e Home local em processos Node separados. A hospedagem anterior era uma aplicação Square Cloud, com manifesto removido do checkout. O responsável definiu produção no Ubuntu 24.04 da KingHost e publicação da Home por Cloudflare Tunnel no host. R2 permanece o provedor de assets; o banco, antes no Supabase, passou para a VPS (ver acima). Na decisão de 15 de outubro de 2026, o repositório ainda não tinha pipeline de deploy e a interpolação prevista era o `.env` da raiz. A atualização acima substitui essa origem pelo Doppler.
 
 ## Decisão
 
@@ -26,7 +26,7 @@ Bot e Home rodam na mesma VPS como contêineres distintos, construídos do check
 
 A configuração de produção e de desenvolvimento vem do Doppler, um config por ambiente, com os mesmos nomes de segredo. O Compose entrega a cada serviço somente as variáveis necessárias. Bot e Home não recebem token do túnel nem credencial administrativa de migration. O contêiner de production recebe `DISCORD_BOT_TOKEN` do config `prd`; development recebe o do config `dev`. O contrato vigente está no [ADR de credenciais](dual-bot-credentials.md). A credencial de migration pode ficar vazia até essa operação; a validação existente impede só a migration e não usa a credencial de runtime. Conta `kuruttina` e arquivos em `/etc/kuruttina/` não são pré-requisito do Compose. O que já existir na VPS não é apagado por esta decisão. As unidades systemd que ainda citam esses caminhos são o runtime anterior. A [decisão de login exclusivamente via Discord](discord-only-authentication.md), inclusive os privilégios em `bot_private.bot_staff`, permanece independente da configuração de execução.
 
-Preserva-se o que continua válido do ADR anterior: projetos Supabase distintos para development e production, PostgreSQL descartável para testes, migration uma vez por release com credencial administrativa exclusiva, role de runtime de menor privilégio e R2 sem mudança de contrato.
+Preserva-se o que continua válido do ADR anterior: bancos distintos para development e production, PostgreSQL descartável para testes, migration uma vez por release com credencial administrativa exclusiva, role de runtime de menor privilégio e R2 sem mudança de contrato.
 
 ## Escolha anterior — 14 de outubro de 2026
 

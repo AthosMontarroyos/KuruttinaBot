@@ -11,7 +11,7 @@ O código passa a ser software livre sob a GNU AGPL-3.0. A marca não entra ness
 - Fork muda o nome e os visuais e não se apresenta como oficial.
 - Contribuição exige o CLA em [CONTRIBUTING.md](../../CONTRIBUTING.md), que licencia o código sob a AGPL e concede ao autor licença ampla para relicenciar ou vender licença comercial.
 - A AGPL permite estudar, modificar e executar o programa. O projeto não dá suporte a instância própria.
-- Ref de projeto Supabase, host do pooler e snowflakes de guilda e equipe não ficam no repositório. Ficam no Doppler, nos nomes de [.env.example](../../.env.example).
+- Credenciais e host dos bancos e snowflakes de guilda e equipe não ficam no repositório. Ficam no Doppler, nos nomes de [.env.example](../../.env.example).
 
 ## Limites
 

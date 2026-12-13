@@ -93,7 +93,7 @@ As unidades em `ops/systemd/` descrevem o runtime anterior. Não as instale como
 
 ## Persistência e recursos
 
-**MUST:** Supabase mantém projetos distintos para development e production. Testes usam PostgreSQL descartável. Credencial administrativa não entra no runtime permanente. Não migrar para outro banco como fallback implícito. R2 permanece a origem de assets; o bucket não é baixado para o repositório.
+**MUST:** Development e production usam bancos PostgreSQL distintos, em contêineres separados na VPS (`kuruttina-db-dev` e `kuruttina-db-prod`), sem porta publicada em interface pública. Testes usam PostgreSQL descartável. Credencial administrativa não entra no runtime permanente. Não migrar para outro banco como fallback implícito. R2 permanece a origem de assets; o bucket não é baixado para o repositório.
 
 **MUST:** Meça a RAM agregada de bot, Home e `cloudflared` antes de considerar a publicação concluída. Use estável até 70% da memória contratada e picos abaixo de 90%; acima disso, registre perfil e plano de redução. Toda fila, cache, coleção, retry e concorrência longa tem limite. Trabalho CPU pesado não bloqueia requests nem eventos Discord. RAM e logs no painel ADM, assim como a API externa de tokens, continuam intenções futuras e não têm integração neste repositório.
 

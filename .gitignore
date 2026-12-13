@@ -28,5 +28,3 @@ IDEA.md
 # Prompts e saídas temporárias de agentes
 .kuru/
 
-# Estado local da CLI do Supabase
-packages/database/supabase/.temp/

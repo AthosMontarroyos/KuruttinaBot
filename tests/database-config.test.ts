@@ -26,7 +26,7 @@ describe('database configuration', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@localhost/postgres' }, 'production')).toThrow('DATABASE_URL');
     expect(readDatabaseConfig({ DATABASE_URL: remote }, 'development').host).toBe('postgres.vps.example');
   });
-  it('accepts only the exact runtime role, without Supabase pooler suffixes', () => {
+  it('accepts only the exact runtime role, without pooler suffixes', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'kuruttina_bot.abcdefghijklmnopqrst:') }, 'production')).toThrow('DATABASE_URL');
     expect(() => readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'postgres:') }, 'production')).toThrow('DATABASE_URL');
     expect(readDatabaseConfig({ DATABASE_URL: remote.replace('kuruttina_bot:', 'kuruttina_site:') }, 'production', 'runtime', 'kuruttina_site').user).toBe('kuruttina_site');

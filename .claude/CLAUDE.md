@@ -9,7 +9,7 @@ Este é o roteiro único de instruções do projeto, mantido em `.claude/`. Sele
 | Commands, slash/prefixo, handlers, respostas, permissões ou runtime Discord | [discordbot-developer](skills/discordbot-developer/SKILL.md) |
 | Schema, migrations, RLS, queries ou repositories em `packages/database` | [database-developer](skills/database-developer/SKILL.md) |
 | Home, React, HTTP, ícones ou build de `apps/site` | [website-developer](skills/website-developer/SKILL.md) |
-| VPS KingHost, Docker, Compose, contêineres, systemd, release, ambiente, túnel Cloudflare ou R2 | [project-operations](skills/project-operations/SKILL.md) |
+| VPS Contabo, Docker, Compose, contêineres, systemd, release, ambiente, túnel Cloudflare ou R2 | [project-operations](skills/project-operations/SKILL.md) |
 | Planejamentos futuros, contratos entre módulos, configuração compartilhada, testes/CI ou manutenção de skills e contexto | [project-maintenance](skills/project-maintenance/SKILL.md) |
 
 Leia a skill aplicável antes de criar, alterar ou revisar o artefato. Escolha uma principal e acrescente outra somente se houver trabalho concreto no seu domínio. Nas referências, leia integralmente as seções aplicáveis, com requisitos e exceções. Não carregue todas as skills, referências ou snapshots preventivamente. Os controles continuam obrigatórios mesmo quando sua leitura é seletiva.

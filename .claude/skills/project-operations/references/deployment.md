@@ -1,6 +1,6 @@
 # Deploy e operação
 
-Leia este documento para runtime, VPS, túnel, Compose ou release. A decisão está no [ADR](../../../../docs/decisions/vps-kinghost.md). Os modos e a origem das variáveis estão em [desenvolvimento](../../../../docs/project/development.md). O que já existe no checkout e o que ainda não foi verificado na máquina estão no [estado atual](../../../../docs/project/current-state.md). O [ADR Square Cloud](../../../../docs/decisions/square-cloud-supabase.md) é histórico.
+Leia este documento para runtime, VPS, túnel, Compose ou release. A decisão está no [ADR](../../../../docs/decisions/vps-contabo.md). Os modos e a origem das variáveis estão em [desenvolvimento](../../../../docs/project/development.md). O que já existe no checkout e o que ainda não foi verificado na máquina estão no [estado atual](../../../../docs/project/current-state.md). O [ADR Square Cloud](../../../../docs/decisions/square-cloud-supabase.md) é histórico.
 
 A publicação de produção está em `.github/workflows/deploy.yml` e a publicação manual de comandos em `.github/workflows/publish-commands.yml`. O resumo para mantenedores está em [publicação](../../../../docs/project/deploy.md). Esta referência não autoriza disparar esses workflows sem pedido explícito. Não reintroduza `squarecloud.app`, launchers locais de túnel, Prometheus, exporters, healthchecks novos nem infraestrutura de logs. O `/healthz` existente e o stdout/stderr da aplicação continuam o comportamento atual.
 
@@ -10,7 +10,7 @@ A publicação de produção está em `.github/workflows/deploy.yml` e a publica
 
 ## Topologia
 
-**MUST:** Produção é uma VPS Ubuntu 24.04 na KingHost. Bot e Home são processos Node separados, empacotados para o painel externo construir as imagens a partir do checkout. As unidades em `ops/systemd/` são o runtime legado até essa troca. Só a Home escuta HTTP. Em produção o contêiner escuta em `0.0.0.0` e o host publica `127.0.0.1:3666`, com `/healthz`. O bot não depende do túnel. `cloudflared` permanece no host, com configuração gerenciada na Cloudflare, e publica `kuruttina.kurutta.dev` em `http://127.0.0.1:3666`. A porta HTTP não fica acessível de fora da máquina.
+**MUST:** Produção é uma VPS Ubuntu 24.04 na Contabo. Bot e Home são processos Node separados, empacotados para o painel externo construir as imagens a partir do checkout. As unidades em `ops/systemd/` são o runtime legado até essa troca. Só a Home escuta HTTP. Em produção o contêiner escuta em `0.0.0.0` e o host publica `127.0.0.1:3666`, com `/healthz`. O bot não depende do túnel. `cloudflared` permanece no host, com configuração gerenciada na Cloudflare, e publica `kuruttina.kurutta.dev` em `http://127.0.0.1:3666`. A porta HTTP não fica acessível de fora da máquina.
 
 **MUST:** Há no máximo uma instância de cada aplicação Discord. O contêiner de produção do bot tem nome fixo `kuruttina-bot`; o de desenvolvimento tem nome fixo `kuruttina-bot-dev`. Pare o processo que já usa a mesma aplicação antes de iniciar outro. A troca aceita uma breve interrupção; não prometa deploy sem downtime.
 

@@ -1,10 +1,8 @@
 name: Publicar produção
 
 on:
-  workflow_run:
-    workflows: ["Quality"]
-    types: [completed]
-    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       ref:
@@ -18,17 +16,17 @@ permissions:
 jobs:
   quality:
     name: Verificações de qualidade
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease)
     uses: ./.github/workflows/quality.yml
     with:
-      ref: ${{ inputs.ref }}
+      ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
     permissions:
       contents: read
 
   deploy:
     name: Publicar na VPS
     needs: quality
-    if: always() && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' || github.event_name == 'workflow_dispatch' && needs.quality.result == 'success')
+    if: always() && needs.quality.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
@@ -71,8 +69,9 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
-          DEPLOY_MODE: ${{ github.event_name == 'workflow_run' && 'sha' || 'manual' }}
+          DEPLOY_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
+          DEPLOY_MODE: manual
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [ -z "${DEPLOY_REF}" ]; then
@@ -85,8 +84,8 @@ jobs:
             echo "A referência informada é inválida."
             exit 1
           fi
-          if [ "${DEPLOY_MODE}" = "sha" ] && [[ ! "${DEPLOY_REF}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "O commit da Quality não é um SHA de 40 caracteres."
+          if [ "${EVENT_NAME}" = "release" ] && [[ ! "${DEPLOY_REF}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A tag da Release precisa seguir vX.Y.Z (por exemplo v1.4.0)."
             exit 1
           fi
           ssh -T \
@@ -315,7 +314,7 @@ jobs:
       - name: Registrar falha da publicação
         if: failure() && steps.deploy.outcome == 'failure'
         env:
-          DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
+          DEPLOY_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
         run: |
           set -euo pipefail
           {

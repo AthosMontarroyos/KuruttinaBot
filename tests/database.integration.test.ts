@@ -102,7 +102,7 @@ async function startPostgres() {
 
 /** Applies migrations older than `cut`, recording the same ledger `migrate` uses, so a later `migrate` runs only the rest. */
 async function applyMigrationsBefore(client: pg.Client, cut: string): Promise<void> {
-  const directory = new URL('../packages/database/supabase/migrations/', import.meta.url);
+  const directory = new URL('../packages/database/migrations/', import.meta.url);
   const names = (await readdir(directory)).filter((entry) => entry.endsWith('.sql')).sort();
   const end = names.indexOf(cut);
   if (end < 0) throw new Error(`Migration ${cut} was not found`);
@@ -432,7 +432,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     expect(grants.rows).toEqual(expectedGrants);
   });
   it('lets the site read only the active dev user id', async () => {
-    const migration = await readFile(new URL('../packages/database/supabase/migrations/20261029150000_site_active_dev_user_id.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('../packages/database/migrations/20261029150000_site_active_dev_user_id.sql', import.meta.url), 'utf8');
     expect(migration).toContain('SECURITY DEFINER');
     expect(migration).toContain('SET search_path = pg_catalog');
     expect(migration).toContain('GRANT EXECUTE ON FUNCTION bot_private.active_dev_user_id() TO kuruttina_site');

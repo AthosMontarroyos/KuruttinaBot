@@ -14,7 +14,7 @@ Quem administra o servidor é quem passa na autorização do painel (dono, Admin
 
 ## Impacto
 
-- Tabelas: `bot_private.role_groups` e `bot_private.role_group_roles`, na migration `packages/database/supabase/migrations/20261030120000_role_groups.sql`. A FK composta garante que o cargo fica no mesmo servidor do grupo.
+- Tabelas: `bot_private.role_groups` e `bot_private.role_group_roles`, na migration `packages/database/migrations/20261030120000_role_groups.sql`. A FK composta garante que o cargo fica no mesmo servidor do grupo.
 - Limites: 25 grupos por servidor (trigger, código `KT006`) e 25 cargos por grupo (`position` entre 0 e 24, com `UNIQUE (group_id, position)`). O limite de 25 segue o máximo de opções de um seletor do Discord.
 - Os cargos enviados são conferidos na lista do Discord do servidor: precisam existir e não podem ser gerenciados (bots e integrações).
 - A migration foi aplicada no projeto Supabase de development em 30 de outubro de 2026. Production ainda não recebeu essa migration.

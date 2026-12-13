@@ -10,7 +10,7 @@ export async function migrate(client) {
     await client.query('CREATE SCHEMA IF NOT EXISTS kuruttina_migrations');
     await client.query('REVOKE ALL ON SCHEMA kuruttina_migrations FROM PUBLIC');
     await client.query('CREATE TABLE IF NOT EXISTS kuruttina_migrations.applied (name text PRIMARY KEY, checksum text NOT NULL)');
-    const directory = new URL('./supabase/migrations/', import.meta.url);
+    const directory = new URL('./migrations/', import.meta.url);
     for (const name of (await readdir(directory)).filter((entry) => entry.endsWith('.sql')).sort()) {
       const sql = await readFile(new URL(name, directory), 'utf8');
       const checksum = createHash('sha256').update(sql).digest('hex');

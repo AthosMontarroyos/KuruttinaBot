@@ -1,6 +1,10 @@
 # ADR: VPS Contabo para bot, Home e bancos
 
-Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução passa a ser Docker Compose, gerenciado pelo painel externo quando a VPS for ativada. Esta atualização não afirma que a migração na máquina ocorreu. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
+Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução passa a ser Docker Compose. A VPS foi ativada em 12 e 13 de dezembro de 2026; veja a atualização de 13 de dezembro. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
+
+## Atualização — 13 de dezembro de 2026: VPS ativa e publicação por Release
+
+Bot e Home rodam em produção na VPS pelo `compose.yaml`. Não há painel externo: o workflow [Publicar produção](../../.github/workflows/deploy.yml) entra por SSH com o usuário `deploy`, constrói as imagens no checkout e sobe os contêineres. Desde 13 de dezembro de 2026 a publicação acontece só ao publicar uma GitHub Release `vX.Y.Z`, sempre com aprovação do responsável no ambiente `production`; o merge em `main` não publica. O rollback é a execução manual do mesmo workflow com a tag ou o SHA anterior, e continua sem desfazer migrations. As unidades `systemd` antigas não são mais caminho de recuperação. Development também roda na VPS, sem domínio público. O backup lógico diário dos bancos vai para um bucket R2 privado, com restauração testada. O procedimento está em [Publicação](../project/deploy.md).
 
 ## Atualização — 12 de dezembro de 2026: banco na VPS
 

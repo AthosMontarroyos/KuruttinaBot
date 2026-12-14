@@ -1,6 +1,6 @@
 # Inventário dos túneis Cloudflare
 
-> **Domínio atual:** a Home e o `/healthz` de produção são servidos em `kuruttina.kurutta.dev`, e o túnel de produção aponta só para esse domínio. As seções abaixo são histórico datado e citam o domínio antigo `kuruttina.athosmontarroyos.com` de propósito; não as use como estado atual. Desenvolvimento não tem domínio público nem túnel: a Home de dev roda só local.
+> **Domínio atual:** a Home e o `/healthz` de produção são servidos em `kuruttina.kurutta.dev`, e o túnel de produção aponta só para esse domínio. As seções abaixo são histórico datado e citam o domínio antigo `kuruttina.athosmontarroyos.com` de propósito; não as use como estado atual. Desenvolvimento não tem domínio público nem túnel: a Home de dev fica só no loopback, na máquina local ou na VPS.
 
 ## Histórico de setembro de 2026
 
@@ -16,6 +16,6 @@ Consulta à API da Cloudflare, na conta do domínio `athosmontarroyos.com`:
 
 O bot não usa o túnel. A porta HTTP não deve ser aberta para acesso externo direto. Token e credenciais do conector ficam no serviço `cloudflared`, fora dos processos Node.
 
-## Ainda não publicado
+## Estado em dezembro de 2026
 
-Não há `cloudflared` em execução para esse túnel. Instalar ou iniciar o conector na VPS continua pendente. Sem o conector, o domínio não entrega `/healthz`, a Home nem os assets. Essa verificação pública só vale depois da ativação na máquina.
+O conector `cloudflared` roda no host da VPS para o túnel `kuruttina-production`, com configuração remota, e publica `kuruttina.kurutta.dev` em `http://127.0.0.1:3666`. Em 13 de dezembro de 2026 a publicação conferiu `https://kuruttina.kurutta.dev/healthz` com 200. O token do conector fica só no host, fora do repositório e dos contêineres.

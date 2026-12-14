@@ -1,6 +1,6 @@
 ---
 name: project-operations
-description: Configurar, diagnosticar ou revisar a VPS KingHost, Docker, Compose, contêineres, systemd legado, release, Cloudflare Tunnel, ambiente, memória e assets R2 do KuruttinaBot. Usar para operação e distribuição; UI e comandos isolados usam suas skills próprias.
+description: Configurar, diagnosticar ou revisar a VPS Contabo, Docker, Compose, contêineres, systemd legado, release, Cloudflare Tunnel, ambiente, memória e assets R2 do KuruttinaBot. Usar para operação e distribuição; UI e comandos isolados usam suas skills próprias.
 ---
 
 # Operação do projeto

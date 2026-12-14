@@ -378,9 +378,11 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     // sem grant para PUBLIC nem para as roles de API. member_event_messages
     // (20261101120000_member_event_messages.sql) também. bot_dev_guilds
     // (20261102120000_dev_guilds.sql) também: SELECT só para kuruttina_bot. guild_log_events
-    // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages.
+    // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages, como auto_roles
+    // (20261214130000_auto_roles.sql).
     // Uma tabela nova entra aqui pelo nome.
     const appTables = [
+      'auto_roles',
       'bot_dev_guilds',
       'bot_settings',
       'bot_staff',
@@ -413,6 +415,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     `);
     const siteWrite = ['DELETE', 'INSERT', 'SELECT', 'UPDATE'];
     const tableGrants: Record<string, Partial<Record<'kuruttina_bot' | 'kuruttina_site', string[]>>> = {
+      auto_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       bot_dev_guilds: { kuruttina_bot: ['SELECT'] },
       bot_settings: { kuruttina_bot: ['SELECT'] },
       bot_staff: { kuruttina_bot: ['SELECT'] },
@@ -1488,6 +1491,101 @@ describe('configuração dos logs do servidor (site grava, bot só lê)', () => 
     expect(await site.guildLogs.save({ guildId: otherGuild, eventKey: 'member.join', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId }))
       .toEqual({ ok: false, code: 'conflict' });
     expect(await site.guildLogs.get(ids.guildId, 'member.join')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+});
+
+describe('auto role: cargos entregues a quem entra (site grava, bot só lê)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const roleA = '1422623678205657161';
+  const roleB = '1422623678205657162';
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.auto_roles WHERE guild_id = ANY($1)', [[ids.guildId, otherGuild]]);
+  });
+  afterAll(dispose, 30_000);
+
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    guildId: ids.guildId, target: 'member' as const, expectedVersion: null, enabled: true, roleIds: [roleA, roleB], waitForRules: true, actorId: ids.creatorId, ...overrides,
+  });
+
+  it('cria, atualiza com a versão e o bot lê os cargos na ordem salva', async () => {
+    expect(await site.autoRoles.get(ids.guildId, 'member')).toBeNull();
+    expect(await site.autoRoles.save(input())).toEqual({ ok: true, version: 1 });
+    expect(await site.autoRoles.save(input({ expectedVersion: 1, roleIds: [roleB, roleA], waitForRules: false, actorId: ids.devId })))
+      .toEqual({ ok: true, version: 2 });
+    expect(await bot.autoRoles.get(ids.guildId, 'member')).toEqual(expect.objectContaining({
+      target: 'member', enabled: true, roleIds: [roleB, roleA], waitForRules: false, version: 2,
+    }));
+  });
+
+  it('recusa versão antiga, configuração inexistente e criação repetida, sem alterar nada', async () => {
+    await site.autoRoles.save(input({ target: 'bot' }));
+    expect(await site.autoRoles.save(input({ target: 'bot', expectedVersion: 7, enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.save(input({ expectedVersion: 1 }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.save(input({ target: 'bot', enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.get(ids.guildId, 'bot')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+
+  it('lista os dois alvos do servidor e nada de outro servidor', async () => {
+    await site.autoRoles.save(input());
+    await site.autoRoles.save(input({ target: 'bot', roleIds: [roleA] }));
+    await site.autoRoles.save(input({ guildId: otherGuild }));
+    expect((await bot.autoRoles.list(ids.guildId)).map((row) => row.target)).toEqual(['bot', 'member']);
+    expect(await bot.autoRoles.get(otherGuild, 'bot')).toBeNull();
+  });
+
+  it('o banco recusa ligar sem cargo, cargo fora do formato, mais de 25 cargos e alvo desconhecido', async () => {
+    await expect(site.autoRoles.save(input({ roleIds: [] }))).rejects.toMatchObject({ code: '23514' });
+    await expect(site.autoRoles.save(input({ roleIds: ['abc'] }))).rejects.toMatchObject({ code: '23514' });
+    const tooMany = Array.from({ length: 26 }, (_, index) => String(1422623678205657000n + BigInt(index)));
+    await expect(site.autoRoles.save(input({ roleIds: tooMany }))).rejects.toMatchObject({ code: '23514' });
+    await expect(site.autoRoles.save(input({ target: 'webhook' }))).rejects.toMatchObject({ code: '23514' });
+    expect(await site.autoRoles.save(input({ enabled: false, roleIds: [] }))).toEqual({ ok: true, version: 1 });
+    expect(await site.autoRoles.list(ids.guildId)).toHaveLength(1);
+  });
+
+  it('nega ao bot gravar a configuração', async () => {
+    await expect(bot.autoRoles.save(input({ actorId: ids.devId }))).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('isola os servidores: outro servidor não lê nem altera a configuração', async () => {
+    await site.autoRoles.save(input());
+    expect(await site.autoRoles.get(otherGuild, 'member')).toBeNull();
+    expect(await site.autoRoles.save(input({ guildId: otherGuild, expectedVersion: 1, enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.get(ids.guildId, 'member')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
   });
 });
 

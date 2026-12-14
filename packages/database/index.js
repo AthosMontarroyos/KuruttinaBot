@@ -5,6 +5,7 @@ import * as deliveries from './deliveries.js';
 import * as folders from './folders.js';
 import * as roleGroups from './role-groups.js';
 import * as memberEvents from './member-events.js';
+import * as autoRoles from './auto-roles.js';
 import * as guildLogs from './guild-logs.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
@@ -167,6 +168,15 @@ export function createDatabase(config, environment, onError = () => {}) {
       list: (guildId) => connection((client) => memberEvents.list(client, guildId), 'list_member_events'),
       /** @param {{guildId: string, event: 'join'|'leave', expectedVersion: number|null, enabled: boolean, channelId: string|null, ignoreBots: boolean, content: unknown, actorId: string}} input */
       save: (input) => connection((client) => memberEvents.save(client, input), 'save_member_event'),
+    },
+    // Cargos entregues a quem entra, uma configuração por alvo (membro ou bot) e servidor; o site grava e o bot só lê (RLS por servidor).
+    autoRoles: {
+      /** @param {string} guildId @param {'member'|'bot'} target */
+      get: (guildId, target) => connection((client) => autoRoles.get(client, guildId, target), 'get_auto_role'),
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => autoRoles.list(client, guildId), 'list_auto_roles'),
+      /** @param {{guildId: string, target: 'member'|'bot', expectedVersion: number|null, enabled: boolean, roleIds: readonly string[], waitForRules: boolean, actorId: string}} input */
+      save: (input) => connection((client) => autoRoles.save(client, input), 'save_auto_role'),
     },
     // Configuração dos logs do servidor, um registro por evento e servidor; o site grava e o bot só lê (RLS por servidor).
     guildLogs: {

@@ -8,6 +8,7 @@ import { createRoleGroupsApi } from './role-groups.js';
 import { createCustomActionsApi } from './custom-actions.js';
 import { createLogsApi } from './logs.js';
 import { createMemberEventsApi } from './member-events.js';
+import { createAutoRoleApi } from './auto-role.js';
 import { createGuildApi } from './guild.js';
 import { createTemplatesApi } from './templates.js';
 import type { readSiteConfig } from './config.js';
@@ -110,6 +111,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
   const customActionsApi = createCustomActionsApi(config, auth, database, discord);
   const memberEventsApi = createMemberEventsApi(config, auth, database, discord);
+  const autoRoleApi = createAutoRoleApi(config, auth, database, discord);
   const logsApi = createLogsApi(config, auth, database, discord);
   // Erro inesperado em botImages não derruba a página: vale o R2.
   const pageImages = async (): Promise<{ avatarUrl: string; appIconUrl: string }> => {
@@ -133,6 +135,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     if (roleGroupsApi.handle(req, res, path)) return;
     if (customActionsApi.handle(req, res, path)) return;
     if (memberEventsApi.handle(req, res, path)) return;
+    if (autoRoleApi.handle(req, res, path)) return;
     if (logsApi.handle(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
     if (pageRoutes.has(path) || isDashboardServerPath(path)) {

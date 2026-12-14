@@ -14,7 +14,7 @@ export type GuildChannel = { id: string; name: string; type: 'text' | 'announcem
 export type GuildVoiceChannel = { id: string; name: string; type: 'voice' | 'stage'; category: string | null };
 export type GuildCategory = { id: string; name: string };
 /** `iconUrl` e `unicodeEmoji` são os ícones que o Discord dá ao cargo (ambos podem faltar). */
-export type GuildRole = { id: string; name: string; color: string | null; managed: boolean; iconUrl: string | null; unicodeEmoji: string | null };
+export type GuildRole = { id: string; name: string; color: string | null; managed: boolean; iconUrl: string | null; unicodeEmoji: string | null; dangerous: boolean };
 /** Emoji personalizado do servidor; `url` é a imagem no CDN do Discord (PNG, ou GIF se animado). */
 export type GuildEmoji = { id: string; name: string; animated: boolean; url: string };
 
@@ -23,7 +23,7 @@ export type DiscordListResult<T> =
   | { readonly ok: false; readonly reason: 'unavailable' | 'bot_not_in_guild' };
 
 type RawChannel = { id?: unknown; name?: unknown; type?: unknown; parent_id?: unknown; position?: unknown };
-type RawRole = { id?: unknown; name?: unknown; color?: unknown; position?: unknown; managed?: unknown; icon?: unknown; unicode_emoji?: unknown };
+type RawRole = { id?: unknown; name?: unknown; color?: unknown; position?: unknown; managed?: unknown; icon?: unknown; unicode_emoji?: unknown; permissions?: unknown };
 type RawEmoji = { id?: unknown; name?: unknown; animated?: unknown; available?: unknown };
 
 const discordApi = 'https://discord.com/api/v10';
@@ -33,6 +33,20 @@ const voiceChannelTypes: Record<number, GuildVoiceChannel['type']> = { 2: 'voice
 const cacheMs = 30_000;
 const maxCachedPaths = 300;
 const maxItems = 500;
+
+/**
+ * Permissões que um cargo entregue automaticamente nunca pode ter: quem entra ficaria com poder de administração ou
+ * de moderação. Administrador, Expulsar, Banir, Gerenciar canais, Gerenciar servidor, Gerenciar cargos, Gerenciar
+ * webhooks e Castigar membros. O bot aplica a mesma lista na hora de entregar (`apps/bot/.../autoRole.ts`); o teste
+ * `tests/autoRoleApi.test.ts` falha se as duas divergirem.
+ */
+export const DANGEROUS_ROLE_PERMISSIONS: bigint = 0x8n | 0x2n | 0x4n | 0x10n | 0x20n | 0x10000000n | 0x20000000n | (1n << 40n);
+
+/** `permissions` chega do Discord como texto decimal; qualquer coisa diferente disso não é tratada como perigosa. */
+function isDangerous(permissions: unknown): boolean {
+  if (typeof permissions !== 'string' || !/^[0-9]{1,20}$/u.test(permissions)) return false;
+  return (BigInt(permissions) & DANGEROUS_ROLE_PERMISSIONS) !== 0n;
+}
 
 const position = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
@@ -102,6 +116,7 @@ function toRoles(raw: unknown, guildId: string): GuildRole[] {
         ? `https://cdn.discordapp.com/role-icons/${entry.id as string}/${entry.icon}.png`
         : null,
       unicodeEmoji: typeof entry.unicode_emoji === 'string' && entry.unicode_emoji.length > 0 ? entry.unicode_emoji.slice(0, 32) : null,
+      dangerous: isDangerous(entry.permissions),
     }));
 }
 

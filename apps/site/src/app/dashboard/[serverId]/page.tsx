@@ -8,6 +8,7 @@ import { EmbedsView } from './embeds/view';
 import { RoleGroupsView } from './role-groups/view';
 import { LogsView } from './logs/view';
 import { MemberEventsView } from './member-events/view';
+import { AutoRoleView } from './auto-role/view';
 import { primaryButton, outlineButton, StatusSkeleton, Message } from '../ui';
 import { sectionIcons, type SectionId } from '../../../components/dashboard/section-icons';
 import { CheckIcon, ChevronDownIcon, ChevronsIcon } from '../../../components/icons';
@@ -23,6 +24,7 @@ const sectionGroups: { label: string; items: { id: Section; label: string }[] }[
     items: [
       { id: 'embeds', label: 'Mensagens' },
       { id: 'member-events', label: 'Entrada e saída' },
+      { id: 'auto-role', label: 'Auto role' },
       { id: 'roles', label: 'Cargos' },
       { id: 'logs', label: 'Logs' },
     ],
@@ -246,6 +248,8 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
             <EmbedsView guildId={guild.id} />
           ) : section === 'member-events' ? (
             <MemberEventsView guildId={guild.id} />
+          ) : section === 'auto-role' ? (
+            <AutoRoleView guildId={guild.id} />
           ) : section === 'logs' ? (
             <LogsView guildId={guild.id} />
           ) : (

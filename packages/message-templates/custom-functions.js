@@ -91,23 +91,23 @@ const FUNCTION_TYPES = {
   // Grupos e categorias de cargos (aba Cargos do painel). Em toda execução vale uma trava: um cargo dado por uma
   // função de adicionar nunca é tirado por uma função de remover da mesma execução, seja qual for a ordem.
   add_role_group: {
-    label: 'Adicionar grupo de cargos',
-    description: 'Dá a quem clicou todos os cargos do grupo.',
+    label: 'Adicionar cargos de um grupo',
+    description: 'Dá a quem clicou todos os cargos do grupo escolhido.',
     fields: [{ key: 'groupId', kind: 'role_group', label: 'Grupo de cargos' }],
   },
   remove_role_group: {
-    label: 'Remover grupo de cargos',
-    description: 'Tira de quem clicou os cargos do grupo que a pessoa tem.',
+    label: 'Remover cargos de um grupo',
+    description: 'Tira de quem clicou os cargos do grupo escolhido que a pessoa tem.',
     fields: [{ key: 'groupId', kind: 'role_group', label: 'Grupo de cargos' }],
   },
   add_role_category: {
-    label: 'Adicionar categoria de cargos',
-    description: 'Dá a quem clicou todos os cargos de todos os grupos da categoria.',
+    label: 'Adicionar cargos de uma categoria',
+    description: 'Dá a quem clicou todos os cargos dos grupos da categoria escolhida.',
     fields: [{ key: 'categoryId', kind: 'role_category', label: 'Categoria de cargos' }],
   },
   remove_role_category: {
-    label: 'Remover categoria de cargos',
-    description: 'Tira de quem clicou os cargos de todos os grupos da categoria que a pessoa tem.',
+    label: 'Remover cargos de uma categoria',
+    description: 'Tira de quem clicou os cargos dos grupos da categoria escolhida que a pessoa tem.',
     fields: [{ key: 'categoryId', kind: 'role_category', label: 'Categoria de cargos' }],
   },
 };

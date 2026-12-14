@@ -43,7 +43,7 @@ describe('catálogo de funções', () => {
     expect(Object.values(CUSTOM_FUNCTION_TYPES).map((type) => type.label)).toEqual([
       'Enviar mensagem', 'Enviar mensagem em canal', 'Editar mensagem', 'Apagar mensagem', 'Enviar DM',
       'Mover usuário na voz', 'Alternar cargos', 'Adicionar cargos', 'Remover cargos', 'Definir cargos',
-      'Adicionar grupo de cargos', 'Remover grupo de cargos', 'Adicionar categoria de cargos', 'Remover categoria de cargos',
+      'Adicionar cargos de um grupo', 'Remover cargos de um grupo', 'Adicionar cargos de uma categoria', 'Remover cargos de uma categoria',
     ]);
   });
 

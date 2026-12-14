@@ -19,6 +19,7 @@ function makePort(overrides: Partial<ComponentActionPort> = {}): ComponentAction
   return {
     findComponent: vi.fn().mockResolvedValue(null),
     getTemplate: vi.fn().mockResolvedValue(null),
+    getRoleGroups: vi.fn().mockResolvedValue([]),
     getButtonConfig: vi.fn().mockResolvedValue(null),
     getSelectConfig: vi.fn().mockResolvedValue(null),
     ...overrides,
@@ -253,6 +254,7 @@ describe('component router com Component de botão', () => {
     expect(port.findComponent).not.toHaveBeenCalled();
     expect(runComponentFunctions).toHaveBeenCalledExactlyOnceWith(interaction, functions, {
       getTemplate: port.getTemplate,
+      getRoleGroups: port.getRoleGroups,
       emoji,
     });
   });
@@ -324,6 +326,7 @@ describe('component router com Component de menu', () => {
     expect(port.getSelectConfig).toHaveBeenCalledExactlyOnceWith('666948364507545600', 3);
     expect(runComponentFunctions).toHaveBeenCalledExactlyOnceWith(interaction, config.options[0]?.functions, {
       getTemplate: port.getTemplate,
+      getRoleGroups: port.getRoleGroups,
       emoji,
     });
   });
@@ -341,6 +344,7 @@ describe('component router com Component de menu', () => {
     const expected = [...(config.options[1]?.functions ?? []), ...(config.options[0]?.functions ?? [])];
     expect(runComponentFunctions).toHaveBeenCalledExactlyOnceWith(interaction, expected, {
       getTemplate: port.getTemplate,
+      getRoleGroups: port.getRoleGroups,
       emoji,
     });
   });

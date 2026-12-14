@@ -23,6 +23,8 @@ export interface ComponentActionPort {
     customId: string,
   ): Promise<{ kind: 'button' | 'select_option'; action: ComponentAction } | null>;
   getTemplate(guildId: string, name: string): Promise<{ content: MessageTemplate } | null>;
+  /** Grupos de cargos do servidor (para as funções de grupo e de categoria de cargos). */
+  getRoleGroups(guildId: string): Promise<readonly { id: number; categoryId: number | null; roleIds: readonly string[] }[]>;
   getButtonConfig(
     guildId: string,
     id: number,
@@ -150,7 +152,7 @@ async function process(
       await interaction.deferUpdate();
       return;
     }
-    await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, emoji });
+    await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
     return;
   }
 
@@ -197,7 +199,7 @@ async function runSelect(
   }
 
   const functions = chosenOptions.flatMap((option) => option.functions);
-  await runComponentFunctions(interaction, functions, { getTemplate: port.getTemplate, emoji });
+  await runComponentFunctions(interaction, functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
 
   const changesMessage = functions.some((fn) => fn.type === 'edit_message' || fn.type === 'delete_message');
   if (config.keepSelection === false && !changesMessage) await restoreSelection(interaction);

@@ -13,15 +13,17 @@ export const MAX_ROLES_PER_FUNCTION = 25;
 const MAX_CONFIG_BYTES = 2048;
 const SNOWFLAKE_PATTERN = /^[1-9][0-9]{16,19}$/u;
 
-/** Tipo de campo do config: nome de template, canal de texto, canal de voz, lista de cargos ou booleano.
- * @typedef {'template'|'channel'|'voice_channel'|'roles'|'boolean'} FunctionFieldKind */
+/** Tipo de campo do config: nome de template, canal de texto, canal de voz, lista de cargos, grupo de cargos,
+ * categoria de grupos de cargos ou booleano. Grupo e categoria são o id numérico de `bot_private.role_groups` e
+ * `bot_private.role_group_categories` (o bot os lê na hora do clique, então mudanças no grupo valem na hora).
+ * @typedef {'template'|'channel'|'voice_channel'|'roles'|'role_group'|'role_category'|'boolean'} FunctionFieldKind */
 
 /** @typedef {{key: string, kind: FunctionFieldKind, label: string}} FunctionField */
 
 /** @typedef {{label: string, description: string, fields: ReadonlyArray<FunctionField>}} FunctionType */
 
 /** Valores referenciados pelo config de uma função, sem duplicatas.
- * @typedef {{templates: string[], channels: string[], voiceChannels: string[], roles: string[]}} FunctionReferences */
+ * @typedef {{templates: string[], channels: string[], voiceChannels: string[], roles: string[], roleGroups: number[], roleCategories: number[]}} FunctionReferences */
 
 /** @typedef {{type: string, config: Record<string, unknown>}} CustomFunction */
 
@@ -86,6 +88,28 @@ const FUNCTION_TYPES = {
     description: 'Define os cargos de quem clicou como exatamente estes.',
     fields: [{ key: 'roleIds', kind: 'roles', label: 'Cargos' }],
   },
+  // Grupos e categorias de cargos (aba Cargos do painel). Em toda execução vale uma trava: um cargo dado por uma
+  // função de adicionar nunca é tirado por uma função de remover da mesma execução, seja qual for a ordem.
+  add_role_group: {
+    label: 'Adicionar grupo de cargos',
+    description: 'Dá a quem clicou todos os cargos do grupo.',
+    fields: [{ key: 'groupId', kind: 'role_group', label: 'Grupo de cargos' }],
+  },
+  remove_role_group: {
+    label: 'Remover grupo de cargos',
+    description: 'Tira de quem clicou os cargos do grupo que a pessoa tem.',
+    fields: [{ key: 'groupId', kind: 'role_group', label: 'Grupo de cargos' }],
+  },
+  add_role_category: {
+    label: 'Adicionar categoria de cargos',
+    description: 'Dá a quem clicou todos os cargos de todos os grupos da categoria.',
+    fields: [{ key: 'categoryId', kind: 'role_category', label: 'Categoria de cargos' }],
+  },
+  remove_role_category: {
+    label: 'Remover categoria de cargos',
+    description: 'Tira de quem clicou os cargos de todos os grupos da categoria que a pessoa tem.',
+    fields: [{ key: 'categoryId', kind: 'role_category', label: 'Categoria de cargos' }],
+  },
 };
 
 /** Congela o catálogo, inclusive as definições, os campos e a lista de campos de cada tipo.
@@ -120,6 +144,12 @@ function isRoleList(value) {
   return value.every(isSnowflake) && new Set(value).size === value.length;
 }
 
+/** Id de grupo ou de categoria: inteiro positivo seguro.
+ * @param {unknown} value @returns {value is number} */
+function isRowId(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
 /** @param {FunctionFieldKind} kind @param {unknown} value @returns {boolean} */
 function isFieldValue(kind, value) {
   switch (kind) {
@@ -127,6 +157,8 @@ function isFieldValue(kind, value) {
     case 'channel':
     case 'voice_channel': return isSnowflake(value);
     case 'roles': return isRoleList(value);
+    case 'role_group':
+    case 'role_category': return isRowId(value);
     case 'boolean': return typeof value === 'boolean';
     default: return false;
   }
@@ -195,12 +227,17 @@ export function validateFunctions(value) {
  * @returns {FunctionReferences} */
 export function functionReferences(fn) {
   /** @type {FunctionReferences} */
-  const refs = { templates: [], channels: [], voiceChannels: [], roles: [] };
+  const refs = { templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [] };
   if (!Object.hasOwn(CUSTOM_FUNCTION_TYPES, fn.type)) return refs;
   const type = CUSTOM_FUNCTION_TYPES[fn.type];
   if (type === undefined) return refs;
   for (const field of type.fields) {
     const value = fn.config[field.key];
+    if (field.kind === 'role_group' || field.kind === 'role_category') {
+      const ids = field.kind === 'role_group' ? refs.roleGroups : refs.roleCategories;
+      if (isRowId(value) && !ids.includes(value)) ids.push(value);
+      continue;
+    }
     /** @type {string[]|null} */
     let bucket = null;
     switch (field.kind) {

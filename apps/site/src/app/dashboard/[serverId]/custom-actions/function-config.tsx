@@ -5,9 +5,10 @@ import { SwitchField } from '../../../../components/Switch';
 import { VoiceChannelSelect } from '../../../../components/selectors/VoiceChannelSelect';
 import { errorText } from '../../../../lib/error-messages';
 import { listTemplates, type TemplateErrorCode } from '../embeds/templates/templates-api';
+import { listRoleGroupCategories, listRoleGroups, type RoleGroupErrorCode } from '../role-groups/role-groups-api';
 import type { CustomFunction } from './custom-actions-api';
 
-type FunctionFieldKind = 'template' | 'channel' | 'voice_channel' | 'roles' | 'boolean';
+type FunctionFieldKind = 'template' | 'channel' | 'voice_channel' | 'roles' | 'role_group' | 'role_category' | 'boolean';
 type FunctionField = { key: string; kind: FunctionFieldKind; label: string };
 export type FunctionTypeMeta = { label: string; description: string; fields: readonly FunctionField[] };
 
@@ -22,6 +23,8 @@ const compactOutline = 'inline-flex min-h-8 items-center justify-center rounded-
 function emptyValue(kind: FunctionFieldKind): unknown {
   if (kind === 'roles') return [];
   if (kind === 'boolean') return false;
+  // Grupo e categoria são ids numéricos; sem escolha, `null` deixa a função incompleta até o admin escolher.
+  if (kind === 'role_group' || kind === 'role_category') return null;
   return '';
 }
 
@@ -106,6 +109,76 @@ function TemplateField({ guildId, label, value, disabled, onChange }: { guildId:
   );
 }
 
+type RowOption = { id: number; label: string };
+type RowList = { status: 'loading' } | { status: 'ready'; options: RowOption[] } | { status: 'failed'; error: RoleGroupErrorCode };
+
+/** Lista de grupos de cargos (com a categoria entre parênteses) ou de categorias, lida do painel. */
+async function loadRowOptions(guildId: string, kind: 'role_group' | 'role_category'): Promise<RowList> {
+  if (kind === 'role_category') {
+    const result = await listRoleGroupCategories(guildId);
+    return result.ok ? { status: 'ready', options: result.data.items.map((item) => ({ id: item.id, label: item.name })) } : { status: 'failed', error: result.error };
+  }
+  const [groups, categories] = await Promise.all([listRoleGroups(guildId), listRoleGroupCategories(guildId)]);
+  if (!groups.ok) return { status: 'failed', error: groups.error };
+  const names = new Map((categories.ok ? categories.data.items : []).map((item) => [item.id, item.name]));
+  return {
+    status: 'ready',
+    options: groups.data.items.map((item) => {
+      const category = item.categoryId === null ? undefined : names.get(item.categoryId);
+      return { id: item.id, label: category ? `${item.name} (${category})` : item.name };
+    }),
+  };
+}
+
+/** Escolha de um grupo ou de uma categoria de cargos; o valor guardado é o id, e o bot lê o grupo na hora do clique. */
+function RoleRowField({ guildId, kind, label, value, disabled, onChange }: { guildId: string; kind: 'role_group' | 'role_category'; label: string; value: unknown; disabled: boolean; onChange: (id: number | null) => void }) {
+  const id = useId();
+  const [attempt, setAttempt] = useState(0);
+  const [list, setList] = useState<RowList>({ status: 'loading' });
+  const noun = kind === 'role_group' ? 'grupo' : 'categoria';
+
+  useEffect(() => {
+    let active = true;
+    setList({ status: 'loading' });
+    void loadRowOptions(guildId, kind).then((result) => {
+      if (active) setList(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [guildId, kind, attempt]);
+
+  const selected = typeof value === 'number' ? value : null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-sm font-medium" htmlFor={id}>{label}</label>
+      {list.status === 'loading' ? (
+        <div role="status" aria-label={`Carregando ${noun}s de cargos`} className="min-h-11 animate-pulse rounded-[10px] bg-border motion-reduce:animate-none" />
+      ) : null}
+      {list.status === 'failed' ? (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="text-sm text-danger">{errorText(list.error)}</p>
+          <button type="button" className={compactOutline} onClick={() => setAttempt((count) => count + 1)}>Tentar de novo</button>
+        </div>
+      ) : null}
+      {list.status === 'ready' && list.options.length === 0 ? (
+        <p className="text-sm text-muted">{kind === 'role_group' ? 'Nenhum grupo de cargos criado ainda. Crie um em Cargos.' : 'Nenhuma categoria de cargos criada ainda. Crie uma em Cargos.'}</p>
+      ) : null}
+      {list.status === 'ready' && list.options.length > 0 ? (
+        <select id={id} className={control} value={selected === null ? '' : String(selected)} disabled={disabled} onChange={(event) => onChange(event.target.value === '' ? null : Number(event.target.value))}>
+          <option className="bg-surface text-text" value="">{`Escolha ${kind === 'role_group' ? 'um' : 'uma'} ${noun}`}</option>
+          {selected !== null && !list.options.some((option) => option.id === selected) ? (
+            <option className="bg-surface text-text" value={String(selected)}>{`${noun[0]?.toUpperCase()}${noun.slice(1)} ${selected} (não existe mais)`}</option>
+          ) : null}
+          {list.options.map((option) => (
+            <option key={option.id} className="bg-surface text-text" value={String(option.id)}>{option.label}</option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  );
+}
+
 function FunctionFieldControl({ guildId, field, value, disabled, onChange }: { guildId: string; field: FunctionField; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const text = typeof value === 'string' ? value : '';
   switch (field.kind) {
@@ -117,6 +190,9 @@ function FunctionFieldControl({ guildId, field, value, disabled, onChange }: { g
       return <VoiceChannelSelect guildId={guildId} label={field.label} value={text} disabled={disabled} onChange={onChange} />;
     case 'roles':
       return null; // Cargos são editados no painel flutuante da engrenagem (`RoleMultiPicker`), não neste formulário.
+    case 'role_group':
+    case 'role_category':
+      return <RoleRowField guildId={guildId} kind={field.kind} label={field.label} value={value} disabled={disabled} onChange={onChange} />;
     case 'boolean':
       return <SwitchField label={field.label} checked={value === true} disabled={disabled} onChange={onChange} />;
   }

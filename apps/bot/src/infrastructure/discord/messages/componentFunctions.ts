@@ -21,9 +21,18 @@ export interface CustomFunction {
   readonly config: Record<string, unknown>;
 }
 
+/** Grupo de cargos como o banco o guarda: `categoryId` nulo quando o grupo está sem categoria. */
+export interface RoleGroupInfo {
+  readonly id: number;
+  readonly categoryId: number | null;
+  readonly roleIds: readonly string[];
+}
+
 export interface ComponentFunctionDeps {
   getTemplate: (guildId: string, name: string) => Promise<{ content: MessageTemplate } | null>;
   emoji: CommandContext['emoji'];
+  /** Grupos de cargos do servidor, lidos na hora do clique: o que o admin muda no painel vale no mesmo instante. */
+  getRoleGroups: (guildId: string) => Promise<readonly RoleGroupInfo[]>;
 }
 
 const GENERIC_FAILURE = 'Não consegui executar esta ação. Tente de novo daqui a pouco.';
@@ -37,6 +46,8 @@ const NO_PERMISSION_ROLES = 'Não tenho permissão para gerenciar cargos.';
 const NOT_IN_VOICE = 'Entre em um canal de voz primeiro.';
 const DM_CLOSED = 'Não consegui mandar DM. Suas mensagens diretas podem estar fechadas.';
 const ROLES_SKIPPED = 'Não consegui alterar alguns cargos (estão acima do meu cargo ou são de integração).';
+const GROUP_GONE = 'O grupo de cargos desta ação não existe mais.';
+const CATEGORY_GONE = 'A categoria de cargos desta ação não existe mais ou está sem grupos.';
 const UNKNOWN_FUNCTION = 'Função desconhecida.';
 const INCOMPLETE_FUNCTION = 'Esta ação está incompleta. Revise a configuração no painel.';
 const NOT_IN_GUILD = 'Isso só funciona em servidor.';
@@ -67,6 +78,11 @@ interface RunContext {
   readonly deps: ComponentFunctionDeps;
   /** Vira true quando uma função apaga a mensagem do clique: as seguintes que a editam são puladas. */
   messageDeleted: boolean;
+  /**
+   * Trava global: todo cargo que uma função desta execução dá (ou mantém) fica aqui, e nenhuma função de remover
+   * da mesma execução o tira, seja qual for a ordem. Vale só até o fim do clique: em outro clique o cargo pode sair.
+   */
+  readonly protectedRoleIds: Set<string>;
 }
 
 type Handler = (fn: CustomFunction, ctx: RunContext) => Promise<void>;
@@ -227,41 +243,100 @@ async function moveInVoice(fn: CustomFunction, ctx: RunContext): Promise<void> {
   await guardPermission(member.voice.setChannel(target), NO_PERMISSION_MOVE);
 }
 
-async function addRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
-  const { manageable, skipped } = await resolveRoles(ctx, roleIdsField(fn.config, 'roleIds'));
+/** Número do config (id de grupo ou de categoria); qualquer outra coisa é configuração incompleta. */
+function idField(config: Record<string, unknown>, key: string): number {
+  const value = config[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) throw new ComponentFunctionError('ops', INCOMPLETE_FUNCTION);
+  return value;
+}
+
+/** Cargos do grupo, lidos agora. Grupo apagado vira "não existe mais". */
+async function groupRoleIds(ctx: RunContext, groupId: number): Promise<string[]> {
+  const group = (await ctx.deps.getRoleGroups(ctx.guild.id)).find((candidate) => candidate.id === groupId);
+  if (!group) throw new ComponentFunctionError('search', GROUP_GONE);
+  return [...group.roleIds];
+}
+
+/** Cargos de todos os grupos da categoria, sem repetição. Sem nenhum grupo, a categoria não existe mais ou está vazia. */
+async function categoryRoleIds(ctx: RunContext, categoryId: number): Promise<string[]> {
+  const groups = (await ctx.deps.getRoleGroups(ctx.guild.id)).filter((candidate) => candidate.categoryId === categoryId);
+  if (groups.length === 0) throw new ComponentFunctionError('search', CATEGORY_GONE);
+  return [...new Set(groups.flatMap((group) => group.roleIds))];
+}
+
+/** Dá os cargos a quem clicou. Todos os da lista ficam protegidos até o fim da execução (trava global). */
+async function giveRoles(fn: CustomFunction, ctx: RunContext, roleIds: readonly string[]): Promise<void> {
+  for (const id of roleIds) ctx.protectedRoleIds.add(id);
+  const { manageable, skipped } = await resolveRoles(ctx, roleIds);
   const member = await resolveMember(ctx);
   if (manageable.length > 0) await guardPermission(member.roles.add(manageable), NO_PERMISSION_ROLES);
   failIfRolesSkipped(fn, skipped);
 }
 
-async function removeRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
-  const { manageable, skipped } = await resolveRoles(ctx, roleIdsField(fn.config, 'roleIds'));
+/** Tira os cargos de quem clicou, menos os protegidos pela trava global. */
+async function takeRoles(fn: CustomFunction, ctx: RunContext, roleIds: readonly string[]): Promise<void> {
+  const { manageable, skipped } = await resolveRoles(ctx, roleIds.filter((id) => !ctx.protectedRoleIds.has(id)));
   const member = await resolveMember(ctx);
   if (manageable.length > 0) await guardPermission(member.roles.remove(manageable), NO_PERMISSION_ROLES);
   failIfRolesSkipped(fn, skipped);
 }
 
-/** Dá o cargo a quem não tem e tira de quem tem. */
+/** Como `takeRoles`, mas só mexe nos cargos que a pessoa tem: grupos e categorias são grandes e quase tudo é irrelevante. */
+async function takeHeldRoles(fn: CustomFunction, ctx: RunContext, roleIds: readonly string[]): Promise<void> {
+  const member = await resolveMember(ctx);
+  const held = roleIds.filter((id) => !ctx.protectedRoleIds.has(id) && member.roles.cache.has(id));
+  const { manageable, skipped } = await resolveRoles(ctx, held);
+  if (manageable.length > 0) await guardPermission(member.roles.remove(manageable), NO_PERMISSION_ROLES);
+  failIfRolesSkipped(fn, skipped);
+}
+
+async function addRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await giveRoles(fn, ctx, roleIdsField(fn.config, 'roleIds'));
+}
+
+async function removeRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await takeRoles(fn, ctx, roleIdsField(fn.config, 'roleIds'));
+}
+
+/** Dá o cargo a quem não tem e tira de quem tem. O que ela dá fica protegido; o que uma função anterior deu não sai. */
 async function toggleRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
   const { manageable, skipped } = await resolveRoles(ctx, roleIdsField(fn.config, 'roleIds'));
   const member = await resolveMember(ctx);
-  const toRemove = manageable.filter((role) => member.roles.cache.has(role.id));
+  const toRemove = manageable.filter((role) => member.roles.cache.has(role.id) && !ctx.protectedRoleIds.has(role.id));
+  const toAdd = manageable.filter((role) => !member.roles.cache.has(role.id));
+  for (const role of toAdd) ctx.protectedRoleIds.add(role.id);
+  if (toRemove.length > 0) await guardPermission(member.roles.remove(toRemove), NO_PERMISSION_ROLES);
+  if (toAdd.length > 0) await guardPermission(member.roles.add(toAdd), NO_PERMISSION_ROLES);
+  failIfRolesSkipped(fn, skipped);
+}
+
+/** Deixa o membro com exatamente os cargos da lista que o bot pode gerenciar; os não editáveis e os protegidos ficam como estão. */
+async function setRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  const { manageable, skipped } = await resolveRoles(ctx, roleIdsField(fn.config, 'roleIds'));
+  const member = await resolveMember(ctx);
+  const wanted = new Set(manageable.map((role) => role.id));
+  for (const id of wanted) ctx.protectedRoleIds.add(id);
+  const toRemove = [...member.roles.cache.values()].filter((role) => isManageable(role, ctx.guild) && !wanted.has(role.id) && !ctx.protectedRoleIds.has(role.id));
   const toAdd = manageable.filter((role) => !member.roles.cache.has(role.id));
   if (toRemove.length > 0) await guardPermission(member.roles.remove(toRemove), NO_PERMISSION_ROLES);
   if (toAdd.length > 0) await guardPermission(member.roles.add(toAdd), NO_PERMISSION_ROLES);
   failIfRolesSkipped(fn, skipped);
 }
 
-/** Deixa o membro com exatamente os cargos da lista que o bot pode gerenciar; os não editáveis ficam como estão. */
-async function setRoles(fn: CustomFunction, ctx: RunContext): Promise<void> {
-  const { manageable, skipped } = await resolveRoles(ctx, roleIdsField(fn.config, 'roleIds'));
-  const member = await resolveMember(ctx);
-  const wanted = new Set(manageable.map((role) => role.id));
-  const toRemove = [...member.roles.cache.values()].filter((role) => isManageable(role, ctx.guild) && !wanted.has(role.id));
-  const toAdd = manageable.filter((role) => !member.roles.cache.has(role.id));
-  if (toRemove.length > 0) await guardPermission(member.roles.remove(toRemove), NO_PERMISSION_ROLES);
-  if (toAdd.length > 0) await guardPermission(member.roles.add(toAdd), NO_PERMISSION_ROLES);
-  failIfRolesSkipped(fn, skipped);
+async function addRoleGroup(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await giveRoles(fn, ctx, await groupRoleIds(ctx, idField(fn.config, 'groupId')));
+}
+
+async function removeRoleGroup(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await takeHeldRoles(fn, ctx, await groupRoleIds(ctx, idField(fn.config, 'groupId')));
+}
+
+async function addRoleCategory(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await giveRoles(fn, ctx, await categoryRoleIds(ctx, idField(fn.config, 'categoryId')));
+}
+
+async function removeRoleCategory(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  await takeHeldRoles(fn, ctx, await categoryRoleIds(ctx, idField(fn.config, 'categoryId')));
 }
 
 const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
@@ -275,6 +350,10 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ['remove_roles', removeRoles],
   ['toggle_roles', toggleRoles],
   ['set_roles', setRoles],
+  ['add_role_group', addRoleGroup],
+  ['remove_role_group', removeRoleGroup],
+  ['add_role_category', addRoleCategory],
+  ['remove_role_category', removeRoleCategory],
 ]);
 
 async function runOne(fn: CustomFunction, ctx: RunContext): Promise<void> {
@@ -330,7 +409,7 @@ export async function runComponentFunctions(
     return;
   }
 
-  const ctx: RunContext = { interaction, guild, deps, messageDeleted: false };
+  const ctx: RunContext = { interaction, guild, deps, messageDeleted: false, protectedRoleIds: new Set() };
   let firstFailure: Failure | null = null;
   for (const fn of functions) {
     // Sem mensagem para editar depois que a própria função a apagou.

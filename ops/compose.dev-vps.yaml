@@ -1,0 +1,25 @@
+# Override do ambiente de desenvolvimento na VPS. Usado SEMPRE com `-p kuruttina-dev` e o compose.yaml do
+# checkout /srv/kuruttina-dev/KuruttinaBot (usuário deploydev). Não toca no projeto "kuruttina" (produção).
+# O site de dev escuta só em 127.0.0.1:3667; o túnel Cloudflare o publica em https://dev-kuruttina.kurutta.dev,
+# protegido por Cloudflare Access. O callback do Discord é https://dev-kuruttina.kurutta.dev/auth/callback.
+services:
+  bot:
+    container_name: kuruttina-dev-bot
+    image: kuruttina-dev-bot
+    environment:
+      APP_ENV: development
+  site:
+    container_name: kuruttina-dev-site
+    image: kuruttina-dev-site
+    environment:
+      APP_ENV: development
+      SITE_URL: https://dev-kuruttina.kurutta.dev
+    ports: !override
+      - "127.0.0.1:3667:3666"
+  migrate:
+    environment:
+      APP_ENV: development
+networks:
+  default:
+    name: kuruttina-dev
+    external: true

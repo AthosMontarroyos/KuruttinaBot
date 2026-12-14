@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySuggestion, detectTrigger, filterSuggestions, mentionText, type SuggestionItem } from '../apps/site/src/components/message-editor/autocomplete.js';
+import { applySuggestion, detectTrigger, filterSuggestions, keepDismissed, mentionText, type SuggestionItem } from '../apps/site/src/components/message-editor/autocomplete.js';
 
 const smile: SuggestionItem = { kind: 'emoji', id: '333', name: 'smile', animated: false, url: 'https://cdn.discordapp.com/emojis/333.png' };
 const channel: SuggestionItem = { kind: 'channel', id: '111', name: 'geral', group: null, voice: false };
@@ -105,5 +105,24 @@ describe('applySuggestion', () => {
     const trigger = detectTrigger('oi :sm', 6);
     expect(applySuggestion('oi :sm', trigger!, smile, 15)).toBeNull();
     expect(applySuggestion('oi :sm', trigger!, smile, 16)).not.toBeNull();
+  });
+});
+
+describe('keepDismissed', () => {
+  it('keeps the panel closed while the trigger closed with Esc is still open', () => {
+    expect(keepDismissed(3, 3)).toBe(3);
+  });
+
+  it('forgets the Esc once the trigger is gone, so the next one opens the panel', () => {
+    expect(keepDismissed(null, 3)).toBeNull();
+  });
+
+  it('forgets the Esc when another trigger opens elsewhere', () => {
+    expect(keepDismissed(7, 3)).toBeNull();
+  });
+
+  it('stays empty when nothing was closed', () => {
+    expect(keepDismissed(3, null)).toBeNull();
+    expect(keepDismissed(null, null)).toBeNull();
   });
 });

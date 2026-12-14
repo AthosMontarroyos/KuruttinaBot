@@ -14,7 +14,7 @@ import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireS
 import { isLogEventKey } from './log-events.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
-type Auth = ReturnType<typeof createAuth>;
+type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Database = ReturnType<typeof createDatabase>;
 
 const MAX_BODY_BYTES = 40_000;

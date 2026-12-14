@@ -20,9 +20,9 @@ A lista única está em `packages/message-templates/variables.js` (`ACTION_VARIA
 
 ## Autocompletar e menções (1º de novembro de 2026)
 
-Nos campos de texto do editor (mensagem, título, descrição, nome e valor de campo), digitar `:` abre os emojis do servidor, `#` os canais (texto e voz; categorias não) e `@` os cargos (membros ficam de fora). O painel (`SuggestionPanel.tsx`) abre embaixo do campo; digitar filtra sem diferenciar maiúsculas nem acentos, setas navegam, Enter ou Tab escolhem e Esc fecha só o painel. O gatilho só vale no começo do texto ou depois de espaço, para não disparar em "12:30", links ou `{user.mention}`. Autor e rodapé do embed ficam sem autocompletar, porque o Discord não mostra emoji nem menção ali.
+Nos campos de texto do editor (mensagem, título, descrição, nome e valor de campo), digitar `:` abre os emojis do servidor, `#` os canais (texto e voz; categorias não) e `@` os cargos (membros ficam de fora). O painel (`SuggestionPanel.tsx`) abre embaixo do campo; digitar filtra sem diferenciar maiúsculas nem acentos, setas navegam, Enter ou Tab escolhem e Esc fecha só o painel daquele gatilho (apagado o gatilho, ou com o cursor fora dele, o próximo abre o painel de novo). O gatilho só vale no começo do texto ou depois de espaço, para não disparar em "12:30", links ou `{user.mention}`. Autor e rodapé do embed ficam sem autocompletar, porque o Discord não mostra emoji nem menção ali.
 
-- **Texto inserido:** `<#id>` (canal), `<@&id>` (cargo) e `<:nome:id>` ou `<a:nome:id>` (emoji). A lógica pura (`detectTrigger`, `filterSuggestions`, `mentionText`, `applySuggestion`) está em `autocomplete.ts`, com testes em `tests/message-autocomplete.test.ts`.
+- **Texto inserido:** `<#id>` (canal), `<@&id>` (cargo) e `<:nome:id>` ou `<a:nome:id>` (emoji). A lógica pura (`detectTrigger`, `filterSuggestions`, `mentionText`, `applySuggestion`, `keepDismissed`) está em `autocomplete.ts`, com testes em `tests/message-autocomplete.test.ts`.
 - **Prévia:** `parseInline` (`markdown-format.ts`) reconhece esses quatro formatos e `<@id>`; o emoji vira imagem do CDN, o canal `#nome` e o cargo `@nome` com a cor dele. Canal ou cargo que não está na lista aparece como `#canal` ou `@cargo`.
 - **Dados:** `guild-resources.tsx` (`GuildResourcesProvider`, dentro do `PreviewProvider`) busca cada lista uma vez por servidor, só quando é preciso (gatilho aberto ou menção no texto), em `/api/guilds/:guildId/channels|voice-channels|roles|emojis`.
 - **Notificação:** a menção só notifica quem o bot deixa (veja Entrada e saída). Cargo e canal aparecem destacados, mas o bot envia com `parse: []`, então cargo nunca é notificado; menção dentro de embed nunca notifica.
@@ -43,7 +43,7 @@ Seção **Entrada e saída** do painel (`dashboard/[serverId]/member-events/view
 ## Limites conhecidos
 
 - A revisão por modelo do diff desta funcionalidade não foi aprovada (o revisor recusou arquivo novo fora do formato de diff). As correções apontadas foram feitas e os testes passam, mas o diff final não foi revisado de novo.
-- No Docker de desenvolvimento as sessões do painel não sobrevivem à recriação dos contêineres (veja [referência de deployment](../../.claude/skills/project-operations/references/deployment.md)).
+- As sessões do painel ficam no banco e sobrevivem à recriação dos contêineres (veja [referência de deployment](../../.claude/skills/project-operations/references/deployment.md)).
 - O preview não reproduz tudo do Discord: a variável `{user.mention}` aparece como `@nome` sem destaque e o timestamp como data fixa do momento. Menção de canal, cargo e emoji escolhida no autocompletar é desenhada com destaque (veja Autocompletar e menções).
 
 ## Seletor de emojis

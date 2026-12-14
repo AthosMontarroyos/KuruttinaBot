@@ -5,9 +5,11 @@ import * as deliveries from './deliveries.js';
 import * as folders from './folders.js';
 import * as roleGroups from './role-groups.js';
 import * as memberEvents from './member-events.js';
+import * as autoRoles from './auto-roles.js';
 import * as guildLogs from './guild-logs.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
+import * as siteSessions from './site-sessions.js';
 export { readDatabaseConfig } from './config.js';
 /** @typedef {'creator'|'dev'} StaffRole */
 /** @typedef {{devGuildIds: readonly string[], environment: 'development'|'production'}} BotSettings */
@@ -167,6 +169,15 @@ export function createDatabase(config, environment, onError = () => {}) {
       /** @param {{guildId: string, event: 'join'|'leave', expectedVersion: number|null, enabled: boolean, channelId: string|null, ignoreBots: boolean, content: unknown, actorId: string}} input */
       save: (input) => connection((client) => memberEvents.save(client, input), 'save_member_event'),
     },
+    // Cargos entregues a quem entra, uma configuração por alvo (membro ou bot) e servidor; o site grava e o bot só lê (RLS por servidor).
+    autoRoles: {
+      /** @param {string} guildId @param {'member'|'bot'} target */
+      get: (guildId, target) => connection((client) => autoRoles.get(client, guildId, target), 'get_auto_role'),
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => autoRoles.list(client, guildId), 'list_auto_roles'),
+      /** @param {{guildId: string, target: 'member'|'bot', expectedVersion: number|null, enabled: boolean, roleIds: readonly string[], waitForRules: boolean, actorId: string}} input */
+      save: (input) => connection((client) => autoRoles.save(client, input), 'save_auto_role'),
+    },
     // Configuração dos logs do servidor, um registro por evento e servidor; o site grava e o bot só lê (RLS por servidor).
     guildLogs: {
       /** @param {string} guildId */
@@ -196,6 +207,15 @@ export function createDatabase(config, environment, onError = () => {}) {
       getSelect: (guildId, id) => connection((client) => customActionsConfig.getSelect(client, guildId, id), 'get_custom_select_config'),
       /** @param {{guildId: string, id: number, expectedVersion: number, keepSelection: boolean, options: readonly import('./custom-actions-config.js').SelectOptionConfig[], actorId: string}} input */
       saveSelect: (input) => connection((client) => customActionsConfig.saveSelect(client, input), 'save_custom_select_config'),
+    },
+    // Sessões de login do site (só o hash do token); sobrevivem a reinícios do contêiner. Só o site usa.
+    siteSessions: {
+      /** @param {number} limit */
+      loadActive: (limit) => connection((client) => siteSessions.loadActive(client, limit), 'load_site_sessions'),
+      /** @param {import('./site-sessions.js').SiteSession} session */
+      save: (session) => connection((client) => siteSessions.save(client, session), 'save_site_session'),
+      /** @param {string} tokenHash */
+      remove: (tokenHash) => connection((client) => siteSessions.remove(client, tokenHash), 'remove_site_session'),
     },
     // Fila de entrega de mensagens (etapa 1D); o bot consome sem filtro de servidor.
     deliveries: {

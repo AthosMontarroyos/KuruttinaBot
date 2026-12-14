@@ -17,10 +17,11 @@ const environment = {
 describe('site configuration', () => {
   it('exposes only public configuration and keeps the stable avatar path', () => {
     expect(readSiteConfig(environment)).toEqual({
-      target: 'development', devMock: true,
+      target: 'development', devMock: true, sessionStore: 'memory',
       port: 3666, host: '127.0.0.1', siteUrl: 'http://localhost:3666', assetsOrigin: 'https://assets.example.com', avatarUrl: 'https://assets.example.com/icons/Icons/1.jpg',
       homeCoverUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp',
       homeMoonUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp',
+      homeMoonGlowUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoonGlow.webp',
       database: {
         host: 'db.internal', port: 5432, user: 'kuruttina_site', password: 'test-pw', database: 'kuruttina',
         ssl: { rejectUnauthorized: true },
@@ -197,6 +198,19 @@ describe('mock login HTTP boundary', () => {
   });
 });
 
+describe('session store selection', () => {
+  const withoutFile = Object.fromEntries(Object.entries(environment).filter(([key]) => key !== 'SESSION_FILE'));
+  it('keeps sessions in the database by default in both environments', () => {
+    expect(readSiteConfig(withoutFile)).toMatchObject({ sessionStore: 'database' });
+    expect(readSiteConfig(withoutFile).sessionFile).toBeUndefined();
+    expect(readSiteConfig({ ...withoutFile, APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev' })).toMatchObject({ sessionStore: 'database' });
+  });
+  it('uses a file when SESSION_FILE has a path and memory only when it is empty', () => {
+    expect(readSiteConfig({ ...environment, SESSION_FILE: '/tmp/sessions.json' })).toMatchObject({ sessionStore: 'file', sessionFile: '/tmp/sessions.json' });
+    expect(readSiteConfig({ ...environment, SESSION_FILE: '  ' })).toMatchObject({ sessionStore: 'memory' });
+  });
+});
+
 describe('session persistence across restarts', () => {
   const start = async (file: string) => {
     const server = await createSiteServer(readSiteConfig({ ...environment, SESSION_FILE: file }), new URL('../apps/site/index.html', import.meta.url), new URL('../apps/site/public/', import.meta.url), async () => '123456789012345678');
@@ -329,6 +343,8 @@ describe('public Home HTTP boundary', () => {
     expect(html).not.toContain('{{HOME_COVER_URL}}');
     expect(html).not.toContain('{{HOME_MOON_URL}}');
     expect(html).toContain('<meta name="kuruttina-home-moon" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp">');
+    expect(html).not.toContain('{{HOME_MOON_GLOW_URL}}');
+    expect(html).toContain('<meta name="kuruttina-home-moon-glow" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaMoonGlow.webp">');
   });
   it('loads the theme before the first paint from a same-origin file, because the CSP blocks inline scripts', async () => {
     const response = await fetch(origin);

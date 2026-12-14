@@ -2,11 +2,13 @@ import { createServer } from 'node:http';
 import { readdir, readFile } from 'node:fs/promises';
 import { createDatabase } from '@kuruttina/database';
 import { createAuth } from './auth.js';
+import { databaseSessionStore, fileSessionStore, memorySessionStore } from './session-store.js';
 import { createDiscordBot } from './discord.js';
 import { createRoleGroupsApi } from './role-groups.js';
 import { createCustomActionsApi } from './custom-actions.js';
 import { createLogsApi } from './logs.js';
 import { createMemberEventsApi } from './member-events.js';
+import { createAutoRoleApi } from './auto-role.js';
 import { createGuildApi } from './guild.js';
 import { createTemplatesApi } from './templates.js';
 import type { readSiteConfig } from './config.js';
@@ -77,7 +79,8 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     .replaceAll('{{AVATAR_URL}}', escapeAttribute(images.avatarUrl))
     .replaceAll('{{APP_ICON_URL}}', escapeAttribute(images.appIconUrl))
     .replaceAll('{{HOME_COVER_URL}}', escapeAttribute(config.homeCoverUrl))
-    .replaceAll('{{HOME_MOON_URL}}', escapeAttribute(config.homeMoonUrl));
+    .replaceAll('{{HOME_MOON_URL}}', escapeAttribute(config.homeMoonUrl))
+    .replaceAll('{{HOME_MOON_GLOW_URL}}', escapeAttribute(config.homeMoonGlowUrl));
   const html = renderPage(fallbackImages);
   const pageRoutes = new Set(['/', '/comandos', '/modulos', '/login', '/dashboard']);
   const assets = new Map<string, { type: string; body: Buffer | string }>([
@@ -99,13 +102,16 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     assets.set(pathname, { type: 'image/svg+xml', body: await readPublicFile(staticDirectory, pathname) });
   }));
   const database = createDatabase(config.database, config.target);
-  const auth = createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()));
+  const sessionStore = config.sessionStore === 'database' ? databaseSessionStore(database.siteSessions)
+    : config.sessionFile ? fileSessionStore(config.sessionFile) : memorySessionStore;
+  const auth = await createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()), sessionStore);
   const discord = createDiscordBot(config);
   const templatesApi = createTemplatesApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
   const customActionsApi = createCustomActionsApi(config, auth, database, discord);
   const memberEventsApi = createMemberEventsApi(config, auth, database, discord);
+  const autoRoleApi = createAutoRoleApi(config, auth, database, discord);
   const logsApi = createLogsApi(config, auth, database, discord);
   // Erro inesperado em botImages não derruba a página: vale o R2.
   const pageImages = async (): Promise<{ avatarUrl: string; appIconUrl: string }> => {
@@ -129,6 +135,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     if (roleGroupsApi.handle(req, res, path)) return;
     if (customActionsApi.handle(req, res, path)) return;
     if (memberEventsApi.handle(req, res, path)) return;
+    if (autoRoleApi.handle(req, res, path)) return;
     if (logsApi.handle(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
     if (pageRoutes.has(path) || isDashboardServerPath(path)) {

@@ -40,11 +40,13 @@ function readDiscordOAuth(env: NodeJS.ProcessEnv, siteUrl: string) {
     : undefined;
 }
 
-// Arquivo das sessões: em development o padrão persiste em .sessions/ para o login sobreviver a reinícios.
-// SESSION_FILE vazio desliga a persistência; em production só persiste se o caminho for informado.
-function readSessionFile(env: NodeJS.ProcessEnv): string | undefined {
-  if (env.SESSION_FILE !== undefined) return env.SESSION_FILE.trim() || undefined;
-  return env.APP_ENV === 'development' ? '.sessions/site-sessions.json' : undefined;
+// Onde as sessões do login ficam guardadas para sobreviver a reinícios e deploys.
+// Padrão nos dois ambientes: o banco (`bot_private.site_sessions`), porque o contêiner do site é recriado a cada
+// deploy e não tem volume. SESSION_FILE com um caminho usa um arquivo JSON; SESSION_FILE vazio deixa só na memória.
+function readSessionStore(env: NodeJS.ProcessEnv): { sessionStore: 'database' | 'file' | 'memory'; sessionFile?: string } {
+  if (env.SESSION_FILE === undefined) return { sessionStore: 'database' };
+  const file = env.SESSION_FILE.trim();
+  return file ? { sessionStore: 'file', sessionFile: file } : { sessionStore: 'memory' };
 }
 
 export function readSiteConfig(env: NodeJS.ProcessEnv) {
@@ -61,6 +63,8 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
   const homeCoverPath = 'dashboard/LaddingPage/KuruttinaCard.webp';
   // Lua da Home: foto recortada (NASA), mesma nos dois temas; o CSS só ajusta brilho e contraste.
   const homeMoonPath = 'dashboard/LaddingPage/KuruttinaMoon.webp';
+  // Brilho da lua: a imagem do design (branco com alfa, com raios e estrias), desenhada por cima da lua; gradiente CSS não reproduz.
+  const homeMoonGlowPath = 'dashboard/LaddingPage/KuruttinaMoonGlow.webp';
   base.pathname = `${base.pathname.replace(/\/$/u, '')}/`;
   const siteUrl = readSiteUrl(env.SITE_URL ?? (env.APP_ENV === 'development' ? `http://localhost:${Number(rawPort)}` : undefined), env.APP_ENV === 'production');
   const oauth = readDiscordOAuth(env, siteUrl);
@@ -77,9 +81,10 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
     avatarUrl: new URL(avatarPath, base).href,
     homeCoverUrl: new URL(homeCoverPath, base).href,
     homeMoonUrl: new URL(homeMoonPath, base).href,
+    homeMoonGlowUrl: new URL(homeMoonGlowPath, base).href,
     devMock,
     oauth,
-    sessionFile: readSessionFile(env),
+    ...readSessionStore(env),
     database,
   };
   // O token fica não enumerável: o código do servidor o lê, mas JSON.stringify, spread e util.inspect da configuração não o expõem.

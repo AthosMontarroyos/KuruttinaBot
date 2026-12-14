@@ -10,6 +10,10 @@ import pg from 'pg';
 import { afterAll, afterEach, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabase } from '@kuruttina/database';
 import { initializeAccess, migrate } from '@kuruttina/database/admin';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import { createAuth } from '../apps/site/server/auth.js';
+import { readSiteConfig } from '../apps/site/server/config.js';
+import { databaseSessionStore } from '../apps/site/server/session-store.js';
 
 const run = promisify(execFile);
 const host = '127.0.0.1';
@@ -374,9 +378,11 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     // sem grant para PUBLIC nem para as roles de API. member_event_messages
     // (20261101120000_member_event_messages.sql) também. bot_dev_guilds
     // (20261102120000_dev_guilds.sql) também: SELECT só para kuruttina_bot. guild_log_events
-    // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages.
+    // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages, como auto_roles
+    // (20261214130000_auto_roles.sql).
     // Uma tabela nova entra aqui pelo nome.
     const appTables = [
+      'auto_roles',
       'bot_dev_guilds',
       'bot_settings',
       'bot_staff',
@@ -393,6 +399,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'message_templates',
       'role_group_roles',
       'role_groups',
+      'site_sessions',
     ];
     expect(policies.rows).toEqual(appTables.map((relname) => ({ relname, relrowsecurity: true, relforcerowsecurity: true })));
 
@@ -408,6 +415,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     `);
     const siteWrite = ['DELETE', 'INSERT', 'SELECT', 'UPDATE'];
     const tableGrants: Record<string, Partial<Record<'kuruttina_bot' | 'kuruttina_site', string[]>>> = {
+      auto_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       bot_dev_guilds: { kuruttina_bot: ['SELECT'] },
       bot_settings: { kuruttina_bot: ['SELECT'] },
       bot_staff: { kuruttina_bot: ['SELECT'] },
@@ -424,6 +432,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       message_templates: { kuruttina_bot: siteWrite, kuruttina_site: siteWrite },
       role_group_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
       role_groups: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
+      // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
+      site_sessions: { kuruttina_site: siteWrite },
     };
     expect(Object.keys(tableGrants).sort()).toEqual(appTables);
     const expectedGrants = Object.entries(tableGrants).flatMap(([relname, roles]) => Object.entries(roles).flatMap(([grantee, privileges]) =>
@@ -1481,5 +1491,222 @@ describe('configuração dos logs do servidor (site grava, bot só lê)', () => 
     expect(await site.guildLogs.save({ guildId: otherGuild, eventKey: 'member.join', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId }))
       .toEqual({ ok: false, code: 'conflict' });
     expect(await site.guildLogs.get(ids.guildId, 'member.join')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+});
+
+describe('auto role: cargos entregues a quem entra (site grava, bot só lê)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const roleA = '1422623678205657161';
+  const roleB = '1422623678205657162';
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.auto_roles WHERE guild_id = ANY($1)', [[ids.guildId, otherGuild]]);
+  });
+  afterAll(dispose, 30_000);
+
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    guildId: ids.guildId, target: 'member' as const, expectedVersion: null, enabled: true, roleIds: [roleA, roleB], waitForRules: true, actorId: ids.creatorId, ...overrides,
+  });
+
+  it('cria, atualiza com a versão e o bot lê os cargos na ordem salva', async () => {
+    expect(await site.autoRoles.get(ids.guildId, 'member')).toBeNull();
+    expect(await site.autoRoles.save(input())).toEqual({ ok: true, version: 1 });
+    expect(await site.autoRoles.save(input({ expectedVersion: 1, roleIds: [roleB, roleA], waitForRules: false, actorId: ids.devId })))
+      .toEqual({ ok: true, version: 2 });
+    expect(await bot.autoRoles.get(ids.guildId, 'member')).toEqual(expect.objectContaining({
+      target: 'member', enabled: true, roleIds: [roleB, roleA], waitForRules: false, version: 2,
+    }));
+  });
+
+  it('recusa versão antiga, configuração inexistente e criação repetida, sem alterar nada', async () => {
+    await site.autoRoles.save(input({ target: 'bot' }));
+    expect(await site.autoRoles.save(input({ target: 'bot', expectedVersion: 7, enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.save(input({ expectedVersion: 1 }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.save(input({ target: 'bot', enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.get(ids.guildId, 'bot')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+
+  it('lista os dois alvos do servidor e nada de outro servidor', async () => {
+    await site.autoRoles.save(input());
+    await site.autoRoles.save(input({ target: 'bot', roleIds: [roleA] }));
+    await site.autoRoles.save(input({ guildId: otherGuild }));
+    expect((await bot.autoRoles.list(ids.guildId)).map((row) => row.target)).toEqual(['bot', 'member']);
+    expect(await bot.autoRoles.get(otherGuild, 'bot')).toBeNull();
+  });
+
+  it('o banco recusa ligar sem cargo, cargo fora do formato, mais de 25 cargos e alvo desconhecido', async () => {
+    await expect(site.autoRoles.save(input({ roleIds: [] }))).rejects.toMatchObject({ code: '23514' });
+    await expect(site.autoRoles.save(input({ roleIds: ['abc'] }))).rejects.toMatchObject({ code: '23514' });
+    const tooMany = Array.from({ length: 26 }, (_, index) => String(1422623678205657000n + BigInt(index)));
+    await expect(site.autoRoles.save(input({ roleIds: tooMany }))).rejects.toMatchObject({ code: '23514' });
+    await expect(site.autoRoles.save(input({ target: 'webhook' }))).rejects.toMatchObject({ code: '23514' });
+    expect(await site.autoRoles.save(input({ enabled: false, roleIds: [] }))).toEqual({ ok: true, version: 1 });
+    expect(await site.autoRoles.list(ids.guildId)).toHaveLength(1);
+  });
+
+  it('nega ao bot gravar a configuração', async () => {
+    await expect(bot.autoRoles.save(input({ actorId: ids.devId }))).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('isola os servidores: outro servidor não lê nem altera a configuração', async () => {
+    await site.autoRoles.save(input());
+    expect(await site.autoRoles.get(otherGuild, 'member')).toBeNull();
+    expect(await site.autoRoles.save(input({ guildId: otherGuild, expectedVersion: 1, enabled: false }))).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.autoRoles.get(ids.guildId, 'member')).toEqual(expect.objectContaining({ enabled: true, version: 1 }));
+  });
+});
+
+describe('sessões de login do site (sobrevivem a reinícios; só o site acessa)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const day = 24 * 60 * 60 * 1000;
+  const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+  const session = (token: string, createdAt: Date, expiresAt: Date) => ({
+    tokenHash: hash(token), userId: ids.devId, userLabel: 'Dev', avatarUrl: null,
+    guilds: [{ id: ids.guildId, name: 'Servidor', iconUrl: null, bannerUrl: null, members: 3 }], createdAt, expiresAt,
+  });
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.site_sessions');
+  });
+  afterAll(dispose, 30_000);
+
+  it('grava, renova, carrega e apaga uma sessão; a carga descarta as vencidas', async () => {
+    const now = Date.now();
+    await site.siteSessions.save(session('ativa', new Date(now - day), new Date(now + day)));
+    await site.siteSessions.save(session('ativa', new Date(now - day), new Date(now + 6 * day)));
+    await admin.query(
+      `INSERT INTO bot_private.site_sessions (token_hash, user_id, user_label, guilds, created_at, expires_at)
+       VALUES ($1, $2, 'Dev', '[]', now() - interval '10 days', now() - interval '1 minute')`,
+      [hash('vencida'), ids.devId],
+    );
+    const loaded = await site.siteSessions.loadActive(20);
+    expect(loaded).toEqual([expect.objectContaining({ tokenHash: hash('ativa'), userId: ids.devId, guilds: [expect.objectContaining({ id: ids.guildId, members: 3 })] })]);
+    expect(Math.abs(loaded[0]!.expiresAt.getTime() - (now + 6 * day))).toBeLessThan(1_000);
+    expect((await admin.query('SELECT count(*)::int AS total FROM bot_private.site_sessions')).rows[0]?.total).toBe(1);
+    await site.siteSessions.remove(hash('ativa'));
+    expect(await site.siteSessions.loadActive(20)).toEqual([]);
+  });
+
+  it('o banco recusa sessão além de 14 dias, hash fora do formato e usuário inválido', async () => {
+    const now = new Date();
+    await expect(site.siteSessions.save(session('longa', now, new Date(now.getTime() + 15 * day)))).rejects.toMatchObject({ code: '23514' });
+    await expect(site.siteSessions.save({ ...session('x', now, new Date(now.getTime() + day)), tokenHash: 'token-cru' })).rejects.toMatchObject({ code: '23514' });
+    await expect(site.siteSessions.save({ ...session('y', now, new Date(now.getTime() + day)), userId: '12' })).rejects.toMatchObject({ code: '23514' });
+    expect(await site.siteSessions.loadActive(20)).toEqual([]);
+  });
+
+  it('nega ao bot ler e gravar as sessões', async () => {
+    const now = new Date();
+    await expect(bot.siteSessions.loadActive(20)).rejects.toMatchObject({ code: '42501' });
+    await expect(bot.siteSessions.save(session('bot', now, new Date(now.getTime() + day)))).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('o login do site continua valendo depois de um reinício e cai no logout', async () => {
+    const config = readSiteConfig({
+      APP_ENV: 'development', PORT: '3666', SITE_URL: 'http://localhost:3666', ASSETS_BASE_URL: 'https://assets.example.com/',
+      DATABASE_URL: 'postgres://kuruttina_site:test-pw@db.internal:5432/kuruttina',
+    });
+    expect(config.sessionStore).toBe('database');
+    const start = async (): Promise<{ server: Server; origin: string }> => {
+      const auth = await createAuth(config, async () => ids.devId, databaseSessionStore(site.siteSessions));
+      const server = createHttpServer((req, res) => {
+        const [path = '', search = ''] = (req.url ?? '').split('?');
+        if (!auth.handle(req, res, path, search)) res.writeHead(404).end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected local HTTP server.');
+      return { server, origin: `http://127.0.0.1:${address.port}` };
+    };
+    const stop = (server: Server) => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    const sessionOf = async (origin: string, cookie: string) =>
+      ((await (await fetch(origin + '/api/session', { headers: { Cookie: cookie } })).json()) as { authenticated: boolean }).authenticated;
+
+    const first = await start();
+    const login = await fetch(first.origin + '/api/mock-login', { method: 'POST', headers: { Origin: 'http://localhost:3666' } });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const token = cookie.split('=')[1] ?? '';
+    expect(token).not.toBe('');
+    await stop(first.server);
+
+    const stored = await admin.query('SELECT token_hash FROM bot_private.site_sessions');
+    expect(stored.rows).toEqual([{ token_hash: hash(token) }]);
+
+    const second = await start();
+    expect(await sessionOf(second.origin, cookie)).toBe(true);
+    const logout = await fetch(second.origin + '/api/logout', { method: 'POST', headers: { Origin: 'http://localhost:3666', Cookie: cookie } });
+    expect(logout.status).toBe(200);
+    await stop(second.server);
+
+    const third = await start();
+    expect(await sessionOf(third.origin, cookie)).toBe(false);
+    await stop(third.server);
+    expect((await admin.query('SELECT count(*)::int AS total FROM bot_private.site_sessions')).rows[0]?.total).toBe(0);
   });
 });

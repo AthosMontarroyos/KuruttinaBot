@@ -1,6 +1,7 @@
+import type { CSSProperties } from 'react';
 import { starField, starFieldHeight, starFieldWidth, type Star } from '../../lib/starfield';
 
-// Três camadas de estrelas, com sementes e densidades diferentes; cada uma pisca no seu ritmo.
+// Três camadas de estrelas, com sementes e densidades diferentes.
 const layers: readonly (readonly Star[])[] = [starField(11, 90), starField(23, 80), starField(37, 70)];
 
 function StarLayer({ stars, className }: { stars: readonly Star[]; className?: string }) {
@@ -64,7 +65,7 @@ function SkyDefs() {
   );
 }
 
-/** Céu atrás de tudo: fundo, brilho central e névoa. As estrelas, os meteoros e o cursor ficam em `SkyStars`. */
+/** Céu atrás de tudo: fundo, brilho central e névoa. As estrelas e os meteoros ficam em `SkyStars` e `Meteors`. */
 function SkyBackdrop() {
   return (
     <div className="home-sky" aria-hidden="true">
@@ -89,23 +90,32 @@ function Meteors() {
   );
 }
 
-/** Estrelas que giram devagar, as que acendem perto do cursor e o halo do cursor (camada 3, acima da personagem). */
+/** Estrelas fixas e alguns brilhos que piscam de vez em quando (`useSkyLife`). O céu não tem animação contínua: ela faz o navegador recompor a cena a cada quadro e custa CPU. */
+const sparkles: readonly { x: string; y: string }[] = [
+  { x: '8%', y: '18%' },
+  { x: '19%', y: '52%' },
+  { x: '27%', y: '9%' },
+  { x: '38%', y: '31%' },
+  { x: '57%', y: '7%' },
+  { x: '71%', y: '21%' },
+  { x: '83%', y: '12%' },
+  { x: '91%', y: '38%' },
+  { x: '12%', y: '78%' },
+  { x: '88%', y: '68%' },
+];
+
 function SkyStars() {
   return (
-    <>
-      <div className="home-stars" aria-hidden="true">
-        <div className="home-skyrot">
-          {layers.map((stars, index) => (
-            <StarLayer key={index} stars={stars} className={`home-ss${index}`} />
-          ))}
-        </div>
+    <div className="home-stars" aria-hidden="true">
+      <div className="home-skyrot">
+        {layers.map((stars, index) => (
+          <StarLayer key={index} stars={stars} />
+        ))}
       </div>
-      <div className="home-lit" aria-hidden="true">
-        <StarLayer stars={layers[0] ?? []} />
-        <StarLayer stars={layers[1] ?? []} />
-      </div>
-      <div className="home-halo" aria-hidden="true" />
-    </>
+      {sparkles.map((sparkle) => (
+        <i key={sparkle.x + sparkle.y} className="home-sparkle" style={{ '--x': sparkle.x, '--y': sparkle.y } as CSSProperties} />
+      ))}
+    </div>
   );
 }
 

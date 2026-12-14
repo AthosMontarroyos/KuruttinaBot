@@ -1,12 +1,13 @@
 'use client';
 
 import { useRef, useState, type CSSProperties } from 'react';
+import { useSkyLife } from '../components/home/useSkyLife';
 import { Meteors, SkyBackdrop, SkyDefs, SkyStars, Veils } from '../components/home/Sky';
-import { useSkyPointer } from '../components/home/useSkyPointer';
 
 type HomePageProps = {
   coverUrl: string;
   moonUrl: string;
+  moonGlowUrl: string;
   onNotice: (message: string) => void;
 };
 
@@ -14,9 +15,9 @@ const display = "font-display font-light leading-none tracking-[-0.045em] [font-
 const statement = "m-0 font-display font-normal tracking-[-0.02em] text-text [font-variation-settings:'SOFT'_0,'opsz'_72]";
 const cta = 'inline-flex h-[50px] w-full items-center justify-center rounded-[2px] border px-6 text-base leading-4 font-semibold whitespace-nowrap min-[1101px]:h-[52px]';
 
-function HomePage({ coverUrl, moonUrl, onNotice }: HomePageProps) {
+function HomePage({ coverUrl, moonUrl, moonGlowUrl, onNotice }: HomePageProps) {
   const stage = useRef<HTMLElement>(null);
-  useSkyPointer(stage);
+  useSkyLife(stage);
   const [coverFailed, setCoverFailed] = useState(false);
   const [moonFailed, setMoonFailed] = useState(false);
   // A entrada da personagem só começa quando a imagem chega; antes disso ela fica invisível (sem isso, a animação acabaria antes do arquivo).
@@ -56,8 +57,9 @@ function HomePage({ coverUrl, moonUrl, onNotice }: HomePageProps) {
       <div className="home-portal mt-1 min-[1101px]:mt-0">
         {moonUrl && !moonFailed ? (
           <div className="home-moon" aria-hidden="true">
-            <div className="home-moon-glow" />
             <img src={moonUrl} width={720} height={720} alt="" onError={() => setMoonFailed(true)} />
+            {/* O brilho (imagem do design, com raios e estrias) vem depois da lua: cobre a borda e acende o contorno. */}
+            {moonGlowUrl ? <img className="home-moon-glow" src={moonGlowUrl} width={1000} height={1000} alt="" /> : null}
           </div>
         ) : null}
         {art}

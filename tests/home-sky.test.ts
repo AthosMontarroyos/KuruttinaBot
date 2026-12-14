@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { starField, starFieldHeight, starFieldWidth } from '../apps/site/src/lib/starfield.js';
-import { ease, skyOffsets } from '../apps/site/src/lib/sky-pointer.js';
 
 describe('home star field', () => {
   it('is the same sky on every visit', () => {
@@ -37,28 +36,23 @@ describe('home star field', () => {
   });
 });
 
-describe('home sky pointer', () => {
-  it('moves the moon and the sky opposite to the cursor and clamps the range', () => {
-    expect(skyOffsets(0, 0)).toEqual({ moonX: -0, moonY: -0, skyX: -0, skyY: -0 });
-    const right = skyOffsets(0.5, 0.5);
-    expect(right.moonX).toBeLessThan(0);
-    expect(right.skyX).toBeLessThan(right.moonX);
-    expect(skyOffsets(9, -9)).toEqual(skyOffsets(0.5, -0.5));
-    expect(skyOffsets(Number.NaN, Number.POSITIVE_INFINITY).moonX).toBeCloseTo(0);
-  });
-
-  it('eases toward the target without overshooting', () => {
-    expect(ease(0, 100, 0.14)).toBeCloseTo(14);
-    expect(ease(100, 100, 0.14)).toBe(100);
-  });
-});
-
 describe('home sky stylesheet', () => {
   it('only animates the sky when motion is allowed and never blends layers', async () => {
     const css = await readFile(new URL('../apps/site/src/app/globals.css', import.meta.url), 'utf8');
     const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}\n/gu, '');
     expect(outside).not.toMatch(/animation:\s*home-/u);
     expect(css).not.toContain('mix-blend-mode');
+  });
+
+  it('keeps the sky cheap: nothing repaints per frame and nothing follows the cursor', async () => {
+    const css = await readFile(new URL('../apps/site/src/app/globals.css', import.meta.url), 'utf8');
+    // A névoa (ruído `feTurbulence`) desliza por `transform`, que a GPU compõe; `translate` em SVG repinta o ruído a cada quadro.
+    expect(css).toMatch(/@keyframes home-drift-a \{[^}]*transform: translate3d/u);
+    expect(css).toMatch(/@keyframes home-drift-b \{[^}]*transform: translate3d/u);
+    // `background-position` repinta o título a cada quadro: o brilho roda uma vez, nunca em laço.
+    expect(css).not.toMatch(/home-sheen[^;]*infinite/u);
+    // Sem efeito de cursor: nada de variáveis do ponteiro nem camadas que o seguem.
+    expect(css).not.toMatch(/--mx|--my|--pxm|--pxs|home-lit|home-halo|data-pointer/u);
   });
 
   it('keeps the theme-dependent Home values identical in both dark blocks', async () => {

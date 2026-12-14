@@ -1,8 +1,7 @@
 'use client';
 
-import { useRef, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Meteors, SkyBackdrop, SkyDefs, SkyStars, Veils } from '../components/home/Sky';
-import { useSkyPointer } from '../components/home/useSkyPointer';
 
 type HomePageProps = {
   coverUrl: string;
@@ -15,8 +14,6 @@ const statement = "m-0 font-display font-normal tracking-[-0.02em] text-text [fo
 const cta = 'inline-flex h-[50px] w-full items-center justify-center rounded-[2px] border px-6 text-base leading-4 font-semibold whitespace-nowrap min-[1101px]:h-[52px]';
 
 function HomePage({ coverUrl, moonUrl, onNotice }: HomePageProps) {
-  const stage = useRef<HTMLElement>(null);
-  useSkyPointer(stage);
   const [coverFailed, setCoverFailed] = useState(false);
   const [moonFailed, setMoonFailed] = useState(false);
   // A entrada da personagem só começa quando a imagem chega; antes disso ela fica invisível (sem isso, a animação acabaria antes do arquivo).
@@ -36,7 +33,6 @@ function HomePage({ coverUrl, moonUrl, onNotice }: HomePageProps) {
 
   return (
     <main
-      ref={stage}
       id="conteudo"
       className="home-stage relative isolate flex min-h-0 flex-1 flex-col items-center overflow-hidden bg-background px-5 pt-6 pb-24 text-text min-[701px]:pt-[132px] min-[1101px]:h-dvh min-[1101px]:min-h-[640px] min-[1101px]:flex-none min-[1101px]:px-0 min-[1101px]:py-0"
     >

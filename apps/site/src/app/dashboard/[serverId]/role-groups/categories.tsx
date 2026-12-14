@@ -27,25 +27,41 @@ function groupCount(count: number): string {
   return `${count} ${count === 1 ? 'grupo' : 'grupos'}`;
 }
 
+type ToggleButtonProps = { name: string; count: number; open: boolean; contentId: string; onToggleOpen: () => void };
+
+/** Nome da categoria como botão que expande e recolhe a lista de grupos dela. */
+function ToggleButton({ name, count, open, contentId, onToggleOpen }: ToggleButtonProps) {
+  return (
+    <button className="group flex min-h-11 min-w-0 items-center gap-2 text-left" type="button" aria-expanded={open} aria-controls={contentId} onClick={onToggleOpen}>
+      <ChevronDownIcon className={`size-5 shrink-0 ${open ? '' : '-rotate-90'}`} />
+      <span className="truncate group-hover:underline group-hover:underline-offset-4">{name}</span>
+      <span className="shrink-0 text-sm font-normal text-muted">{groupCount(count)}</span>
+    </button>
+  );
+}
+
 type CategoryHeaderProps = {
   name: string;
   count: number;
   first: boolean;
   last: boolean;
   busy: boolean;
+  /** Lista de grupos da categoria aberta ou recolhida; `contentId` é o `id` dessa lista. */
+  open: boolean;
+  contentId: string;
+  onToggleOpen: () => void;
   onMove: (direction: -1 | 1) => void;
   onRename: () => void;
   onDelete: () => void;
 };
 
 /** Cabeçalho de uma categoria: nome, quantidade de grupos e as ações (subir, descer, renomear, apagar). */
-function CategoryHeader({ name, count, first, last, busy, onMove, onRename, onDelete }: CategoryHeaderProps) {
+function CategoryHeader({ name, count, first, last, busy, open, contentId, onToggleOpen, onMove, onRename, onDelete }: CategoryHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-      <div className="flex min-w-0 items-baseline gap-3">
-        <h3 className="truncate text-xl font-semibold">{name}</h3>
-        <span className="shrink-0 text-sm text-muted">{groupCount(count)}</span>
-      </div>
+      <h3 className="min-w-0 text-xl font-semibold">
+        <ToggleButton name={name} count={count} open={open} contentId={contentId} onToggleOpen={onToggleOpen} />
+      </h3>
       <div className="flex items-center gap-1">
         <button className={iconButton} type="button" aria-label={`Subir a categoria ${name}`} title="Subir" disabled={first || busy} onClick={() => onMove(-1)}>
           <ChevronUpIcon className="size-5" />
@@ -62,13 +78,12 @@ function CategoryHeader({ name, count, first, last, busy, onMove, onRename, onDe
   );
 }
 
-/** Cabeçalho da seção dos grupos soltos: só rótulo e contagem, sem ações. */
-function UncategorizedHeader({ count }: { count: number }) {
+/** Cabeçalho da seção dos grupos soltos: só rótulo, contagem e o botão de recolher, sem outras ações. */
+function UncategorizedHeader({ count, open, contentId, onToggleOpen }: { count: number; open: boolean; contentId: string; onToggleOpen: () => void }) {
   return (
-    <div className="flex items-baseline gap-3 pb-2">
-      <h3 className="text-xl font-semibold text-muted">Sem categoria</h3>
-      <span className="text-sm text-muted">{groupCount(count)}</span>
-    </div>
+    <h3 className="pb-2 text-xl font-semibold text-muted">
+      <ToggleButton name="Sem categoria" count={count} open={open} contentId={contentId} onToggleOpen={onToggleOpen} />
+    </h3>
   );
 }
 

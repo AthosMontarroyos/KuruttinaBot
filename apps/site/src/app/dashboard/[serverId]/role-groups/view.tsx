@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
 import { RoleSelect } from '../../../../components/selectors/RoleSelect';
+import { useCollapsedSet } from '../../../../lib/collapsed';
+import { RolePresetsView } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, dangerIconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
@@ -134,6 +136,8 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   const [categoryDeleting, setCategoryDeleting] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [presets, setPresets] = useState(false);
+  const collapsed = useCollapsedSet(`kuruttina.role-groups.${guildId}`);
 
   async function load() {
     setLoadError(null);
@@ -239,6 +243,9 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
     await load();
   }
 
+  // Tela dos cargos pré-prontos: ao voltar, recarrega os grupos, que o pedido concluído pode ter criado.
+  if (presets) return <RolePresetsView guildId={guildId} onBack={() => { setPresets(false); void load(); }} />;
+
   if (loadError) {
     return <Message title="Cargos indisponíveis" action={<button className={primaryButton} type="button" onClick={() => void load()}>Tentar de novo</button>}>{loadError}</Message>;
   }
@@ -250,6 +257,9 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   const knownCategoryIds = new Set(categories.map((category) => category.id));
   const groupsOf = (categoryId: number | null) => groups.filter((group) => (group.categoryId !== null && knownCategoryIds.has(group.categoryId) ? group.categoryId : null) === categoryId);
   const uncategorized = groupsOf(null);
+  // Chaves das seções que podem recolher (para o estado guardado e para "Recolher todas").
+  const sectionKeys = [...categories.map((category) => `cat-${category.id}`), ...(uncategorized.length > 0 ? ['none'] : [])];
+  const allCollapsed = sectionKeys.length > 0 && sectionKeys.every((key) => collapsed.has(key));
 
   function renderGroups(items: RoleGroup[]) {
     return (
@@ -276,6 +286,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
         </div>
         {draft ? null : (
           <div className="flex flex-wrap gap-3">
+            <button className={outlineButton} type="button" onClick={() => { setNotice(null); setProblem(null); setPresets(true); }}>Cargos pré-prontos</button>
             <button
               className={outlineButton}
               type="button"
@@ -380,6 +391,18 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
         <p className="text-sm text-muted">Nenhum grupo ainda. Crie o primeiro para agrupar cargos.</p>
       ) : null}
 
+      {draft || (categories.length === 0 && uncategorized.length === 0) ? null : (
+        <div className="-mb-4 flex justify-end">
+          <button
+            className="min-h-11 px-0.5 text-[15px] font-semibold text-muted hover:text-text"
+            type="button"
+            onClick={() => collapsed.set(allCollapsed ? [] : sectionKeys)}
+          >
+            {allCollapsed ? 'Expandir todas' : 'Recolher todas'}
+          </button>
+        </div>
+      )}
+
       {draft ? null : (
         <div className="flex flex-col gap-10">
           {categories.map((category, index) => {
@@ -405,19 +428,28 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
                     first={index === 0}
                     last={index === categories.length - 1}
                     busy={reordering}
+                    open={!collapsed.has(`cat-${category.id}`)}
+                    contentId={`role-group-category-list-${category.id}`}
+                    onToggleOpen={() => collapsed.toggle(`cat-${category.id}`)}
                     onMove={(direction) => void moveCategory(index, direction)}
                     onRename={() => { setNotice(null); setProblem(null); setRenaming({ id: category.id, name: category.name, error: null, submitting: false }); }}
                     onDelete={() => { setCategoryDeleteError(null); setCategoryDeleteTarget(category); }}
                   />
                 )}
-                {items.length === 0 ? <p className="text-sm text-muted">Nenhum grupo nesta categoria.</p> : renderGroups(items)}
+                {collapsed.has(`cat-${category.id}`) ? null : (
+                  <div id={`role-group-category-list-${category.id}`}>
+                    {items.length === 0 ? <p className="text-sm text-muted">Nenhum grupo nesta categoria.</p> : renderGroups(items)}
+                  </div>
+                )}
               </section>
             );
           })}
           {uncategorized.length > 0 ? (
             <section aria-label="Sem categoria" className="flex flex-col">
-              {categories.length > 0 ? <UncategorizedHeader count={uncategorized.length} /> : null}
-              {renderGroups(uncategorized)}
+              {categories.length > 0 ? (
+                <UncategorizedHeader count={uncategorized.length} open={!collapsed.has('none')} contentId="role-group-uncategorized-list" onToggleOpen={() => collapsed.toggle('none')} />
+              ) : null}
+              {categories.length > 0 && collapsed.has('none') ? null : <div id="role-group-uncategorized-list">{renderGroups(uncategorized)}</div>}
             </section>
           ) : null}
         </div>

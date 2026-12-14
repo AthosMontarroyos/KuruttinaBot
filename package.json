@@ -6,7 +6,8 @@
     "packages/config",
     "packages/command-catalog",
     "packages/database",
-    "packages/message-templates"
+    "packages/message-templates",
+    "packages/role-presets"
   ],
   "imports": {
     "#bot/*": "./dist/apps/bot/src/*"
@@ -33,6 +34,7 @@
     "@kuruttina/config": "*",
     "@kuruttina/database": "*",
     "@kuruttina/message-templates": "*",
+    "@kuruttina/role-presets": "*",
     "@types/node": "22.13.10",
     "@types/pg": "8.23.1",
     "discord.js": "14.27.0",

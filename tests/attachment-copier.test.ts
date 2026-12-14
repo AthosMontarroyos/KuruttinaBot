@@ -41,4 +41,17 @@ describe('cópia das imagens de uma mensagem apagada', () => {
     await copier.collect(message([]));
     expect((await copier.collect({ id: 'm', attachments: new Map() } as never)).files).toEqual([]);
   });
+
+  it('figurinha: copia a imagem; a animada em Lottie só aparece pelo nome', async () => {
+    const download = vi.fn(async () => new Uint8Array([7]));
+    const stickers = new Map([
+      ['s1', { id: 's1', name: 'RT', format: 1, url: 'https://media.discordapp.net/stickers/s1.png' }],
+      ['s2', { id: 's2', name: 'dança', format: 4, url: 'https://media.discordapp.net/stickers/s2.gif' }],
+      ['s3', { id: 's3', name: 'lottie', format: 3, url: 'https://cdn.discordapp.com/stickers/s3.json' }],
+    ]);
+    const kept = await createAttachmentCopier(download).collect({ id: 'm', attachments: new Map(), stickers } as never);
+    expect(kept.files.map((file) => file.name)).toEqual(['RT.png', 'dança.gif']);
+    expect(download).not.toHaveBeenCalledWith('https://cdn.discordapp.com/stickers/s3.json');
+    expect(kept.description).toBe('Figurinha: RT · imagem anexada abaixo, oculta\nFigurinha: dança · imagem anexada abaixo, oculta\nFigurinha: lottie · animada (Lottie), não dá para copiar a imagem');
+  });
 });

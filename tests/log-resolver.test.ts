@@ -420,6 +420,15 @@ describe('resolvedor de logs: webhooks', () => {
     expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
   });
 
+  it('webhook criado pelo bot para um envio do painel: credita quem pediu o envio', async () => {
+    const { resolver, delivered, ownActions } = setup();
+    ownActions.recorderFor(guildId, userId).note('webhook_create', channelId);
+    record('webhook_create', { createdAt: clock - 100, executorId: botId });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.create', actor: { kind: 'user', id: userId } })]);
+  });
+
   it('sem entrada ou sem audit log: aviso genérico, sem afirmar o que foi', async () => {
     const { resolver, delivered } = setup();
     resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));

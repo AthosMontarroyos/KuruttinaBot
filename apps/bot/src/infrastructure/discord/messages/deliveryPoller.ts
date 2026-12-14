@@ -157,7 +157,7 @@ export function createDeliveryPoller(
 
     try {
       if (identity === null) await channel.send(content);
-      else await webhooks.send(channel, content, identity);
+      else await webhooks.send(channel, content, identity, delivery.requestedBy);
     } catch (error) {
       if (error instanceof WebhookSendError) await fail(delivery, error.code);
       else await fail(delivery, missingPermissionCode(error) ? MISSING_PERMISSION : SEND_FAILED);

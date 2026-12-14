@@ -223,7 +223,9 @@ const webhookChange: LogRule = async (candidate, context) => {
   }
   if (!best) return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
   const consumed = await lookup(candidate, context, best.kind[0]);
-  return entryWith(candidate, actorOf(candidate, context, consumed), { key: best.kind[1] });
+  // Webhook que o bot criou para um envio do painel: o log credita quem pediu o envio, não o bot.
+  const own = best.kind[0] === 'webhook_create' && candidate.channelId !== undefined ? { kind: 'webhook_create' as const, targetId: candidate.channelId } : undefined;
+  return entryWith(candidate, actorOf(candidate, context, consumed, own), { key: best.kind[1] });
 };
 
 const appAdd: LogRule = async (candidate, context) => {

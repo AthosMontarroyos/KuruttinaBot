@@ -11,6 +11,7 @@ import {
   type WebhookMessageCreateOptions,
 } from 'discord.js';
 import type { WebhookIdentity } from '@kuruttina/message-templates';
+import { ownActions as defaultOwnActions, type OwnActions } from '#bot/application/logs/ownActions.js';
 
 /** Nome do webhook que o bot cria no canal; o que aparece na mensagem vem do `username` de cada envio. */
 const WEBHOOK_NAME = 'Kuruttina';
@@ -54,13 +55,15 @@ function apiCode(error: unknown): unknown {
  * Envia mensagens por webhook. O bot cria (ou reaproveita) um webhook próprio no canal e guarda o objeto só em
  * memória: o token do webhook nunca vai para o banco, para log nem para resposta. Quem enviou por webhook não é
  * gerenciado como mensagem comum do bot; o painel avisa isso antes do envio.
+ * O webhook criado fica no canal depois do envio (conta no limite de 15 por canal do Discord) e é reaproveitado
+ * nos próximos; o log "Webhook criado" credita quem pediu o envio, não o bot.
  */
-export function createWebhookSender(client: Client): {
-  send(channel: GuildTextBasedChannel, payload: WebhookMessageCreateOptions, identity: WebhookIdentity): Promise<void>;
+export function createWebhookSender(client: Client, own: Pick<OwnActions, 'recorderFor'> = defaultOwnActions): {
+  send(channel: GuildTextBasedChannel, payload: WebhookMessageCreateOptions, identity: WebhookIdentity, requestedBy?: string): Promise<void>;
 } {
   const cache = new Map<string, Webhook>();
 
-  async function obtain(host: WebhookHost, fresh: boolean): Promise<Webhook> {
+  async function obtain(host: WebhookHost, fresh: boolean, requestedBy: string | undefined): Promise<Webhook> {
     const cached = fresh ? undefined : cache.get(host.id);
     if (cached) return cached;
     const me = host.guild.members.me;
@@ -69,19 +72,20 @@ export function createWebhookSender(client: Client): {
     }
     const ownId = client.user?.id;
     const existing = (await host.fetchWebhooks()).find((hook) => hook.owner?.id === ownId && hook.token !== null);
+    if (!existing && requestedBy !== undefined) own.recorderFor(host.guild.id, requestedBy).note('webhook_create', host.id);
     const webhook = existing ?? await host.createWebhook({ name: WEBHOOK_NAME, reason: WEBHOOK_REASON });
     if (cache.size >= CACHE_LIMIT) cache.clear();
     cache.set(host.id, webhook);
     return webhook;
   }
 
-  async function sendOnce(host: WebhookHost, fresh: boolean, options: WebhookMessageCreateOptions): Promise<void> {
-    const webhook = await obtain(host, fresh);
+  async function sendOnce(host: WebhookHost, fresh: boolean, options: WebhookMessageCreateOptions, requestedBy: string | undefined): Promise<void> {
+    const webhook = await obtain(host, fresh, requestedBy);
     await webhook.send(options);
   }
 
   return {
-    async send(channel, payload, identity) {
+    async send(channel, payload, identity, requestedBy) {
       const target = hostOf(channel);
       if (target === null) throw new WebhookSendError('webhook_unsupported_channel');
       const options: WebhookMessageCreateOptions = {
@@ -92,12 +96,12 @@ export function createWebhookSender(client: Client): {
       };
       try {
         try {
-          await sendOnce(target.host, false, options);
+          await sendOnce(target.host, false, options, requestedBy);
         } catch (error) {
           // Webhook apagado no Discord depois de guardado em cache: busca ou cria de novo, uma vez.
           if (apiCode(error) !== UNKNOWN_WEBHOOK) throw error;
           cache.delete(target.host.id);
-          await sendOnce(target.host, true, options);
+          await sendOnce(target.host, true, options, requestedBy);
         }
       } catch (error) {
         if (error instanceof WebhookSendError) throw error;

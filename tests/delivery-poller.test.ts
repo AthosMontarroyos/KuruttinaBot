@@ -62,7 +62,14 @@ function textChannel(
     guildId,
     send,
     permissionsFor: vi.fn().mockReturnValue(permissions),
-    guild: { id: guildId, members: { fetch: vi.fn().mockResolvedValue(requesterMember) } },
+    guild: {
+      id: guildId,
+      name: 'Casa',
+      memberCount: 6,
+      iconURL: () => null,
+      bannerURL: () => null,
+      members: { fetch: vi.fn().mockResolvedValue(requesterMember) },
+    },
   };
 }
 

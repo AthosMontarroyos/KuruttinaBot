@@ -157,6 +157,14 @@ function ChevronDownIcon({ className = 'size-[18px]' }: IconProps) {
   );
 }
 
+function ChevronUpIcon({ className = 'size-[18px]' }: IconProps) {
+  return (
+    <StrokeIcon className={className} strokeWidth={2.2}>
+      <path d="M6 15l6-6 6 6" />
+    </StrokeIcon>
+  );
+}
+
 function SearchIcon({ className = 'size-5' }: IconProps) {
   return (
     <StrokeIcon className={className} strokeWidth={1.9}>
@@ -211,6 +219,7 @@ export {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronUpIcon,
   ChevronsIcon,
   CloseIcon,
   ConstructionIcon,

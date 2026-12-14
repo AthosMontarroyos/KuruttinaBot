@@ -7,7 +7,12 @@ import { RoleSelect } from '../../../../components/selectors/RoleSelect';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, dangerIconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
-import { createRoleGroup, deleteRoleGroup, listRoleGroups, updateRoleGroup, type RoleGroup, type RoleGroupErrorCode } from './role-groups-api';
+import { CategoryHeader, CategoryNameForm, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
+import {
+  createRoleGroup, createRoleGroupCategory, deleteRoleGroup, deleteRoleGroupCategory, listRoleGroupCategories, listRoleGroups,
+  renameRoleGroupCategory, reorderRoleGroupCategories, updateRoleGroup,
+  type RoleGroup, type RoleGroupCategory, type RoleGroupErrorCode,
+} from './role-groups-api';
 
 const MAX_ROLES = 25;
 
@@ -15,15 +20,22 @@ type Draft = {
   /** Grupo sendo editado; `null` quando é um grupo novo. */
   group: RoleGroup | null;
   name: string;
+  /** Categoria escolhida; `null` deixa o grupo sem categoria. */
+  categoryId: number | null;
   roleIds: string[];
   error: string | null;
   submitting: boolean;
 };
 
+/** Campo de nome da categoria que está sendo criada ou renomeada. */
+type NameDraft = { name: string; error: string | null; submitting: boolean };
+type RenameDraft = NameDraft & { id: number };
+
 function roleGroupError(code: RoleGroupErrorCode, fallback: string): string {
   return errorText(code, {
     invalid_group_name: 'Dê um nome de 1 a 50 caracteres.',
     invalid_roles: 'Algum cargo não existe mais neste servidor ou não pode ser dado à mão.',
+    invalid_category: 'Essa categoria não existe mais. Escolha outra.',
     duplicate_role: 'Um cargo aparece duas vezes no grupo.',
     duplicate: 'Já existe um grupo com esse nome.',
     conflict: 'Este grupo foi alterado em outro lugar. Recarregue antes de salvar.',
@@ -86,6 +98,25 @@ function ListPreview({ roleIds, rolesById, onRemove }: PreviewProps) {
   );
 }
 
+type GroupCardProps = { group: RoleGroup; rolesById: Map<string, Role>; onEdit: () => void; onDelete: () => void };
+
+function GroupCard({ group, rolesById, onEdit, onDelete }: GroupCardProps) {
+  return (
+    <li className={`${card} flex flex-col gap-3 p-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[15px] font-semibold">{group.name}</span>
+        <div className="flex gap-2">
+          <button className={outlineButton} type="button" onClick={onEdit}>Editar</button>
+          <button className={dangerIconButton} type="button" aria-label={`Apagar grupo ${group.name}`} title="Apagar" onClick={onDelete}>
+            <TrashIcon />
+          </button>
+        </div>
+      </div>
+      <ChipList roleIds={group.roleIds} rolesById={rolesById} />
+    </li>
+  );
+}
+
 function RoleGroupsView({ guildId }: { guildId: string }) {
   const [groups, setGroups] = useState<RoleGroup[] | null>(null);
   const [rolesById, setRolesById] = useState<Map<string, Role>>(new Map());
@@ -95,12 +126,22 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   const [deleteTarget, setDeleteTarget] = useState<RoleGroup | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [categories, setCategories] = useState<RoleGroupCategory[]>([]);
+  const [newCategory, setNewCategory] = useState<NameDraft | null>(null);
+  const [renaming, setRenaming] = useState<RenameDraft | null>(null);
+  const [categoryDeleteTarget, setCategoryDeleteTarget] = useState<RoleGroupCategory | null>(null);
+  const [categoryDeleteError, setCategoryDeleteError] = useState<string | null>(null);
+  const [categoryDeleting, setCategoryDeleting] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   async function load() {
     setLoadError(null);
-    const [groupsResult, rolesResult] = await Promise.all([listRoleGroups(guildId), listRoles(guildId)]);
+    const [groupsResult, categoriesResult, rolesResult] = await Promise.all([listRoleGroups(guildId), listRoleGroupCategories(guildId), listRoles(guildId)]);
     if (!groupsResult.ok) { setLoadError(roleGroupError(groupsResult.error, 'Não foi possível carregar os grupos.')); return; }
+    if (!categoriesResult.ok) { setLoadError(categoryError(categoriesResult.error, 'Não foi possível carregar as categorias.')); return; }
     setGroups(groupsResult.data.items);
+    setCategories(categoriesResult.data.items);
     if (rolesResult.ok) setRolesById(new Map(rolesResult.items.map((role) => [role.id, role])));
   }
 
@@ -108,7 +149,8 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
 
   function startDraft(group?: RoleGroup) {
     setNotice(null);
-    setDraft({ group: group ?? null, name: group?.name ?? '', roleIds: group?.roleIds ?? [], error: null, submitting: false });
+    setProblem(null);
+    setDraft({ group: group ?? null, name: group?.name ?? '', categoryId: group?.categoryId ?? null, roleIds: group?.roleIds ?? [], error: null, submitting: false });
   }
 
   function addRole(roleId: string) {
@@ -124,7 +166,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   async function save() {
     if (!draft) return;
     setDraft({ ...draft, submitting: true, error: null });
-    const input = { name: draft.name, roleIds: draft.roleIds };
+    const input = { name: draft.name, categoryId: draft.categoryId, roleIds: draft.roleIds };
     const result = draft.group
       ? await updateRoleGroup(guildId, { id: draft.group.id, expectedVersion: draft.group.version }, input)
       : await createRoleGroup(guildId, input);
@@ -150,12 +192,79 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
     await load();
   }
 
+  async function createCategory() {
+    if (!newCategory) return;
+    setNewCategory({ ...newCategory, submitting: true, error: null });
+    const result = await createRoleGroupCategory(guildId, newCategory.name);
+    if (!result.ok) { setNewCategory({ ...newCategory, submitting: false, error: categoryError(result.error, 'Não foi possível criar a categoria.') }); return; }
+    setNewCategory(null);
+    setNotice('Categoria criada.');
+    await load();
+  }
+
+  async function renameCategory() {
+    if (!renaming) return;
+    setRenaming({ ...renaming, submitting: true, error: null });
+    const result = await renameRoleGroupCategory(guildId, renaming.id, renaming.name);
+    if (!result.ok) { setRenaming({ ...renaming, submitting: false, error: categoryError(result.error, 'Não foi possível renomear a categoria.') }); return; }
+    setRenaming(null);
+    setNotice('Categoria renomeada.');
+    await load();
+  }
+
+  async function moveCategory(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= categories.length) return;
+    const ids = categories.map((category) => category.id);
+    [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    setReordering(true);
+    setProblem(null);
+    setNotice(null);
+    const result = await reorderRoleGroupCategories(guildId, ids);
+    setReordering(false);
+    if (!result.ok) setProblem(categoryError(result.error, 'Não foi possível mudar a ordem.'));
+    await load();
+  }
+
+  async function confirmRemoveCategory() {
+    if (!categoryDeleteTarget) return;
+    setCategoryDeleting(true);
+    setCategoryDeleteError(null);
+    const result = await deleteRoleGroupCategory(guildId, categoryDeleteTarget.id);
+    setCategoryDeleting(false);
+    if (!result.ok) { setCategoryDeleteError(categoryError(result.error, 'Não foi possível apagar a categoria.')); return; }
+    if (renaming?.id === categoryDeleteTarget.id) setRenaming(null);
+    setCategoryDeleteTarget(null);
+    setNotice('Categoria apagada.');
+    await load();
+  }
+
   if (loadError) {
     return <Message title="Cargos indisponíveis" action={<button className={primaryButton} type="button" onClick={() => void load()}>Tentar de novo</button>}>{loadError}</Message>;
   }
 
   if (groups === null) {
     return <StatusSkeleton label="Carregando grupos de cargos" rows={['h-9 w-60', 'h-[72px]']} />;
+  }
+
+  const knownCategoryIds = new Set(categories.map((category) => category.id));
+  const groupsOf = (categoryId: number | null) => groups.filter((group) => (group.categoryId !== null && knownCategoryIds.has(group.categoryId) ? group.categoryId : null) === categoryId);
+  const uncategorized = groupsOf(null);
+
+  function renderGroups(items: RoleGroup[]) {
+    return (
+      <ul className="flex flex-col gap-3">
+        {items.map((group) => (
+          <GroupCard
+            key={group.id}
+            group={group}
+            rolesById={rolesById}
+            onEdit={() => startDraft(group)}
+            onDelete={() => { setDeleteError(null); setDeleteTarget(group); }}
+          />
+        ))}
+      </ul>
+    );
   }
 
   return (
@@ -165,10 +274,23 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
           <h2 className="text-lg font-semibold">Grupos de cargos</h2>
           <p className="text-sm text-muted">Agrupe cargos do servidor para oferecê-los juntos.</p>
         </div>
-        {draft ? null : <button className={primaryButton} type="button" onClick={() => startDraft()}>Novo grupo</button>}
+        {draft ? null : (
+          <div className="flex flex-wrap gap-3">
+            <button
+              className={outlineButton}
+              type="button"
+              disabled={newCategory !== null}
+              onClick={() => { setNotice(null); setProblem(null); setNewCategory({ name: '', error: null, submitting: false }); }}
+            >
+              Nova categoria
+            </button>
+            <button className={primaryButton} type="button" onClick={() => startDraft()}>Novo grupo</button>
+          </div>
+        )}
       </header>
 
       {notice ? <p role="status" className="text-sm text-muted">{notice}</p> : null}
+      {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
 
       {deleteTarget ? (
         <ConfirmDialog
@@ -179,6 +301,33 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
           busy={deleting}
           onConfirm={() => void confirmRemove()}
           onCancel={() => { if (!deleting) setDeleteTarget(null); }}
+        />
+      ) : null}
+
+      {categoryDeleteTarget ? (
+        <ConfirmDialog
+          titleId="delete-role-group-category-title"
+          title={`Apagar a categoria “${categoryDeleteTarget.name}”?`}
+          description="Os grupos dela passam para “Sem categoria”. Essa ação não pode ser desfeita."
+          error={categoryDeleteError}
+          busy={categoryDeleting}
+          onConfirm={() => void confirmRemoveCategory()}
+          onCancel={() => { if (!categoryDeleting) setCategoryDeleteTarget(null); }}
+        />
+      ) : null}
+
+      {newCategory && !draft ? (
+        <CategoryNameForm
+          fieldId="role-group-category-new"
+          boxed
+          value={newCategory.name}
+          error={newCategory.error}
+          submitting={newCategory.submitting}
+          submitLabel="Criar categoria"
+          hint={`De 1 a 50 caracteres. Até ${MAX_CATEGORIES} categorias por servidor.`}
+          onChange={(name) => setNewCategory({ ...newCategory, name, error: null })}
+          onSubmit={() => void createCategory()}
+          onCancel={() => setNewCategory(null)}
         />
       ) : null}
 
@@ -194,6 +343,21 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value, error: null })}
             />
+          </div>
+
+          <div className="flex max-w-[480px] flex-col gap-1.5">
+            <label className="text-sm font-medium" htmlFor="role-group-category">Categoria</label>
+            <select
+              id="role-group-category"
+              className="min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60"
+              value={draft.categoryId === null ? '' : String(draft.categoryId)}
+              disabled={draft.submitting}
+              onChange={(event) => setDraft({ ...draft, categoryId: event.target.value === '' ? null : Number(event.target.value), error: null })}
+            >
+              <option className="bg-surface text-text" value="">Sem categoria</option>
+              {categories.map((category) => <option className="bg-surface text-text" key={category.id} value={String(category.id)}>{category.name}</option>)}
+            </select>
+            <p className="text-[13px] text-muted">Opcional. A categoria só organiza a lista de grupos.</p>
           </div>
 
           <RoleSelect guildId={guildId} value="" onChange={addRole} label="Adicionar cargo" disabled={draft.submitting} />
@@ -212,33 +376,51 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
         </div>
       ) : null}
 
-      {groups.length === 0 && !draft ? (
+      {groups.length === 0 && categories.length === 0 && !draft ? (
         <p className="text-sm text-muted">Nenhum grupo ainda. Crie o primeiro para agrupar cargos.</p>
       ) : null}
 
       {draft ? null : (
-        <ul className="flex flex-col gap-3">
-          {groups.map((group) => (
-            <li key={group.id} className={`${card} flex flex-col gap-3 p-4`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold">{group.name}</span>
-                <div className="flex gap-2">
-                  <button className={outlineButton} type="button" onClick={() => startDraft(group)}>Editar</button>
-                  <button
-                    className={dangerIconButton}
-                    type="button"
-                    aria-label={`Apagar grupo ${group.name}`}
-                    title="Apagar"
-                    onClick={() => { setDeleteError(null); setDeleteTarget(group); }}
-                  >
-                    <TrashIcon />
-                  </button>
-                </div>
-              </div>
-              <ChipList roleIds={group.roleIds} rolesById={rolesById} />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-10">
+          {categories.map((category, index) => {
+            const items = groupsOf(category.id);
+            return (
+              <section key={category.id} aria-label={`Categoria ${category.name}`} className="flex flex-col">
+                {renaming?.id === category.id ? (
+                  <CategoryNameForm
+                    fieldId={`role-group-category-${category.id}`}
+                    boxed={false}
+                    value={renaming.name}
+                    error={renaming.error}
+                    submitting={renaming.submitting}
+                    submitLabel="Salvar"
+                    onChange={(name) => setRenaming({ ...renaming, name, error: null })}
+                    onSubmit={() => void renameCategory()}
+                    onCancel={() => setRenaming(null)}
+                  />
+                ) : (
+                  <CategoryHeader
+                    name={category.name}
+                    count={items.length}
+                    first={index === 0}
+                    last={index === categories.length - 1}
+                    busy={reordering}
+                    onMove={(direction) => void moveCategory(index, direction)}
+                    onRename={() => { setNotice(null); setProblem(null); setRenaming({ id: category.id, name: category.name, error: null, submitting: false }); }}
+                    onDelete={() => { setCategoryDeleteError(null); setCategoryDeleteTarget(category); }}
+                  />
+                )}
+                {items.length === 0 ? <p className="text-sm text-muted">Nenhum grupo nesta categoria.</p> : renderGroups(items)}
+              </section>
+            );
+          })}
+          {uncategorized.length > 0 ? (
+            <section aria-label="Sem categoria" className="flex flex-col">
+              {categories.length > 0 ? <UncategorizedHeader count={uncategorized.length} /> : null}
+              {renderGroups(uncategorized)}
+            </section>
+          ) : null}
+        </div>
       )}
     </section>
   );

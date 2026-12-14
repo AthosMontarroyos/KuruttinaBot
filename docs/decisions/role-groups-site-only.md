@@ -22,7 +22,7 @@ Quem administra o servidor é quem passa na autorização do painel (dono, Admin
 
 ## Categorias dos grupos
 
-Aprovadas pelo responsável em 14 de dezembro de 2026: uma categoria é só uma **pasta organizadora** do painel (`bot_private.role_group_categories`, migration `20261214140000_role_group_categories.sql`), no mesmo padrão das pastas de templates. Cada grupo fica em no máximo uma categoria (`role_groups.category_id`, do mesmo servidor, garantido por trigger `KT010`) ou sem categoria. Limite de 25 categorias por servidor (trigger `KT009`), ordem manual (`position`) e, ao apagar uma categoria, os grupos dela ficam sem categoria. Só o site administra; o bot não recebe grant na tabela. A API está em `apps/site/server/role-groups.ts` (`/api/guilds/:guildId/role-group-categories`). A interface ainda depende de design aprovado.
+Aprovadas pelo responsável em 14 de dezembro de 2026: uma categoria é só uma **pasta organizadora** do painel (`bot_private.role_group_categories`, migration `20261214140000_role_group_categories.sql`), no mesmo padrão das pastas de templates. Cada grupo fica em no máximo uma categoria (`role_groups.category_id`, do mesmo servidor, garantido por trigger `KT010`) ou sem categoria. Limite de 25 categorias por servidor (trigger `KT009`), ordem manual (`position`) e, ao apagar uma categoria, os grupos dela ficam sem categoria. Só o site administra; o bot não recebe grant na tabela. A API está em `apps/site/server/role-groups.ts` (`/api/guilds/:guildId/role-group-categories`). A interface está na aba **Cargos** (`role-groups/categories.tsx` e `view.tsx`), seguindo o design aprovado em 14 de dezembro de 2026.
 
 ## Condição de revisão
 

@@ -106,16 +106,22 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
   /**
    * Confere as referências de todas as funções (de um botão ou de todas as opções de um menu): templates no banco;
    * canais, canais de voz e cargos no Discord, e só quando há algo referenciado. Cargo precisa existir e não ser `managed`.
+   * Grupos e categorias de cargos precisam existir no banco do servidor.
    * Responde o erro e devolve `false` se não passar.
    */
   async function assertReferences(res: ServerResponse, guildId: string, functions: ValidatedFunctions): Promise<boolean> {
-    const refs = { templates: new Set<string>(), channels: new Set<string>(), voiceChannels: new Set<string>(), roles: new Set<string>() };
+    const refs = {
+      templates: new Set<string>(), channels: new Set<string>(), voiceChannels: new Set<string>(), roles: new Set<string>(),
+      roleGroups: new Set<number>(), roleCategories: new Set<number>(),
+    };
     for (const fn of functions) {
       const found = functionReferences(fn);
       for (const id of found.templates) refs.templates.add(id);
       for (const id of found.channels) refs.channels.add(id);
       for (const id of found.voiceChannels) refs.voiceChannels.add(id);
       for (const id of found.roles) refs.roles.add(id);
+      for (const id of found.roleGroups) refs.roleGroups.add(id);
+      for (const id of found.roleCategories) refs.roleCategories.add(id);
     }
 
     const templateRows = await Promise.all([...refs.templates].map((name) => database.templates.get(guildId, name)));
@@ -140,6 +146,16 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
       if (items === undefined) return false;
       const assignable = new Set(items.filter((role) => !role.managed).map((role) => role.id));
       if ([...refs.roles].some((id) => !assignable.has(id))) { sendJson(res, 422, { error: 'invalid_reference' }); return false; }
+    }
+
+    // Grupos e categorias de cargos vivem no banco do próprio servidor (a RLS já isola); o bot lê na hora do clique.
+    if (refs.roleGroups.size > 0) {
+      const known = new Set((await database.roleGroups.list(guildId)).map((group) => group.id));
+      if ([...refs.roleGroups].some((id) => !known.has(id))) { sendJson(res, 422, { error: 'invalid_reference' }); return false; }
+    }
+    if (refs.roleCategories.size > 0) {
+      const known = new Set((await database.roleGroupCategories.list(guildId)).map((category) => category.id));
+      if ([...refs.roleCategories].some((id) => !known.has(id))) { sendJson(res, 422, { error: 'invalid_reference' }); return false; }
     }
 
     return true;

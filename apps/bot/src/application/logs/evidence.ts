@@ -9,7 +9,11 @@ export type AuditKind =
   | 'emoji_create' | 'emoji_delete' | 'emoji_update'
   | 'sticker_create' | 'sticker_update' | 'sticker_delete'
   | 'soundboard_create' | 'soundboard_delete' | 'soundboard_update'
-  | 'invite_delete';
+  | 'invite_delete' | 'guild_update'
+  | 'thread_create' | 'thread_update' | 'thread_delete' | 'message_pin' | 'message_unpin'
+  | 'scheduled_event_create' | 'scheduled_event_update' | 'scheduled_event_delete'
+  | 'automod_create' | 'automod_update' | 'automod_delete'
+  | 'webhook_create' | 'webhook_update' | 'webhook_delete';
 
 export interface AuditRecord {
   readonly id: string;

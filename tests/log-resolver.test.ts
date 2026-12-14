@@ -387,3 +387,46 @@ describe('resolvedor de logs: convites', () => {
     expect(delivered.map((entry) => entry.key)).toEqual(['invite.delete']);
   });
 });
+
+describe('resolvedor de logs: servidor alterado', () => {
+  it('nome e foto trocados juntos, numa só entrada do audit log, ficam os dois com o responsável', async () => {
+    const { resolver, delivered } = setup();
+    record('guild_update', { targetId: guildId, changes: ['name', 'icon_hash'] });
+    resolver.submit(candidate('server.name_update', { values: { before: 'A', after: 'B' } }));
+    resolver.submit(candidate('server.icon_update', { values: { before: 'x', after: 'y' } }));
+    await settle();
+    expect(delivered.map((entry) => [entry.key, entry.actor])).toEqual([
+      ['server.name_update', { kind: 'user', id: moderator }],
+      ['server.icon_update', { kind: 'user', id: moderator }],
+    ]);
+  });
+
+  it('a chave certa decide: mudança de descrição não leva o autor de uma troca de nome', async () => {
+    const { resolver, delivered } = setup();
+    record('guild_update', { targetId: guildId, changes: ['name'] });
+    resolver.submit(candidate('server.description_update', { values: { before: 'a', after: 'b' } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'server.description_update', actor: { kind: 'unknown' } })]);
+  });
+});
+
+describe('resolvedor de logs: webhooks', () => {
+  it('a entrada mais recente do audit log decide se foi criado, alterado ou apagado', async () => {
+    const { resolver, delivered } = setup();
+    record('webhook_create', { createdAt: clock - 5_000, executorId: '111' });
+    record('webhook_delete', { createdAt: clock - 100 });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('sem entrada ou sem audit log: aviso genérico, sem afirmar o que foi', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    unavailable = true;
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered.map((entry) => entry.key)).toEqual(['webhook.update', 'webhook.update']);
+  });
+});
+

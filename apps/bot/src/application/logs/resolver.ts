@@ -110,6 +110,7 @@ export function defaultEntry(candidate: LogCandidate): LogEntry {
     values: candidate.values,
     ...(candidate.footer === undefined ? {} : { footer: candidate.footer }),
     ...(candidate.files === undefined ? {} : { files: candidate.files }),
+    ...(candidate.images === undefined ? {} : { images: candidate.images }),
   };
 }
 

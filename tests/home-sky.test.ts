@@ -88,13 +88,12 @@ describe('home sky stylesheet', () => {
     expect(css).not.toMatch(/--mx|--my|--pxm|--pxs|home-lit|home-halo|data-pointer/u);
   });
 
-  it('draws the moon halo with the design profile, from a token', async () => {
+  it('draws the moon halo from the design image, covering the whole moon frame', async () => {
     const css = await readFile(new URL('../apps/site/src/app/globals.css', import.meta.url), 'utf8');
-    const glow = css.slice(css.indexOf('.home-moon-glow {'), css.indexOf('.home-moon img {'));
-    expect(glow).toContain('var(--color-moon-halo)');
-    // Pico forte exatamente na borda da lua (48,7% do raio do brilho), como na imagem do design.
-    expect(glow).toContain('var(--color-moon-halo) 70%, transparent) 48.7%');
-    expect(glow).not.toMatch(/var\(--color-star\)/u);
+    // O brilho do design tem raios e estrias (não é radial): vem de imagem, não de gradiente.
+    const glow = css.slice(css.indexOf('.home-moon img.home-moon-glow {'));
+    expect(glow.slice(0, glow.indexOf('}'))).toMatch(/inset: 0;[\s\S]*filter: var\(--home-moon-glow-filter\)/u);
+    expect(css).not.toMatch(/\.home-moon-glow \{[^}]*radial-gradient/u);
   });
 
   it('paints the moon halo over the moon, so it lights the rim', async () => {

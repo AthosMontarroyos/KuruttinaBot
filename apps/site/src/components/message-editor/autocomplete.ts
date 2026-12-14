@@ -21,6 +21,14 @@ export function detectTrigger(text: string, caret: number): Trigger | null {
   return { kind, query: match[3] ?? '', start: match.index + (match[1] ?? '').length, end: caret };
 }
 
+/**
+ * Gatilho fechado com Esc (guardado pelo índice onde começa) só continua fechado enquanto o mesmo gatilho estiver aberto.
+ * Apagado, com o cursor fora dele ou com o campo fora de edição (`start` nulo), a marca cai e o próximo gatilho abre o painel.
+ */
+export function keepDismissed(start: number | null, dismissed: number | null): number | null {
+  return start !== null && start === dismissed ? dismissed : null;
+}
+
 /** Minúsculas e sem acento, para comparar "Ação" com "acao". */
 function fold(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

@@ -24,6 +24,10 @@ type MessageEditorProps = {
    * e a lista de linhas somem do modo visual. Componentes que já vieram no JSON seguem no modelo, só não aparecem aqui.
    */
   allowComponents?: boolean;
+  /** Aba aberta ao montar: `'send'` abre a aba Enviar (só vale com `sendPanel`). Padrão: a edição. */
+  initialPanel?: 'send';
+  /** Ação extra no cabeçalho, entre o título e as abas (ex.: "Clonar de um template"). */
+  headerAction?: ReactNode;
 };
 
 /**
@@ -34,13 +38,13 @@ type MessageEditorProps = {
  *
  *     <MessageEditor key={name} initialJson={json} onChange={setJson} label="Mensagem de boas-vindas" />
  */
-function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true }: MessageEditorProps) {
+function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true, initialPanel, headerAction }: MessageEditorProps) {
   const [initial] = useState(() => parseState(initialJson));
   const [mode, setMode] = useState<'visual' | 'json'>(initial ? 'visual' : 'json');
   const [state, setState] = useState<EditorState>(initial ?? { content: '', embeds: [], components: [] });
   const [rawJson, setRawJson] = useState(initialJson);
   const [modeError, setModeError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'variables' | 'send' | null>(null);
+  const [panel, setPanel] = useState<'variables' | 'send' | null>(initialPanel === 'send' && sendPanel ? 'send' : null);
 
   const update = (next: EditorState) => {
     setState(next);
@@ -80,8 +84,9 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
   return (
     <PreviewProvider>
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium">{label}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="mr-auto text-sm font-medium">{label}</span>
+          {headerAction}
           <div className="flex gap-1" role="group" aria-label="Modo de edição">
             <button type="button" className={tab(panel === null && mode === 'visual')} aria-pressed={panel === null && mode === 'visual'} onClick={openVisual}>Visual</button>
             {allowJson ? <button type="button" className={tab(panel === null && mode === 'json')} aria-pressed={panel === null && mode === 'json'} onClick={openJson}>JSON</button> : null}

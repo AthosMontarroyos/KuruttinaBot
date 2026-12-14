@@ -52,16 +52,9 @@
   --color-topic-public-from: #1f1f1f;
   --color-topic-public-to: #4d4d4d;
   /* Céu da Home: neutros, claro de dia e escuro de noite. */
-  --color-sky-center: #fafafa;
-  --color-sky-mid: #ececec;
-  --color-sky-edge: #d4d4d4;
-  --color-mist: #ffffff;
   --color-veil: #ffffff;
   --color-title: #0a0a0a;
   --color-title-shine: #5a5a5a;
-  --color-star: rgb(10 10 10 / 0.3);
-  --color-core-strong: rgb(255 255 255 / 0.85);
-  --color-core-soft: rgb(255 255 255 / 0.32);
 }
 
 /* Tema: o claro é o padrão (tokens do @theme). O escuro troca só os valores, nos mesmos nomes, em dois blocos idênticos: o do sistema (sem escolha manual) e o da escolha manual. Mantenha os dois iguais. */
@@ -73,7 +66,6 @@
   --home-moon-glow-filter: brightness(0) opacity(0.5);
   --home-art-filter: none;
   --home-art-filter-small: none;
-  --home-night-display: none;
   scrollbar-color: var(--color-muted) var(--color-background);
 }
 
@@ -125,21 +117,13 @@
     --color-topic-fun-to: #8f8f8f;
     --color-topic-public-from: #f0f0f0;
     --color-topic-public-to: #adadad;
-    --color-sky-center: #2a2a2a;
-    --color-sky-mid: #161616;
-    --color-sky-edge: #050505;
-    --color-mist: #000000;
     --color-veil: #121212;
     --color-title: #d6d6d6;
     --color-title-shine: #ffffff;
-    --color-star: #ffffff;
-    --color-core-strong: rgb(255 255 255 / 0.05);
-    --color-core-soft: rgb(255 255 255 / 0.02);
     --home-moon-filter: brightness(0.9) contrast(1.06);
     --home-moon-glow-filter: opacity(0.6);
     --home-art-filter: url(#home-highlight);
     --home-art-filter-small: url(#home-highlight-small);
-    --home-night-display: block;
   }
 }
 
@@ -190,21 +174,13 @@
   --color-topic-fun-to: #8f8f8f;
   --color-topic-public-from: #f0f0f0;
   --color-topic-public-to: #adadad;
-  --color-sky-center: #2a2a2a;
-  --color-sky-mid: #161616;
-  --color-sky-edge: #050505;
-  --color-mist: #000000;
   --color-veil: #121212;
   --color-title: #d6d6d6;
   --color-title-shine: #ffffff;
-  --color-star: #ffffff;
-  --color-core-strong: rgb(255 255 255 / 0.05);
-  --color-core-soft: rgb(255 255 255 / 0.02);
   --home-moon-filter: brightness(0.9) contrast(1.06);
   --home-moon-glow-filter: opacity(0.6);
   --home-art-filter: url(#home-highlight);
   --home-art-filter-small: url(#home-highlight-small);
-  --home-night-display: block;
 }
 
 button img[src^="/icons/"],
@@ -386,7 +362,7 @@ a.icon-link img[src^="/icons/"] {
   }
 }
 
-/* Home: o céu da guardiã. O claro e o escuro usam as mesmas camadas; só os tokens (e `--home-*`) trocam de valor. Tudo é decoração (`aria-hidden`) e só se mexe com `no-preference`; quem prefere menos movimento vê a cena parada. */
+/* Home: a guardiã diante da lua, sobre fundo liso (`bg-background`, sem névoa, estrelas nem meteoros). O claro e o escuro usam as mesmas camadas; só os tokens (e `--home-*`) trocam de valor. Só a entrada se mexe, com `no-preference`; quem prefere menos movimento vê a cena parada. */
 .home-stage {
   --home-moon-k: 1.42;
   --home-moon-dy: -0.145;
@@ -403,111 +379,6 @@ a.icon-link img[src^="/icons/"] {
     --p: calc(760 * var(--s));
   }
 }
-
-.home-sky,
-.home-sky > * {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-/* O céu some no topo para a barra superior (sobreposta) não ficar com uma emenda. */
-.home-sky {
-  z-index: 0;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 96px);
-}
-
-.home-skyglow {
-  background: radial-gradient(ellipse 70% 80% at 50% 40%, var(--color-sky-center) 0, var(--color-sky-mid) 55%, var(--color-sky-edge) 100%);
-}
-
-.home-core {
-  inset: auto;
-  top: 36%;
-  left: 50%;
-  width: calc(760 * var(--s, 0.45px));
-  height: calc(900 * var(--s, 0.45px));
-  margin: calc(-450 * var(--s, 0.45px)) 0 0 calc(-380 * var(--s, 0.45px));
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, var(--color-core-strong) 0, var(--color-core-soft) 40%, transparent 70%);
-}
-
-
-.home-mist {
-  inset: 0 auto auto 0;
-  width: 125%;
-  height: 100%;
-  opacity: 0.78;
-}
-
-.home-mist-mid {
-  opacity: 0.72;
-}
-
-.home-mist-front {
-  opacity: 0.9;
-  mask-image: linear-gradient(to top, #000 0, #000 30%, transparent 78%);
-}
-
-.home-stars {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.home-sparkle {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--color-star) 0, color-mix(in srgb, var(--color-star) 35%, transparent) 22%, transparent 62%);
-  opacity: 0.5;
-}
-
-.home-skyrot {
-  position: absolute;
-  inset: 0;
-  scale: 1.08;
-  transform-origin: 50% 40%;
-}
-
-.home-skyrot > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--color-star);
-}
-
-.home-meteors {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-  display: var(--home-night-display);
-}
-
-.home-meteor {
-  position: absolute;
-  width: 460px;
-  height: 2px;
-  border-radius: 2px;
-  opacity: 0;
-  rotate: 28deg;
-  background: linear-gradient(to right, transparent, var(--color-star));
-  box-shadow: 0 0 8px var(--color-star);
-}
-
-.home-m1 { left: 16%; top: 8%; }
-.home-m2 { left: 50%; top: 4%; }
-.home-m3 { left: 30%; top: 2%; }
-.home-m4 { left: 62%; top: 12%; }
 
 /* Lua: foto da NASA e brilho; fica atrás da personagem e acompanha o tamanho dela. */
 .home-portal {
@@ -547,12 +418,15 @@ a.icon-link img[src^="/icons/"] {
   filter: var(--home-moon-filter);
 }
 
-/* Brilho da lua: a imagem do design (`KuruttinaMoonGlow.webp`, branco com alfa) por cima da lua, cobrindo o quadro todo. */
+/* Brilho da lua: a imagem do design (`KuruttinaMoonGlow.webp`, branco com alfa) por cima da lua, cobrindo o quadro todo. Ela traz neblina
+   semitransparente sobre a superfície (raio < 46%) e fumaça fora da borda (> 56%), que parecem nuvens; a máscara deixa só o anel fino
+   da borda (a lua tem 48,5% do raio do quadro), sem névoa por cima da lua nem ao redor. */
 .home-moon img.home-moon-glow {
   inset: 0;
   width: 100%;
   height: 100%;
   filter: var(--home-moon-glow-filter);
+  mask-image: radial-gradient(circle closest-side, transparent 0, transparent 46%, #000 48.5%, #000 51%, transparent 56%);
 }
 
 .home-art {
@@ -601,56 +475,7 @@ a.icon-link img[src^="/icons/"] {
   }
 }
 
-.home-veil {
-  display: none;
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.home-veil-l {
-  mask-image: linear-gradient(to right, #000 0, #000 40%, transparent 62%);
-}
-
-.home-veil-r {
-  mask-image: linear-gradient(to left, #000 0, #000 40%, transparent 62%);
-}
-
-.home-veil .home-mist {
-  width: 100%;
-  opacity: 1;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .home-core {
-    animation: home-bloom 3s ease-out 0.1s both;
-  }
-
-  .home-mist-back {
-    animation: home-mist-in 2.4s ease-out 0.1s both;
-  }
-
-  .home-mist-mid {
-    animation: home-mist-in 2.8s ease-out 0.3s both;
-  }
-
-  .home-mist-front {
-    animation: home-mist-in 3.2s ease-out 0.5s both;
-  }
-
-  .home-veil {
-    display: block;
-  }
-
-  .home-veil-l {
-    animation: home-veil-l 3.6s cubic-bezier(0.5, 0, 0.2, 1) 0.2s both;
-  }
-
-  .home-veil-r {
-    animation: home-veil-r 3.6s cubic-bezier(0.5, 0, 0.2, 1) 0.2s both;
-  }
-
   .home-art {
     animation: home-fade 2.2s ease-out 1.2s both;
   }
@@ -662,27 +487,12 @@ a.icon-link img[src^="/icons/"] {
   .home-rise {
     animation: home-in-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) var(--home-delay, 1s) both;
   }
-
-  .home-sparkle[data-fire] { animation: home-blink 1.8s ease-in-out 1; }
-
-  .home-meteor[data-fire] { animation: home-shoot 1.4s linear 1; }
-
-  .home-flicker[data-fire] {
-    animation: home-flicker 0.9s steps(1, end) 1;
-  }
 }
 
-@keyframes home-bloom { from { opacity: 0; scale: 0.5; } to { opacity: 1; scale: 1; } }
-@keyframes home-mist-in { from { opacity: 0; } }
-@keyframes home-veil-l { 0% { translate: 0 0; opacity: 1; } 65% { opacity: 1; } 100% { translate: -58% 0; opacity: 0; } }
-@keyframes home-veil-r { 0% { translate: 0 0; opacity: 1; } 65% { opacity: 1; } 100% { translate: 58% 0; opacity: 0; } }
 @keyframes home-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes home-in-up { from { opacity: 0; translate: 0 24px; filter: blur(8px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
 @keyframes home-in-rise { from { opacity: 0; translate: 0 22px; } to { opacity: 1; translate: 0 0; } }
 @keyframes home-sheen { 0%, 12% { background-position: 120% 0; } 55%, 100% { background-position: -20% 0; } }
-@keyframes home-blink { 0%, 100% { opacity: 0.5; scale: 1; } 50% { opacity: 1; scale: 1.5; } }
-@keyframes home-shoot { 0% { opacity: 0; translate: 0 0; } 10% { opacity: 1; } 100% { opacity: 0; translate: 620px 340px; } }
-@keyframes home-flicker { 0% { opacity: 1; } 20% { opacity: 0.15; } 35% { opacity: 1; } 55% { opacity: 0.3; } 75%, 100% { opacity: 1; } }
 .noscript {
   padding: 20px 5%;
   color: var(--color-muted);

@@ -11,7 +11,7 @@ import { DashboardPage } from './dashboard/page';
 import { ServerDashboardPage } from './dashboard/[serverId]/page';
 import { ComandosPage } from './comandos/page';
 import { ModulosPage } from './modulos/page';
-import { readAppIconUrl, readHomeCoverUrl, readHomeMoonUrl } from '../lib/bot-avatar';
+import { readAppIconUrl, readHomeCoverUrl, readHomeMoonGlowUrl, readHomeMoonUrl } from '../lib/bot-avatar';
 import { usePathname } from '../lib/navigation';
 import { useSession } from '../lib/session';
 import './globals.css';
@@ -23,6 +23,7 @@ function RootLayout() {
   const appIconUrl = readAppIconUrl();
   const coverUrl = readHomeCoverUrl();
   const moonUrl = readHomeMoonUrl();
+  const moonGlowUrl = readHomeMoonGlowUrl();
   const { session, failed, mockLogin, logout } = useSession();
   const pathname = usePathname();
   const serverId = serverDashboardPath.exec(pathname)?.[1];
@@ -63,7 +64,7 @@ function RootLayout() {
         ) : pathname === '/modulos' ? (
           <ModulosPage />
         ) : (
-          <HomePage coverUrl={coverUrl} moonUrl={moonUrl} onNotice={showNotice} />
+          <HomePage coverUrl={coverUrl} moonUrl={moonUrl} moonGlowUrl={moonGlowUrl} onNotice={showNotice} />
         )}
         {pathname === '/' || fitScreen || serverId ? null : <Footer />}
       </div>

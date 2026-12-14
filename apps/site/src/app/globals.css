@@ -62,7 +62,6 @@
   --color-star: rgb(10 10 10 / 0.3);
   --color-core-strong: rgb(255 255 255 / 0.85);
   --color-core-soft: rgb(255 255 255 / 0.32);
-  --color-moon-halo: #ffffff;
 }
 
 /* Tema: o claro é o padrão (tokens do @theme). O escuro troca só os valores, nos mesmos nomes, em dois blocos idênticos: o do sistema (sem escolha manual) e o da escolha manual. Mantenha os dois iguais. */
@@ -136,7 +135,6 @@
     --color-star: #ffffff;
     --color-core-strong: rgb(255 255 255 / 0.05);
     --color-core-soft: rgb(255 255 255 / 0.02);
-    --color-moon-halo: #ffffff;
     --home-moon-filter: brightness(0.9) contrast(1.06);
     --home-moon-glow-filter: opacity(0.6);
     --home-art-filter: url(#home-highlight);
@@ -202,7 +200,6 @@
   --color-star: #ffffff;
   --color-core-strong: rgb(255 255 255 / 0.05);
   --color-core-soft: rgb(255 255 255 / 0.02);
-  --color-moon-halo: #ffffff;
   --home-moon-filter: brightness(0.9) contrast(1.06);
   --home-moon-glow-filter: opacity(0.6);
   --home-art-filter: url(#home-highlight);
@@ -541,37 +538,6 @@ a.icon-link img[src^="/icons/"] {
   pointer-events: none;
 }
 
-.home-moon-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  /* Perfil medido da imagem do design (`moon_glow.png`): brilho forte e fino colado na borda da lua (pico de 70% em 48,7% do raio,
-     onde fica a borda), sobreposto à lua para acender o contorno, e cauda suave até ~97%. */
-  background: radial-gradient(
-    circle closest-side,
-    transparent 0,
-    transparent 38.7%,
-    color-mix(in srgb, var(--color-moon-halo) 2.3%, transparent) 41.7%,
-    color-mix(in srgb, var(--color-moon-halo) 5.8%, transparent) 43.7%,
-    color-mix(in srgb, var(--color-moon-halo) 14.4%, transparent) 45.7%,
-    color-mix(in srgb, var(--color-moon-halo) 22.7%, transparent) 46.7%,
-    color-mix(in srgb, var(--color-moon-halo) 40%, transparent) 47.7%,
-    color-mix(in srgb, var(--color-moon-halo) 70%, transparent) 48.7%,
-    color-mix(in srgb, var(--color-moon-halo) 58%, transparent) 49.7%,
-    color-mix(in srgb, var(--color-moon-halo) 31%, transparent) 53.3%,
-    color-mix(in srgb, var(--color-moon-halo) 20%, transparent) 56.7%,
-    color-mix(in srgb, var(--color-moon-halo) 13.5%, transparent) 60%,
-    color-mix(in srgb, var(--color-moon-halo) 11.4%, transparent) 63.3%,
-    color-mix(in srgb, var(--color-moon-halo) 7.4%, transparent) 66.7%,
-    color-mix(in srgb, var(--color-moon-halo) 6%, transparent) 70%,
-    color-mix(in srgb, var(--color-moon-halo) 3.6%, transparent) 76.7%,
-    color-mix(in srgb, var(--color-moon-halo) 2.4%, transparent) 83.3%,
-    color-mix(in srgb, var(--color-moon-halo) 0.9%, transparent) 90%,
-    transparent 96.7%
-  );
-  filter: var(--home-moon-glow-filter);
-}
-
 .home-moon img {
   position: absolute;
   inset: 26%;
@@ -579,6 +545,14 @@ a.icon-link img[src^="/icons/"] {
   height: 48%;
   max-width: none;
   filter: var(--home-moon-filter);
+}
+
+/* Brilho da lua: a imagem do design (`KuruttinaMoonGlow.webp`, branco com alfa) por cima da lua, cobrindo o quadro todo. */
+.home-moon img.home-moon-glow {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: var(--home-moon-glow-filter);
 }
 
 .home-art {

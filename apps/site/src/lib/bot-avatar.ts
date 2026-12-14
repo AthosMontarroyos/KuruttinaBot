@@ -30,4 +30,9 @@ function readHomeMoonUrl(): string {
   return readHttpsMeta('kuruttina-home-moon');
 }
 
-export { readAppIconUrl, readBotAvatarUrl, readHomeCoverUrl, readHomeMoonUrl };
+/** Brilho da lua da Home (imagem do design); vazio quando a URL não é https válida. */
+function readHomeMoonGlowUrl(): string {
+  return readHttpsMeta('kuruttina-home-moon-glow');
+}
+
+export { readAppIconUrl, readBotAvatarUrl, readHomeCoverUrl, readHomeMoonGlowUrl, readHomeMoonUrl };

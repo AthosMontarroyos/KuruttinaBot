@@ -1,4 +1,4 @@
-import type { Message, PartialMessage } from 'discord.js';
+import { StickerFormatType, type Message, type PartialMessage } from 'discord.js';
 import type { LogFile } from '#bot/application/logs/types.js';
 
 /** Maior imagem copiada; acima disso o log só descreve o arquivo. */
@@ -93,6 +93,25 @@ export function createAttachmentCopier(download: Download = downloadAttachment):
           } else {
             budget -= data.byteLength;
             files.push({ name: file.name, data });
+            lines.push(`${label} · imagem anexada abaixo, oculta`);
+          }
+        }
+        // Figurinhas: a imagem (PNG, APNG ou GIF) vem do CDN como qualquer anexo. A animada em Lottie é um JSON, sem
+        // imagem para copiar, então só o nome aparece.
+        for (const sticker of message.stickers?.values() ?? []) {
+          const label = `Figurinha: ${sticker.name}`;
+          if (sticker.format === StickerFormatType.Lottie) {
+            lines.push(`${label} · animada (Lottie), não dá para copiar a imagem`);
+            continue;
+          }
+          const data = await fetchImage({ url: sticker.url });
+          if (!data) {
+            lines.push(`${label} · imagem não pôde ser recuperada`);
+          } else if (files.length >= MAX_SEND_FILES || data.byteLength > budget) {
+            lines.push(`${label} · não anexada, o log já tem arquivos demais`);
+          } else {
+            budget -= data.byteLength;
+            files.push({ name: `${sticker.name}.${sticker.format === StickerFormatType.GIF ? 'gif' : 'png'}`, data });
             lines.push(`${label} · imagem anexada abaixo, oculta`);
           }
         }

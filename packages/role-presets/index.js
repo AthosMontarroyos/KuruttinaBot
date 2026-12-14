@@ -133,6 +133,8 @@ export const ROLE_PRESET_CATEGORIES = Object.freeze([
           Object.freeze({ id: 'neutros-ardosia', name: 'Ardósia', color: '#708090' }),
           Object.freeze({ id: 'neutros-grafite', name: 'Grafite', color: '#5B5F66' }),
           Object.freeze({ id: 'neutros-cinza-escuro', name: 'Cinza Escuro', color: '#4D4D4D' }),
+          // Preto de verdade (#000000) é a cor 0 do Discord, que significa "sem cor" e some o destaque do cargo; por isso o mais perto possível.
+          Object.freeze({ id: 'neutros-preto', name: 'Preto', color: '#010101' }),
         ]),
       }),
     ]),

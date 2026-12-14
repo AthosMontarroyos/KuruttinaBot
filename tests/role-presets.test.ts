@@ -104,6 +104,8 @@ describe('biblioteca de cargos pré-prontos', () => {
     const hexes = allRoles.map(({ role }) => role.color);
     for (const hex of hexes) expect(hex).toMatch(/^#[0-9A-F]{6}$/u);
     expect(hexes).not.toContain('#000000');
+    // O preto do catálogo é o mais próximo possível de #000000, que o Discord trata como “sem cor”.
+    expect(allRoles.find(({ role }) => role.name === 'Preto')?.role.color).toBe('#010101');
     expect(new Set(hexes).size).toBe(hexes.length);
   });
 

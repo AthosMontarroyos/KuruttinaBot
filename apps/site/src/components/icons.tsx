@@ -166,6 +166,15 @@ function SearchIcon({ className = 'size-5' }: IconProps) {
   );
 }
 
+function CopyIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </StrokeIcon>
+  );
+}
+
 function CloseIcon({ className = 'size-6' }: IconProps) {
   return (
     <StrokeIcon className={className} strokeWidth={2.2}>
@@ -213,6 +222,7 @@ export {
   ChevronDownIcon,
   ChevronsIcon,
   CloseIcon,
+  CopyIcon,
   ConstructionIcon,
   FileTextIcon,
   GlobeIcon,

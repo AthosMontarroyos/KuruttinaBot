@@ -9,7 +9,9 @@ import { ChannelSelect } from '../../../../components/selectors/ChannelSelect';
 import { describeTemplateIssues } from '../../../../components/message-editor/format-issue';
 import { MessageEditor } from '../../../../components/message-editor/MessageEditor';
 import { errorText, serverUnavailable, sessionExpired } from '../../../../lib/error-messages';
-import { card, Message, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
+import { CopyIcon } from '../../../../components/icons';
+import { card, Message, outlineButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
+import { CloneTemplateDialog } from './CloneTemplateDialog';
 import { listMemberEvents, saveMemberEvent, testMemberEvent, type MemberEvent, type MemberEventErrorCode, type MemberEventKind, type ValidationDetail } from './member-events-api';
 
 /** Modelo que o editor começa quando ainda não há mensagem salva para o evento. */
@@ -112,6 +114,9 @@ function MemberEventsView({ guildId }: { guildId: string }) {
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [active, setActive] = useState<MemberEventKind>('join');
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [cloning, setCloning] = useState(false);
+  /** Soma 1 a cada clonagem para remontar o editor com a mensagem nova. */
+  const [cloneSeq, setCloneSeq] = useState(0);
   const noticeSeq = useRef(0);
   const noticeId = notice?.id;
 
@@ -205,6 +210,13 @@ function MemberEventsView({ guildId }: { guildId: string }) {
     }
     patchTab(event, { testing: false });
     showNotice('Mensagem de teste enviada. Ela chega ao canal em instantes.');
+  }
+
+  function applyClone(event: MemberEventKind, contentJson: string) {
+    updateDraft(event, { contentJson });
+    setCloneSeq((value) => value + 1);
+    setCloning(false);
+    showNotice('Template clonado. Salve para usar esta mensagem.');
   }
 
   const header = (
@@ -303,11 +315,17 @@ function MemberEventsView({ guildId }: { guildId: string }) {
         />
 
         <MessageEditor
-          key={`${active}-${tab.version ?? 'novo'}`}
+          key={`${active}-${tab.version ?? 'novo'}-${cloneSeq}`}
           label={copy.editorLabel}
           initialJson={tab.draft.contentJson}
           onChange={(contentJson) => updateDraft(active, { contentJson })}
           allowComponents={false}
+          headerAction={(
+            <button type="button" className={`${outlineButton} min-h-9 gap-2 px-3.5`} disabled={tab.submitting} aria-haspopup="dialog" onClick={() => setCloning(true)}>
+              <CopyIcon className="size-[18px]" />
+              Clonar de um template
+            </button>
+          )}
         />
 
         {tab.error ? <ErrorMessage message={tab.error} /> : null}
@@ -316,6 +334,8 @@ function MemberEventsView({ guildId }: { guildId: string }) {
           <SaveButton saving={tab.submitting} disabled={tab.testing} attention={dirty} onClick={() => void save(active)}>Salvar</SaveButton>
         </div>
       </div>
+
+      {cloning ? <CloneTemplateDialog guildId={guildId} onClone={(json) => applyClone(active, json)} onClose={() => setCloning(false)} /> : null}
     </>
   );
 }

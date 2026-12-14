@@ -59,7 +59,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     });
   }
 
-  const base = (key: LogCandidate['key'], guildId: string, extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): LogCandidate => ({ key, guildId, at: Date.now(), ...extra });
+  // `at` só vem de fora quando o log sai depois de esperas (entrada de membro): o horário é o do evento, não o do envio.
+  const base = (key: LogCandidate['key'], guildId: string, extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'> & { at?: number }): LogCandidate => ({ key, guildId, at: Date.now(), ...extra });
 
   // O Discord não avisa quando um castigo termina sozinho: o bot marca o fim de cada castigo que vê e avisa na hora.
   const timeoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -127,38 +128,79 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Membros e moderação
+  const UNKNOWN_INVITE = 'Não foi possível identificar (vários convites possíveis ou link personalizado).';
+  const MANY_JOINS = 'Não foi possível identificar (muitas entradas ao mesmo tempo).';
+  /** Entradas que chegam juntas dividem uma só leitura de convites: a primeira espera esta janela e as outras pegam carona. */
+  const INVITE_BATCH_MS = 1_000;
+  /** Acima disso numa janela (onda de entradas), o bot não aponta convite para ninguém. */
+  const INVITE_BATCH_MAX = 5;
+  const inviteBatches = new Map<string, { joins: number; result: Promise<string | undefined> }>();
+
   /**
    * Por qual convite o membro entrou: o convite cujos usos subiram desde a última leitura. Sem Gerenciar servidor não há
    * como saber (devolve `undefined` e o campo some). Vários candidatos, link personalizado ou leitura que falhou viram
-   * "não identificado", nunca um palpite.
+   * "não identificado", nunca um palpite. Entradas da mesma janela recebem a mesma resposta: só há convite quando um único
+   * convite subiu exatamente o número de entradas.
    */
-  async function inviteUsedBy(guild: Guild): Promise<string | undefined> {
-    if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) return undefined;
+  function inviteForJoin(guild: Guild): Promise<string | undefined> {
+    if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) return Promise.resolve(undefined);
+    const open = inviteBatches.get(guild.id);
+    if (open) {
+      open.joins += 1;
+      return open.result;
+    }
+    const batch = { joins: 1, result: Promise.resolve<string | undefined>(undefined) };
+    batch.result = new Promise<void>((resolve) => { setTimeout(resolve, INVITE_BATCH_MS); }).then(() => {
+      inviteBatches.delete(guild.id);
+      return inviteUsedBy(guild, batch.joins);
+    });
+    inviteBatches.set(guild.id, batch);
+    return batch.result;
+  }
+
+  async function inviteUsedBy(guild: Guild, joins: number): Promise<string | undefined> {
     const prefix = `${guild.id}:`;
     const before = new Map([...knownInvites].filter(([key]) => key.startsWith(prefix)));
-    const fetched = await Promise.race([guild.invites.fetch().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500))]);
+    const lookup = guild.invites.fetch().catch(() => null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), 1_500); });
+    const fetched = await Promise.race([lookup, timedOut]).finally(() => clearTimeout(timer));
+    if (fetched === 'timeout') {
+      // A leitura atrasada ainda atualiza a contagem, para a próxima entrada não herdar os usos desta.
+      void lookup.then((late) => { if (late) for (const invite of late.values()) rememberInvite(invite); });
+      return undefined;
+    }
     if (!fetched) return undefined;
-    const used: Array<{ code: string; invite: KnownInvite }> = [];
+    const used: Array<{ code: string; invite: KnownInvite; delta: number }> = [];
     for (const invite of fetched.values()) {
       const was = before.get(inviteKey(guild.id, invite.code));
       rememberInvite(invite);
-      if (was && (invite.uses ?? 0) > was.uses) used.push({ code: invite.code, invite: { ...was, uses: invite.uses ?? 0 } });
+      const uses = invite.uses ?? 0;
+      if (was && uses > was.uses) used.push({ code: invite.code, invite: { ...was, uses }, delta: uses - was.uses });
     }
+    if (joins > INVITE_BATCH_MAX) return MANY_JOINS;
     const fetchedCodes = new Set([...fetched.values()].map((invite) => invite.code));
     const now = Date.now();
     const finished = [...before, ...[...goneInvites].filter(([, gone]) => now - gone.at < 15_000).map(([key, gone]) => [key, gone.invite] as const)]
       .filter(([key, invite]) => !fetchedCodes.has(key.slice(prefix.length)) && invite.maxUses !== null && invite.uses + 1 >= invite.maxUses && key.startsWith(prefix))
       .map(([key, invite]) => ({ code: key.slice(prefix.length), invite }));
+    const describe = (only: { code: string; invite: KnownInvite }): string => `\`${only.code}\`${only.invite.inviterId ? ` · criado por ${mention(only.invite.inviterId)}` : ''}`;
+    if (joins > 1) {
+      const [only] = used;
+      return used.length === 1 && finished.length === 0 && only && only.delta === joins ? describe(only) : UNKNOWN_INVITE;
+    }
     const candidates = [...used, ...finished];
-    if (candidates.length !== 1 || (used.length === 1 && finished.length > 0)) return 'Não foi possível identificar (vários convites possíveis ou link personalizado).';
+    if (candidates.length !== 1 || (used.length === 1 && finished.length > 0)) return UNKNOWN_INVITE;
     const [only] = candidates;
-    return only ? `\`${only.code}\`${only.invite.inviterId ? ` · criado por ${mention(only.invite.inviterId)}` : ''}` : undefined;
+    return only ? describe(only) : undefined;
   }
 
   on(Events.GuildMemberAdd, (member: GuildMember) => {
+    const at = Date.now();
     const app = member.user.bot;
     const send = (invite?: string): void => {
       submit(base(app ? 'app.add' : 'member.join', member.guild.id, {
+        at,
         subjectId: member.id,
         ...(app ? {} : { actor: user(member.id) }),
         values: { member: mention(member.id), accountAge: relative(member.user.createdTimestamp), memberCount: String(member.guild.memberCount), ...(invite ? { invite } : {}) },
@@ -167,9 +209,9 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     };
     if (app) { send(); return; }
     void (async () => {
-      // Só consulta os convites quando o log de entrada está ligado: é uma leitura a mais da API a cada entrada.
+      // Só consulta os convites quando o log de entrada está ligado: é uma leitura a mais da API por janela de entradas.
       const wanted = await config.destination(member.guild.id, 'member.join').catch(() => null);
-      send(wanted ? await inviteUsedBy(member.guild).catch(() => undefined) : undefined);
+      send(wanted ? await inviteForJoin(member.guild).catch(() => undefined) : undefined);
     })().catch(() => log('error', 'log_event_failed', { event: Events.GuildMemberAdd, errorName: 'InviteLookupFailed' }));
   });
 
@@ -411,7 +453,11 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       change('Modo lento', before.rateLimitPerUser ? `${before.rateLimitPerUser} s` : null, after.rateLimitPerUser ? `${after.rateLimitPerUser} s` : null),
     ].filter((line): line is string => line !== undefined).join('\n');
     if (!changes) return;
+    // O Discord arquiva e desarquiva tópicos sozinho (inatividade, mensagem nova): a regra só mantém essa mudança
+    // quando o audit log mostra alguém fazendo.
+    const archiveOnly = before.archived !== after.archived && changes.split('\n').length === 1;
     submit(base('thread.update', after.guildId, {
+      ...(archiveOnly ? { meta: { archiveOnly: true } } : {}),
       subjectId: after.id,
       ...(after.parentId ? { channelId: after.parentId } : {}),
       values: { thread: channelMention(after.id), changes, ...(after.parentId ? { channel: channelMention(after.parentId) } : {}) },

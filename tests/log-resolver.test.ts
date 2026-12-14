@@ -410,6 +410,50 @@ describe('resolvedor de logs: servidor alterado', () => {
   });
 });
 
+describe('resolvedor de logs: tópico alterado', () => {
+  const thread = '1422623678205657170';
+  const archived = (extra: Partial<LogCandidate> = {}) => candidate('thread.update', { subjectId: thread, values: { thread: `<#${thread}>`, changes: 'Arquivado: não → sim' }, meta: { archiveOnly: true }, ...extra });
+
+  it('só "Arquivado" e nenhuma entrada no audit log: arquivamento do próprio Discord, sem log', async () => {
+    const { resolver, delivered, suppressed } = setup();
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+    expect(suppressed).toEqual(['tópico arquivado ou desarquivado pelo próprio Discord']);
+  });
+
+  it('só "Arquivado" com o audit log indisponível: também não vira log', async () => {
+    const { resolver, delivered } = setup();
+    unavailable = true;
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+  });
+
+  it('só "Arquivado" com entrada thread_update que mexeu em archived: vira log com o responsável', async () => {
+    const { resolver, delivered } = setup();
+    record('thread_update', { targetId: thread, changes: ['archived'] });
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'thread.update', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('entrada do audit log de outra mudança não conta para um arquivamento', async () => {
+    const { resolver, delivered } = setup();
+    record('thread_update', { targetId: thread, changes: ['name'] });
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+  });
+
+  it('outras mudanças continuam virando log, mesmo sem o audit log', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('thread.update', { subjectId: thread, values: { thread: `<#${thread}>`, changes: 'Nome: a → b' } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'thread.update', actor: { kind: 'unknown' } })]);
+  });
+});
+
 describe('resolvedor de logs: webhooks', () => {
   it('a entrada mais recente do audit log decide se foi criado, alterado ou apagado', async () => {
     const { resolver, delivered } = setup();

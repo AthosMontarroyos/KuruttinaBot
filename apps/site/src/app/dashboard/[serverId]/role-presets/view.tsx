@@ -11,7 +11,7 @@ import {
   createRolePresetImport, getRolePresetImport, listRolePresetImports,
   type RolePresetErrorCode, type RolePresetImport,
 } from './role-presets-api';
-import { existingPresetIds, listNames, plural, selectableIds, summarize, toggleFamilySelection } from './selection';
+import { existingPresetIds, listNames, plural, representativeColor, selectableIds, summarize, toggleFamilySelection } from './selection';
 
 const category = ROLE_PRESET_CATEGORIES[0]!;
 const POLL_MS = 2000;
@@ -130,6 +130,7 @@ function ChipList({ items, label }: { items: RolePresetImport['items']; label: s
 type JobPanelProps = {
   job: RolePresetImport;
   onRetry: (keys: string[]) => void;
+  /** Fecha o cartão para o admin ver os grupos criados logo abaixo. */
   onBackToGroups: () => void;
   onMore: () => void;
 };
@@ -201,9 +202,14 @@ function JobPanel({ job, onRetry, onBackToGroups, onMore }: JobPanelProps) {
   );
 }
 
-type RolePresetsViewProps = { guildId: string; onBack: () => void };
+type RolePresetsSectionProps = {
+  guildId: string;
+  /** Chamado quando um pedido muda os grupos do servidor (criou cargos e grupos): quem lista os grupos recarrega. */
+  onGroupsChanged: () => void;
+};
 
-function RolePresetsView({ guildId, onBack }: RolePresetsViewProps) {
+/** "Modelos prontos": no topo da lista de grupos, um cartão por categoria do catálogo que expande no próprio lugar. */
+function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProps) {
   const [roles, setRoles] = useState<Role[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -211,7 +217,10 @@ function RolePresetsView({ guildId, onBack }: RolePresetsViewProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [job, setJob] = useState<RolePresetImport | null>(null);
-  const collapsed = useCollapsedSet(`kuruttina.role-presets.${guildId}`, category.families.slice(1).map((family) => family.id));
+  // O cartão começa fechado; o que o admin abriu fica lembrado neste navegador, por servidor.
+  const cards = useCollapsedSet(`kuruttina.role-preset-cards.${guildId}`, [category.id]);
+  const families = useCollapsedSet(`kuruttina.role-presets.${guildId}`, category.families.slice(1).map((family) => family.id));
+  const open = !cards.has(category.id);
 
   async function load() {
     setLoadError(null);
@@ -223,13 +232,16 @@ function RolePresetsView({ guildId, onBack }: RolePresetsViewProps) {
     setRoles(rolesResult.items);
     // Um pedido ainda em andamento (a página foi recarregada) volta para a tela de andamento.
     if (importsResult.ok) {
-      const open = importsResult.data.items.find((entry) => entry.status === 'pending' || entry.status === 'processing');
-      // Só assume o pedido aberto se a tela ainda não tem um (a recarga não pode desfazer um resultado já mostrado).
-      if (open) setJob((current) => current ?? open);
+      const pending = importsResult.data.items.find((entry) => entry.status === 'pending' || entry.status === 'processing');
+      // Só assume o pedido aberto se o cartão ainda não tem um (a recarga não pode desfazer um resultado já mostrado).
+      if (pending) setJob((current) => current ?? pending);
     }
   }
 
-  useEffect(() => { void load(); }, [guildId]);
+  // Só consulta o Discord e a fila quando o cartão é aberto pela primeira vez.
+  useEffect(() => {
+    if (open && roles === null && loadError === null) void load();
+  }, [open, guildId]);
 
   // Acompanha o pedido em andamento até ele fechar.
   const jobId = job?.id;
@@ -240,7 +252,10 @@ function RolePresetsView({ guildId, onBack }: RolePresetsViewProps) {
       void getRolePresetImport(guildId, jobId).then((result) => {
         if (!result.ok) return;
         setJob(result.data);
-        if (result.data.status !== 'pending' && result.data.status !== 'processing') void load();
+        if (result.data.status !== 'pending' && result.data.status !== 'processing') {
+          void load();
+          onGroupsChanged();
+        }
       });
     }, POLL_MS);
     return () => clearInterval(timer);
@@ -282,98 +297,113 @@ function RolePresetsView({ guildId, onBack }: RolePresetsViewProps) {
     void load();
   }
 
-  if (loadError) {
-    return <Message title="Cargos indisponíveis" action={<button className={primaryButton} type="button" onClick={() => void load()}>Tentar de novo</button>}>{loadError}</Message>;
-  }
-  if (roles === null) return <StatusSkeleton label="Carregando cargos pré-prontos" rows={['h-9 w-60', 'h-[72px]', 'h-[72px]']} />;
-
   const allIds = category.families.map((family) => family.id);
+  const roleTotal = category.families.reduce((total, family) => total + family.roles.length, 0);
+  const bodyId = `role-presets-${category.id}`;
+
   return (
-    <section className="flex flex-col gap-5" aria-label="Cargos pré-prontos">
-      <button className="flex min-h-11 items-center gap-1.5 self-start text-[15px] font-medium text-muted hover:text-text" type="button" onClick={onBack}>
-        <ChevronDownIcon className="size-5 rotate-90" />
-        Cargos
-      </button>
-      <header className="flex flex-col gap-1.5">
-        <h2 className="text-lg font-semibold">Cargos pré-prontos</h2>
-        <p className="max-w-[640px] text-sm text-muted">Escolha cores prontas para criar no servidor. Cada família vira um grupo de cargos na categoria “{category.name}”.</p>
-      </header>
-
-      {job ? (
-        <JobPanel job={job} onRetry={retry} onBackToGroups={onBack} onMore={() => { setJob(null); void load(); }} />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-baseline justify-between gap-3 border-t border-border pt-5">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-xl font-semibold">{category.name}</h3>
-              <p className="text-sm text-muted">{category.description}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-sm text-muted">O servidor tem {serverRoleCount} de {ROLE_PRESET_LIMITS.rolesPerGuild} cargos.</span>
-              <button className={linkButton} type="button" onClick={() => collapsed.set([])}>Expandir todas</button>
-              <button className={linkButton} type="button" onClick={() => collapsed.set(allIds)}>Recolher todas</button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-5">
-            {category.families.map((family) => (
-              <Family
-                key={family.id}
-                family={family}
-                open={!collapsed.has(family.id)}
-                existing={existing}
-                selected={selected}
-                onToggleOpen={() => collapsed.toggle(family.id)}
-                onToggleRole={toggleRole}
-                onToggleAll={() => { setSelected(toggleFamilySelection(family, existing, selected)); setSubmitError(null); }}
-              />
-            ))}
-          </div>
-
-          {confirming ? (
-            <div role="alertdialog" aria-labelledby="role-presets-confirm-title" className={`${card} flex max-w-[520px] flex-col gap-3 p-5`}>
-              <h3 id="role-presets-confirm-title" className="text-lg font-semibold">Criar {plural(summary.count, 'cargo', 'cargos')}?</h3>
-              <p className="text-sm text-muted">Os cargos são criados sem permissões, com a cor escolhida. Cores que já existem no servidor são ignoradas.</p>
-              <ul className="flex flex-col divide-y divide-border border-y border-border">
-                {summary.groups.map((group) => (
-                  <li key={group.id} className="flex justify-between gap-3 py-2 text-[15px]">
-                    <span>Grupo {group.name}</span>
-                    <span className="text-muted">{plural(group.count, 'cor', 'cores')}</span>
-                  </li>
-                ))}
-              </ul>
-              {submitError ? <p role="alert" className="text-sm text-danger">{submitError}</p> : null}
-              <div className="flex flex-wrap gap-3">
-                <SaveButton saving={submitting} savingLabel="Pedindo…" onClick={() => void submit()}>Criar cargos</SaveButton>
-                <button className={outlineButton} type="button" disabled={submitting} onClick={() => setConfirming(false)}>Cancelar</button>
-              </div>
-            </div>
-          ) : null}
-
-          <div role="region" aria-label="Resumo da escolha" className="sticky bottom-4 flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-base font-semibold">
-                {summary.count === 0 ? 'Nenhuma cor escolhida' : `${plural(summary.count, 'cargo escolhido', 'cargos escolhidos')} em ${plural(summary.groups.length, 'grupo', 'grupos')}`}
+    <section aria-label="Modelos prontos" className="flex flex-col gap-2.5">
+      <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">Modelos prontos</p>
+      <div className="flex flex-col gap-1 rounded-[14px] border border-border px-4 pt-1 pb-1">
+        <h3 className="text-xl font-semibold">
+          <button className="group flex min-h-16 w-full min-w-0 items-center gap-2 text-left" type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => cards.toggle(category.id)}>
+            <ChevronDownIcon className={`size-5 shrink-0 ${open ? '' : '-rotate-90'}`} />
+            <span className="group-hover:underline group-hover:underline-offset-4">{category.name}</span>
+            <span className="text-sm font-normal text-muted">{plural(category.families.length, 'família', 'famílias')}, {plural(roleTotal, 'cor', 'cores')}</span>
+            {open ? null : (
+              <span aria-hidden="true" className="ml-auto hidden gap-1 min-[701px]:inline-flex">
+                {category.families.map((family) => <Swatch key={family.id} color={representativeColor(family)} small />)}
               </span>
-              {summary.overLimit ? (
-                <span role="alert" className="text-sm text-danger">{createError('role_limit', summary.free, '')}</span>
-              ) : submitError && !confirming ? (
-                <span role="alert" className="text-sm text-danger">{submitError}</span>
-              ) : (
-                <span className="text-sm text-muted">{summary.count === 0 ? 'Marque cores ou famílias inteiras para criar.' : `O servidor passará a ter ${summary.after} de ${ROLE_PRESET_LIMITS.rolesPerGuild} cargos.`}</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button className={outlineButton} type="button" disabled={summary.count === 0} onClick={() => { setSelected(new Set()); setSubmitError(null); setConfirming(false); }}>Limpar escolha</button>
-              <button className={primaryButton} type="button" disabled={summary.count === 0 || summary.overLimit || confirming} onClick={() => setConfirming(true)}>
-                {summary.count === 0 ? 'Criar cargos' : `Criar ${summary.count} ${summary.count === 1 ? 'cargo' : 'cargos'}`}
-              </button>
-            </div>
+            )}
+          </button>
+        </h3>
+
+        {open ? (
+          <div id={bodyId} className="flex flex-col gap-5 pb-4">
+            {loadError ? (
+              <Message title="Cargos indisponíveis" action={<button className={primaryButton} type="button" onClick={() => void load()}>Tentar de novo</button>}>{loadError}</Message>
+            ) : roles === null ? (
+              <StatusSkeleton label="Carregando cores" rows={['h-9 w-60', 'h-[72px]', 'h-[72px]']} />
+            ) : job ? (
+              <JobPanel
+                job={job}
+                onRetry={retry}
+                onBackToGroups={() => { cards.toggle(category.id); onGroupsChanged(); }}
+                onMore={() => { setJob(null); void load(); }}
+              />
+            ) : (
+              <>
+                <p className="text-[15px] text-muted">{category.description} Cada família vira um grupo de cargos na categoria “{category.name}”.</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm text-muted">O servidor tem {serverRoleCount} de {ROLE_PRESET_LIMITS.rolesPerGuild} cargos.</span>
+                  <div className="flex items-center gap-4">
+                    <button className={linkButton} type="button" onClick={() => families.set([])}>Expandir todas</button>
+                    <button className={linkButton} type="button" onClick={() => families.set(allIds)}>Recolher todas</button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-5">
+                  {category.families.map((family) => (
+                    <Family
+                      key={family.id}
+                      family={family}
+                      open={!families.has(family.id)}
+                      existing={existing}
+                      selected={selected}
+                      onToggleOpen={() => families.toggle(family.id)}
+                      onToggleRole={toggleRole}
+                      onToggleAll={() => { setSelected(toggleFamilySelection(family, existing, selected)); setSubmitError(null); }}
+                    />
+                  ))}
+                </div>
+
+                {confirming ? (
+                  <div role="alertdialog" aria-labelledby="role-presets-confirm-title" className={`${card} flex max-w-[520px] flex-col gap-3 p-5`}>
+                    <h4 id="role-presets-confirm-title" className="text-lg font-semibold">Criar {plural(summary.count, 'cargo', 'cargos')}?</h4>
+                    <p className="text-sm text-muted">Os cargos são criados sem permissões, com a cor escolhida. Cores que já existem no servidor são ignoradas.</p>
+                    <ul className="flex flex-col divide-y divide-border border-y border-border">
+                      {summary.groups.map((group) => (
+                        <li key={group.id} className="flex justify-between gap-3 py-2 text-[15px]">
+                          <span>Grupo {group.name}</span>
+                          <span className="text-muted">{plural(group.count, 'cor', 'cores')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {submitError ? <p role="alert" className="text-sm text-danger">{submitError}</p> : null}
+                    <div className="flex flex-wrap gap-3">
+                      <SaveButton saving={submitting} savingLabel="Pedindo…" onClick={() => void submit()}>Criar cargos</SaveButton>
+                      <button className={outlineButton} type="button" disabled={submitting} onClick={() => setConfirming(false)}>Cancelar</button>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div role="region" aria-label="Resumo da escolha" className="sticky bottom-4 flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-base font-semibold">
+                      {summary.count === 0 ? 'Nenhuma cor escolhida' : `${plural(summary.count, 'cargo escolhido', 'cargos escolhidos')} em ${plural(summary.groups.length, 'grupo', 'grupos')}`}
+                    </span>
+                    {summary.overLimit ? (
+                      <span role="alert" className="text-sm text-danger">{createError('role_limit', summary.free, '')}</span>
+                    ) : submitError && !confirming ? (
+                      <span role="alert" className="text-sm text-danger">{submitError}</span>
+                    ) : (
+                      <span className="text-sm text-muted">{summary.count === 0 ? 'Marque cores ou famílias inteiras para criar.' : `O servidor passará a ter ${summary.after} de ${ROLE_PRESET_LIMITS.rolesPerGuild} cargos.`}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <button className={outlineButton} type="button" disabled={summary.count === 0} onClick={() => { setSelected(new Set()); setSubmitError(null); setConfirming(false); }}>Limpar escolha</button>
+                    <button className={primaryButton} type="button" disabled={summary.count === 0 || summary.overLimit || confirming} onClick={() => setConfirming(true)}>
+                      {summary.count === 0 ? 'Criar cargos' : `Criar ${summary.count} ${summary.count === 1 ? 'cargo' : 'cargos'}`}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-        </>
-      )}
+        ) : null}
+      </div>
     </section>
   );
 }
 
-export { RolePresetsView };
+export { RolePresetsSection };

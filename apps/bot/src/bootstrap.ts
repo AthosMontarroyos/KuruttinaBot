@@ -26,6 +26,7 @@ import { createAuditEvidence } from '#bot/infrastructure/discord/logs/auditEvide
 import { createLogSender } from '#bot/infrastructure/discord/logs/logSender.js';
 import type { ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
 import { createDeliveryPoller, type DeliveryDatabasePort } from '#bot/infrastructure/discord/messages/deliveryPoller.js';
+import { createRolePresetImporter } from '#bot/infrastructure/discord/roles/rolePresetImporter.js';
 import { createProductionEmojiDispatch } from '#bot/infrastructure/github/dispatchProductionEmoji.js';
 import { createDiscordImageDownloader } from '#bot/infrastructure/images/downloadDiscordImage.js';
 import { createSharpEmojiProcessor } from '#bot/infrastructure/images/sharpEmojiProcessor.js';
@@ -135,6 +136,8 @@ export async function startBot(correlationId: string): Promise<void> {
     });
     // Poller da fila de entrega (etapa 1D): publica nos canais pedidos pelo site.
     const deliveryPoller = createDeliveryPoller(client, deliveryDatabasePort);
+    // Importação de cargos pré-prontos: cria no servidor os cargos pedidos pelo painel e fecha o pedido no banco.
+    const rolePresetImporter = createRolePresetImporter(client, database);
 
     let stopping = false;
     shutdownListener = (signal: string): void => {
@@ -146,6 +149,7 @@ export async function startBot(correlationId: string): Promise<void> {
         try {
           // Stop admission first, let accepted commands finish while Discord remains connected.
           deliveryPoller.stop();
+          rolePresetImporter.stop();
           logResolver.stop();
           logSender.stop();
           await commandsHandler.stop();

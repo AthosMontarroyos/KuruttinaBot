@@ -8,7 +8,7 @@ import type { createAuth } from './auth.js';
 import type { DiscordBot, DiscordListResult } from './discord.js';
 import { rejectUnlessGuildAuthorized, sendJson } from './http-utils.js';
 
-type Auth = ReturnType<typeof createAuth>;
+type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Lists = 'channels' | 'categories' | 'roles' | 'voice-channels' | 'emojis';
 
 const listPath = /^\/api\/guilds\/([^/]+)\/(channels|categories|roles|voice-channels|emojis)$/u;

@@ -43,7 +43,7 @@ Seção **Entrada e saída** do painel (`dashboard/[serverId]/member-events/view
 ## Limites conhecidos
 
 - A revisão por modelo do diff desta funcionalidade não foi aprovada (o revisor recusou arquivo novo fora do formato de diff). As correções apontadas foram feitas e os testes passam, mas o diff final não foi revisado de novo.
-- No Docker de desenvolvimento as sessões do painel não sobrevivem à recriação dos contêineres (veja [referência de deployment](../../.claude/skills/project-operations/references/deployment.md)).
+- As sessões do painel ficam no banco e sobrevivem à recriação dos contêineres (veja [referência de deployment](../../.claude/skills/project-operations/references/deployment.md)).
 - O preview não reproduz tudo do Discord: a variável `{user.mention}` aparece como `@nome` sem destaque e o timestamp como data fixa do momento. Menção de canal, cargo e emoji escolhida no autocompletar é desenhada com destaque (veja Autocompletar e menções).
 
 ## Seletor de emojis

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readdir, readFile } from 'node:fs/promises';
 import { createDatabase } from '@kuruttina/database';
 import { createAuth } from './auth.js';
+import { databaseSessionStore, fileSessionStore, memorySessionStore } from './session-store.js';
 import { createDiscordBot } from './discord.js';
 import { createRoleGroupsApi } from './role-groups.js';
 import { createCustomActionsApi } from './custom-actions.js';
@@ -100,7 +101,9 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     assets.set(pathname, { type: 'image/svg+xml', body: await readPublicFile(staticDirectory, pathname) });
   }));
   const database = createDatabase(config.database, config.target);
-  const auth = createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()));
+  const sessionStore = config.sessionStore === 'database' ? databaseSessionStore(database.siteSessions)
+    : config.sessionFile ? fileSessionStore(config.sessionFile) : memorySessionStore;
+  const auth = await createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()), sessionStore);
   const discord = createDiscordBot(config);
   const templatesApi = createTemplatesApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);

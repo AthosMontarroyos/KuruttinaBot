@@ -15,6 +15,7 @@ import { handleInteractionCreate } from '#bot/events/interactions/interactionCre
 import { createAttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { registerLogEvents } from '#bot/events/logs/logEvents.js';
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
+import { handleAutoRoleJoin, handleAutoRoleRules } from '#bot/events/members/autoRole.js';
 import { handleMessageCreate } from '#bot/events/messages/messageCreate.js';
 import { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { DeploymentsHandler } from '#bot/handlers/DeploymentsHandler.js';
@@ -109,6 +110,8 @@ export async function startBot(correlationId: string): Promise<void> {
     client.on(Events.MessageCreate, (message) => { void handleMessageCreate(message, commandsHandler); });
     client.on(Events.GuildMemberAdd, (member) => { void handleMemberEvent('join', member, database); });
     client.on(Events.GuildMemberRemove, (member) => { void handleMemberEvent('leave', member, database); });
+    client.on(Events.GuildMemberAdd, (member) => { void handleAutoRoleJoin(member, database); });
+    client.on(Events.GuildMemberUpdate, (before, after) => { void handleAutoRoleRules(before, after, database); });
     // Logs do servidor: o Gateway só descreve os fatos; o resolvedor decide qual log é o certo e o remetente o entrega.
     const logConfig = createLogConfig(database, (error) => log('error', 'log_config_failed', { correlationId, errorName: error instanceof Error ? error.name : 'UnknownError' }));
     const logSender = createLogSender(client, logConfig);
@@ -124,8 +127,8 @@ export async function startBot(correlationId: string): Promise<void> {
     const attachmentCopier = createAttachmentCopier();
     registerLogEvents(client, logResolver, logConfig, attachmentCopier);
     log('info', 'events_loaded', {
-      count: 5,
-      events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove].join(', '),
+      count: 6,
+      events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove, Events.GuildMemberUpdate].join(', '),
       correlationId,
     });
     // Poller da fila de entrega (etapa 1D): publica nos canais pedidos pelo site.

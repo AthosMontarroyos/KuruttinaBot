@@ -5,7 +5,7 @@
 type Channel = { id: string; name: string; type: 'text' | 'announcement'; category: string | null };
 type VoiceChannel = { id: string; name: string; type: 'voice' | 'stage'; category: string | null };
 type Category = { id: string; name: string };
-type Role = { id: string; name: string; color: string | null; managed: boolean; iconUrl: string | null; unicodeEmoji: string | null };
+type Role = { id: string; name: string; color: string | null; managed: boolean; iconUrl: string | null; unicodeEmoji: string | null; dangerous: boolean };
 type GuildEmoji = { id: string; name: string; animated: boolean; url: string };
 
 type GuildListError = 'unauthenticated' | 'not_found' | 'bot_not_in_guild' | 'unavailable';

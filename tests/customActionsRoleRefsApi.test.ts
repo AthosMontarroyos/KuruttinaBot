@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { readSiteConfig } from '../apps/site/server/config.js';
+import { createCustomActionsApi } from '../apps/site/server/custom-actions.js';
+
+const environment = {
+  SESSION_FILE: '',
+  APP_ENV: 'production',
+  SITE_URL: 'https://kuruttina.kurutta.dev',
+  ASSETS_BASE_URL: 'https://assets.example.com/',
+  DATABASE_URL: 'postgres://kuruttina_site:test-pw@db.internal:5432/kuruttina',
+  DISCORD_BOT_TOKEN: 'secret-bot-token',
+};
+const siteUrl = environment.SITE_URL;
+const guildId = '123456789012345678';
+const actorId = '111111111111111111';
+const button = `/api/guilds/${guildId}/custom-buttons/5`;
+const menu = `/api/guilds/${guildId}/custom-selects/6`;
+
+describe('custom actions: grupos e categorias de cargos referenciados', () => {
+  let server: Server;
+  let origin = '';
+  const database = {
+    roleGroups: { list: vi.fn() },
+    roleGroupCategories: { list: vi.fn() },
+    templates: { get: vi.fn() },
+    customActionsConfig: { saveButton: vi.fn(), saveSelect: vi.fn() },
+  };
+  const discord = { listRoles: vi.fn(), listChannels: vi.fn(), listVoiceChannels: vi.fn() };
+
+  const put = (path: string, body: unknown) => fetch(`${origin}${path}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: siteUrl }, body: JSON.stringify(body),
+  });
+  const buttonBody = (...functions: unknown[]) => ({ expectedVersion: 1, functions });
+
+  beforeEach(async () => {
+    database.roleGroups.list.mockReset().mockResolvedValue([{ id: 3, name: 'Vermelho' }]);
+    database.roleGroupCategories.list.mockReset().mockResolvedValue([{ id: 1, name: 'Cores' }]);
+    database.customActionsConfig.saveButton.mockReset().mockResolvedValue({ ok: true, version: 2 });
+    database.customActionsConfig.saveSelect.mockReset().mockResolvedValue({ ok: true, version: 2 });
+    for (const fn of Object.values(discord)) fn.mockReset();
+    const api = createCustomActionsApi(
+      readSiteConfig(environment),
+      { getAuthorizedGuild: (_req: IncomingMessage, _id: string) => ({ status: 'ok', discordId: actorId }) } as never,
+      database as never,
+      discord as never,
+    );
+    server = createServer((req, res) => {
+      if (!api.handle(req, res, (req.url ?? '').split('?')[0] ?? '')) res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected local HTTP server.');
+    origin = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  });
+
+  it('salva um botão que usa grupo e categoria que existem no servidor, sem consultar o Discord', async () => {
+    const functions = [
+      { type: 'remove_role_category', config: { categoryId: 1 } },
+      { type: 'add_role_group', config: { groupId: 3 } },
+    ];
+    const response = await put(button, buttonBody(...functions));
+    expect(response.status).toBe(200);
+    expect(database.customActionsConfig.saveButton).toHaveBeenCalledWith(expect.objectContaining({ guildId, id: 5, functions }));
+    expect(discord.listRoles).not.toHaveBeenCalled();
+  });
+
+  it('recusa grupo ou categoria que não existe neste servidor', async () => {
+    for (const fn of [
+      { type: 'add_role_group', config: { groupId: 99 } },
+      { type: 'remove_role_group', config: { groupId: 99 } },
+      { type: 'add_role_category', config: { categoryId: 99 } },
+      { type: 'remove_role_category', config: { categoryId: 99 } },
+    ]) {
+      const response = await put(button, buttonBody(fn));
+      expect([response.status, await response.json()], fn.type).toEqual([422, { error: 'invalid_reference' }]);
+    }
+    expect(database.customActionsConfig.saveButton).not.toHaveBeenCalled();
+  });
+
+  it('recusa id mal formado antes de consultar o banco', async () => {
+    for (const config of [{ groupId: '3' }, { groupId: 0 }, { groupId: 1.5 }, {}, { categoryId: 3 }]) {
+      const response = await put(button, buttonBody({ type: 'add_role_group', config }));
+      expect([response.status, await response.json()]).toEqual([422, { error: 'invalid_functions' }]);
+    }
+    expect(database.roleGroups.list).not.toHaveBeenCalled();
+  });
+
+  it('confere também as funções das opções de um menu', async () => {
+    const options = (groupId: number) => ({ expectedVersion: 1, keepSelection: false, options: [
+      { key: 'k1abc234', label: 'Vermelho', functions: [{ type: 'add_role_group', config: { groupId } }] },
+    ] });
+    const ok = await put(menu, options(3));
+    const bad = await put(menu, options(77));
+    expect([ok.status, bad.status]).toEqual([200, 422]);
+  });
+});

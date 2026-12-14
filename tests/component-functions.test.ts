@@ -6,6 +6,7 @@ import {
   runComponentFunctions,
   type ComponentFunctionDeps,
   type CustomFunction,
+  type RoleGroupInfo,
 } from '../apps/bot/src/infrastructure/discord/messages/componentFunctions.js';
 
 vi.mock('#bot/infrastructure/logging/logger.js', () => ({ log: vi.fn() }));
@@ -22,6 +23,8 @@ const ROLE_B = '300000000000000002';
 const ROLE_MANAGED = '300000000000000004';
 const ROLE_ABOVE_BOT = '300000000000000005';
 const ROLE_GONE = '300000000000000006';
+const ROLE_C = '300000000000000007';
+const ROLE_D = '300000000000000008';
 
 const simpleTemplate: MessageTemplate = { content: 'Olá!', embeds: [], components: [] };
 const templates: Record<string, MessageTemplate> = { ok: simpleTemplate };
@@ -98,8 +101,9 @@ function makeInteraction(guild: ReturnType<typeof makeGuild>, overrides: { defer
   };
 }
 
-function makeDeps(): ComponentFunctionDeps {
+function makeDeps(groups: readonly RoleGroupInfo[] = []): ComponentFunctionDeps {
   return {
+    getRoleGroups: vi.fn(async (_guildId: string) => groups),
     getTemplate: vi.fn(async (_guildId: string, name: string) => {
       const content = templates[name];
       return content === undefined ? null : { content };
@@ -111,8 +115,9 @@ function makeDeps(): ComponentFunctionDeps {
 async function run(
   interaction: ReturnType<typeof makeInteraction>,
   functions: readonly CustomFunction[],
+  groups: readonly RoleGroupInfo[] = [],
 ): Promise<void> {
-  await runComponentFunctions(interaction as never, functions, makeDeps());
+  await runComponentFunctions(interaction as never, functions, makeDeps(groups));
 }
 
 /** Texto de cada followUp enviado. */
@@ -435,5 +440,158 @@ describe('runComponentFunctions', () => {
     for (const payload of payloads) {
       expect(payload).toEqual(expect.objectContaining({ allowedMentions: { parse: [] } }));
     }
+  });
+});
+
+describe('grupos e categorias de cargos', () => {
+  const warm = { id: 1, categoryId: 10, roleIds: [ROLE_A, ROLE_B] };
+  const cold = { id: 2, categoryId: 10, roleIds: [ROLE_B, ROLE_C] };
+  const loose = { id: 3, categoryId: null, roleIds: [ROLE_D] };
+  const groups: RoleGroupInfo[] = [warm, cold, loose];
+  const allRoles = [role(ROLE_A), role(ROLE_B), role(ROLE_C), role(ROLE_D)];
+  const ids = (call: unknown) => (call as Array<{ id: string }>).map((item) => item.id).sort();
+
+  it('add_role_group gives every role of the group read right now', async () => {
+    const member = makeMember([]);
+    const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+    await run(interaction, [{ type: 'add_role_group', config: { groupId: 1 } }], groups);
+    expect(ids(vi.mocked(member.roles.add).mock.calls[0]?.[0])).toEqual([ROLE_A, ROLE_B]);
+    expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  it('remove_role_group takes only the group roles the member has, leaving the others alone', async () => {
+    const member = makeMember([role(ROLE_B), role(ROLE_C), role(ROLE_D)]);
+    const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+    await run(interaction, [{ type: 'remove_role_group', config: { groupId: 1 } }], groups);
+    expect(ids(vi.mocked(member.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_B]);
+    expect(member.roles.add).not.toHaveBeenCalled();
+  });
+
+  it('remove_role_group does nothing when the member has none of the roles', async () => {
+    const member = makeMember([role(ROLE_D)]);
+    const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+    await run(interaction, [{ type: 'remove_role_group', config: { groupId: 1 } }], groups);
+    expect(member.roles.remove).not.toHaveBeenCalled();
+    expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  it('category functions cover the roles of every group of the category, without repeating', async () => {
+    const adding = makeMember([]);
+    await run(makeInteraction(makeGuild({ roles: allRoles, member: adding })), [{ type: 'add_role_category', config: { categoryId: 10 } }], groups);
+    expect(ids(vi.mocked(adding.roles.add).mock.calls[0]?.[0])).toEqual([ROLE_A, ROLE_B, ROLE_C]);
+
+    const removing = makeMember([role(ROLE_A), role(ROLE_C), role(ROLE_D)]);
+    await run(makeInteraction(makeGuild({ roles: allRoles, member: removing })), [{ type: 'remove_role_category', config: { categoryId: 10 } }], groups);
+    expect(ids(vi.mocked(removing.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_A, ROLE_C]);
+  });
+
+  it('reports a group or category that no longer exists, and still runs the next function', async () => {
+    const member = makeMember([]);
+    const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+    await run(interaction, [
+      { type: 'add_role_group', config: { groupId: 99 } },
+      { type: 'add_role_category', config: { categoryId: 98 } },
+      { type: 'add_roles', config: { roleIds: [ROLE_D] } },
+    ], groups);
+    expect(followUpContents(interaction)).toEqual(['[search] O grupo de cargos desta ação não existe mais.']);
+    expect(member.roles.add).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: ROLE_D })]);
+  });
+
+  it('reports an incomplete configuration without reading the groups', async () => {
+    const interaction = makeInteraction(makeGuild({ roles: allRoles, member: makeMember([]) }));
+    await run(interaction, [{ type: 'add_role_group', config: { groupId: null } }, { type: 'remove_role_category', config: { categoryId: 'x' } }], groups);
+    expect(followUpContents(interaction)).toEqual(['[ops] Esta ação está incompleta. Revise a configuração no painel.']);
+  });
+
+  describe('trava global: o cargo dado na execução nunca é tirado na mesma execução', () => {
+    it('add first, remove the category after: the added role stays and the others go', async () => {
+      const member = makeMember([role(ROLE_A), role(ROLE_C)]);
+      const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+      await run(interaction, [
+        { type: 'add_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'remove_role_category', config: { categoryId: 10 } },
+      ], groups);
+      expect(ids(vi.mocked(member.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_C]);
+      expect(ids(vi.mocked(member.roles.add).mock.calls[0]?.[0])).toEqual([ROLE_A]);
+    });
+
+    it('remove first, add after: the intended order still works', async () => {
+      const member = makeMember([role(ROLE_A), role(ROLE_C)]);
+      const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+      await run(interaction, [
+        { type: 'remove_role_category', config: { categoryId: 10 } },
+        { type: 'add_roles', config: { roleIds: [ROLE_B] } },
+      ], groups);
+      expect(ids(vi.mocked(member.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_A, ROLE_C]);
+      expect(ids(vi.mocked(member.roles.add).mock.calls[0]?.[0])).toEqual([ROLE_B]);
+    });
+
+    it('protects a role the member already had when an add function names it', async () => {
+      const member = makeMember([role(ROLE_A), role(ROLE_B)]);
+      const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+      await run(interaction, [
+        { type: 'add_role_group', config: { groupId: 1 } },
+        { type: 'remove_role_group', config: { groupId: 1 } },
+      ], groups);
+      expect(member.roles.remove).not.toHaveBeenCalled();
+    });
+
+    it('applies to remove_roles, toggle_roles and set_roles too', async () => {
+      const removing = makeMember([role(ROLE_A)]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member: removing })), [
+        { type: 'add_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'remove_roles', config: { roleIds: [ROLE_A] } },
+      ]);
+      expect(removing.roles.remove).not.toHaveBeenCalled();
+
+      const toggling = makeMember([role(ROLE_A)]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member: toggling })), [
+        { type: 'add_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'toggle_roles', config: { roleIds: [ROLE_A] } },
+      ]);
+      expect(toggling.roles.remove).not.toHaveBeenCalled();
+
+      const setting = makeMember([role(ROLE_A), role(ROLE_B)]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member: setting })), [
+        { type: 'add_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'set_roles', config: { roleIds: [ROLE_C] } },
+      ]);
+      expect(ids(vi.mocked(setting.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_B]);
+    });
+
+    it('protects what toggle_roles gives from a later removal, and what set_roles keeps', async () => {
+      const toggled = makeMember([]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member: toggled })), [
+        { type: 'toggle_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'remove_roles', config: { roleIds: [ROLE_A] } },
+      ]);
+      expect(toggled.roles.remove).not.toHaveBeenCalled();
+      expect(toggled.roles.add).toHaveBeenCalledOnce();
+
+      const kept = makeMember([role(ROLE_A)]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member: kept })), [
+        { type: 'set_roles', config: { roleIds: [ROLE_A] } },
+        { type: 'remove_role_group', config: { groupId: 1 } },
+      ], groups);
+      expect(kept.roles.remove).not.toHaveBeenCalled();
+    });
+
+    it('does not carry over to another click: the same role can be removed later', async () => {
+      const member = makeMember([role(ROLE_A)]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member })), [{ type: 'add_roles', config: { roleIds: [ROLE_A] } }]);
+      await run(makeInteraction(makeGuild({ roles: allRoles, member })), [{ type: 'remove_role_group', config: { groupId: 1 } }], groups);
+      expect(ids(vi.mocked(member.roles.remove).mock.calls[0]?.[0])).toEqual([ROLE_A]);
+    });
+
+    it('a failed add still protects its roles, so a bad run never strips what it tried to give', async () => {
+      const member = makeMember([role(ROLE_A)]);
+      vi.mocked(member.roles.add).mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 50013 }));
+      const interaction = makeInteraction(makeGuild({ roles: allRoles, member }));
+      await run(interaction, [
+        { type: 'add_roles', config: { roleIds: [ROLE_B] } },
+        { type: 'remove_role_group', config: { groupId: 1 } },
+      ], groups);
+      expect(member.roles.remove).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: ROLE_A })]);
+    });
   });
 });

@@ -42,6 +42,8 @@ apps/bot/src/
 │   │   │   ├── componentRouter.ts
 │   │   │   ├── deliveryPoller.ts
 │   │   │   └── toCommandReply.ts
+│   │   ├── roles/
+│   │   │   └── rolePresetImporter.ts
 │   │   └── identity.ts
 │   ├── images/
 │   └── logging/

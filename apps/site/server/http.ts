@@ -5,6 +5,7 @@ import { createAuth } from './auth.js';
 import { databaseSessionStore, fileSessionStore, memorySessionStore } from './session-store.js';
 import { createDiscordBot } from './discord.js';
 import { createRoleGroupsApi } from './role-groups.js';
+import { createRolePresetsApi } from './role-presets.js';
 import { createCustomActionsApi } from './custom-actions.js';
 import { createLogsApi } from './logs.js';
 import { createMemberEventsApi } from './member-events.js';
@@ -109,6 +110,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   const templatesApi = createTemplatesApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
+  const rolePresetsApi = createRolePresetsApi(config, auth, database, discord);
   const customActionsApi = createCustomActionsApi(config, auth, database, discord);
   const memberEventsApi = createMemberEventsApi(config, auth, database, discord);
   const autoRoleApi = createAutoRoleApi(config, auth, database, discord);
@@ -133,6 +135,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     if (templatesApi.handle(req, res, path, search)) return;
     if (guildApi.handle(req, res, path)) return;
     if (roleGroupsApi.handle(req, res, path)) return;
+    if (rolePresetsApi.handle(req, res, path)) return;
     if (customActionsApi.handle(req, res, path)) return;
     if (memberEventsApi.handle(req, res, path)) return;
     if (autoRoleApi.handle(req, res, path)) return;

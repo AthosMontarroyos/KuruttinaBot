@@ -43,6 +43,7 @@ describe('app runner', () => {
       'packages/command-catalog',
       'packages/database',
       'packages/message-templates',
+      'packages/role-presets',
     ]);
     expect(rootPkg.scripts.dev).toBe('node scripts/run.mjs dev');
     expect(rootPkg.scripts.build).toBe('node scripts/run.mjs build');

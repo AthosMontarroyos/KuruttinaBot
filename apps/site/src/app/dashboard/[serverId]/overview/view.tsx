@@ -13,10 +13,10 @@ const periods: Period[] = [7, 30, 90];
 /** Cada célula: divisórias finas entre colunas no celular (2 colunas) e no desktop (5 colunas). */
 const numberCells: { key: 'roles' | 'categories' | 'members' | 'channels' | 'voice'; label: string; className: string }[] = [
   { key: 'roles', label: 'Cargos', className: '' },
-  { key: 'categories', label: 'Categorias', className: 'border-l pl-4 min-[701px]:pl-7' },
-  { key: 'members', label: 'Membros', className: 'max-[700px]:border-t min-[701px]:border-l min-[701px]:pl-7' },
-  { key: 'channels', label: 'Canais de texto', className: 'border-l pl-4 min-[701px]:pl-7 max-[700px]:border-t' },
-  { key: 'voice', label: 'Canais de voz', className: 'max-[700px]:col-span-2 max-[700px]:border-t min-[701px]:border-l min-[701px]:pl-7' },
+  { key: 'categories', label: 'Categorias', className: 'border-l pl-4 min-[701px]:pl-6' },
+  { key: 'members', label: 'Membros', className: 'max-[700px]:border-t min-[701px]:border-l min-[701px]:pl-6' },
+  { key: 'channels', label: 'Canais de texto', className: 'border-l pl-4 min-[701px]:pl-6 max-[700px]:border-t' },
+  { key: 'voice', label: 'Canais de voz', className: 'max-[700px]:col-span-2 max-[700px]:border-t min-[701px]:border-l min-[701px]:pl-6' },
 ];
 
 function initials(name: string): string {
@@ -74,19 +74,19 @@ function OverviewView({ guild }: { guild: Guild }) {
   }
 
   return (
-    <div className="flex flex-col gap-7 min-[701px]:gap-9">
-      <h1 className={`${displayClass} text-[44px] leading-none min-[701px]:text-[clamp(64px,4.4vw,88px)]`}>Visão geral</h1>
+    <div className="flex flex-col gap-7">
+      <h1 className={`${displayClass} text-[44px] leading-none`}>Visão geral</h1>
 
-      <div className="flex items-center gap-4 min-[701px]:gap-6">
+      <div className="flex items-center gap-4 min-[701px]:gap-5">
         {guild.iconUrl ? (
-          <img className="size-[72px] shrink-0 rounded-full object-cover min-[701px]:size-24" src={guild.iconUrl} alt="" width={96} height={96} />
+          <img className="size-[72px] shrink-0 rounded-full object-cover" src={guild.iconUrl} alt="" width={72} height={72} />
         ) : (
-          <span aria-hidden="true" className="flex size-[72px] shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[30px] font-semibold text-muted min-[701px]:size-24 min-[701px]:text-[40px]">
+          <span aria-hidden="true" className="flex size-[72px] shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[30px] font-semibold text-muted">
             {initials(guild.name)}
           </span>
         )}
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <h2 className={`${displayClass} text-[30px] leading-[1.05] text-text min-[701px]:text-[clamp(44px,3vw,60px)]`}>{guild.name}</h2>
+          <h2 className={`${displayClass} text-[30px] leading-[1.05] text-text min-[701px]:text-[32px]`}>{guild.name}</h2>
           <span className="font-mono text-xs text-subtle break-all">{guild.id}</span>
           <button
             className="-ml-3 inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-muted hover:bg-surface hover:text-text"
@@ -104,18 +104,18 @@ function OverviewView({ guild }: { guild: Guild }) {
 
       <dl className="grid grid-cols-2 border-y border-border min-[701px]:grid-cols-5">
         {numberCells.map((cell) => (
-          <div key={cell.key} className={`min-w-0 border-border py-[18px] min-[701px]:py-7 ${cell.className}`}>
+          <div key={cell.key} className={`min-w-0 border-border py-[18px] min-[701px]:py-[22px] ${cell.className}`}>
             <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{cell.label}</dt>
-            <dd className={`mt-2 ${displayClass} text-[44px] leading-none min-[701px]:text-[clamp(56px,3.9vw,76px)]`}>{numberText(cell.key)}</dd>
+            <dd className={`mt-2 ${displayClass} text-[44px] leading-none min-[701px]:text-[40px]`}>{numberText(cell.key)}</dd>
           </div>
         ))}
       </dl>
 
-      <section aria-label="Entradas e saídas" className="flex flex-col gap-[18px]">
+      <section aria-label="Entradas e saídas" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-col gap-2.5">
-            <h2 className="text-[22px] min-[1101px]:text-[clamp(22px,1.5vw,28px)] font-semibold">Entradas e saídas</h2>
-            <div className="flex items-center gap-5 text-sm text-muted">
+            <h2 className="text-[22px] font-semibold min-[701px]:text-lg">Entradas e saídas</h2>
+            <div className="flex items-center gap-[18px] text-[13px] text-muted min-[701px]:text-[13px]">
               <span className="inline-flex items-center gap-2">
                 <svg width="28" height="8" viewBox="0 0 28 8" aria-hidden="true" className="text-text">
                   <line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />
@@ -134,7 +134,7 @@ function OverviewView({ guild }: { guild: Guild }) {
             {periods.map((option) => (
               <button
                 key={option}
-                className={`min-h-9 rounded-lg px-3.5 text-sm font-medium ${period === option ? 'bg-surface font-semibold text-text' : 'text-muted hover:text-text'}`}
+                className={`min-h-9 rounded-lg px-3.5 text-sm font-medium min-[701px]:min-h-8 min-[701px]:px-3 min-[701px]:text-[13px] ${period === option ? 'bg-surface font-semibold text-text' : 'text-muted hover:text-text'}`}
                 type="button"
                 aria-pressed={period === option}
                 onClick={() => setPeriod(option)}
@@ -145,14 +145,14 @@ function OverviewView({ guild }: { guild: Guild }) {
           </div>
         </div>
 
-        <div role="img" aria-label="Gráfico de entradas e saídas do servidor, ainda sem dados" className="relative h-[220px] overflow-hidden rounded-xl border border-border min-[701px]:h-[320px]">
+        <div role="img" aria-label="Gráfico de entradas e saídas do servidor, ainda sem dados" className="relative h-[220px] overflow-hidden rounded-xl border border-border min-[701px]:h-[260px]">
           <svg viewBox="0 0 800 280" preserveAspectRatio="none" fill="none" strokeWidth={1} aria-hidden="true" className="absolute inset-0 size-full">
             {[20, 80, 140, 200].map((y) => (
               <line key={y} x1="0" y1={y} x2="800" y2={y} vectorEffect="non-scaling-stroke" className="stroke-border" />
             ))}
             <line x1="0" y1="260" x2="800" y2="260" vectorEffect="non-scaling-stroke" className="stroke-control" />
           </svg>
-          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[15px] leading-[1.45] text-muted">
+          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[15px] leading-[1.45] min-[701px]:text-sm text-muted">
             <span className="rounded-lg bg-background px-3.5 py-1.5">Os dados de entrada e saída do servidor aparecerão aqui.</span>
           </div>
         </div>

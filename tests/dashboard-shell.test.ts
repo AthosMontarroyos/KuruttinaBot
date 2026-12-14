@@ -6,8 +6,8 @@ const read = (path: string): Promise<string> => readFile(new URL(`../apps/site/s
 describe('server dashboard grid', () => {
   it('shares the column width and the content inset between the top bar and the sidebar', async () => {
     const [shell, topBar, page] = await Promise.all([read('components/dashboard/shell.ts'), read('components/ServerTopBar.tsx'), read('app/dashboard/[serverId]/page.tsx')]);
-    expect(shell).toContain('min-[701px]:w-[264px] min-[1101px]:w-[clamp(264px,18vw,340px)]');
-    expect(shell).toContain('min-[701px]:px-12');
+    expect(shell).toContain('min-[701px]:w-[var(--sidebar-w,224px)]');
+    expect(shell).toContain('min-[701px]:px-10');
     for (const source of [topBar, page]) {
       expect(source).toContain('serverColumnWidth');
       expect(source).toContain("components/dashboard/shell'".replace('components/', source === topBar ? './' : '../../../components/'));
@@ -27,5 +27,22 @@ describe('server dashboard grid', () => {
     for (const control of ['<LanguageIndicator fixed />', '<ThemeToggle fixed />', 'fixed />']) expect(topBar).toContain(control);
     expect(topBar).toContain('min-[701px]:sticky');
     expect(page).toContain('min-[701px]:sticky');
+  });
+
+  it('keeps the panel at one size on any screen width: no vw or clamp in the panel files', async () => {
+    const files = ['components/dashboard/shell.ts', 'components/ServerTopBar.tsx', 'app/dashboard/page.tsx', 'app/dashboard/[serverId]/page.tsx', 'app/dashboard/[serverId]/overview/view.tsx'];
+    for (const file of files) {
+      const source = await read(file);
+      expect(source, file).not.toMatch(/\d(?:\.\d+)?vw\b/);
+      expect(source, file).not.toContain('clamp(');
+    }
+  });
+
+  it('lets the user drag the sidebar edge and collapse it to icons', async () => {
+    const page = await read('app/dashboard/[serverId]/page.tsx');
+    expect(page).toContain('role="separator"');
+    expect(page).toContain('aria-valuenow');
+    expect(page).toContain('Recolher a barra lateral');
+    expect(page).toContain('Expandir a barra lateral');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Session } from '../../../lib/session';
 import { GuildIdProvider } from '../../../lib/guild-context';
 import { OverviewView } from './overview/view';
@@ -10,8 +10,9 @@ import { LogsView } from './logs/view';
 import { MemberEventsView } from './member-events/view';
 import { primaryButton, outlineButton, StatusSkeleton, Message } from '../ui';
 import { sectionIcons, type SectionId } from '../../../components/dashboard/section-icons';
-import { CheckIcon, ChevronDownIcon } from '../../../components/icons';
+import { CheckIcon, ChevronDownIcon, ChevronsIcon } from '../../../components/icons';
 import { serverColumnWidth, serverContentInset, serverHeaderHeight } from '../../../components/dashboard/shell';
+import { SIDEBAR_COMPACT, SIDEBAR_MAX, SIDEBAR_SNAP, stepSidebarWidth, useSidebar } from '../../../lib/sidebar';
 
 type Section = SectionId;
 
@@ -41,6 +42,8 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
   const [menuOpen, setMenuOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const pickerButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebar = useSidebar();
+  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
     if (session && !session.authenticated) location.replace('/login');
@@ -101,6 +104,34 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
     }
   }
 
+  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { startX: event.clientX, startWidth: sidebar.width };
+  }
+
+  function moveDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (drag) sidebar.setWidth(drag.startWidth + event.clientX - drag.startX);
+  }
+
+  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    dragRef.current = null;
+    sidebar.commit();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  function handleSeparatorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'ArrowLeft') sidebar.setWidth(stepSidebarWidth(sidebar.width, -1));
+    else if (event.key === 'ArrowRight') sidebar.setWidth(stepSidebarWidth(sidebar.width, 1));
+    else if (event.key === 'Home') sidebar.setWidth(SIDEBAR_SNAP - 1);
+    else if (event.key === 'End') sidebar.setWidth(SIDEBAR_MAX);
+    else if (event.key === 'Enter') sidebar.toggle();
+    else return;
+    sidebar.commit();
+    event.preventDefault();
+  }
+
   return (
     <div className="flex flex-1 flex-col min-[701px]:flex-row">
       <div ref={pickerRef} className="relative shrink-0 border-b border-border p-3 min-[701px]:hidden" onKeyDown={handlePickerKeyDown}>
@@ -149,33 +180,65 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
         ) : null}
       </div>
 
-      <aside className={`hidden shrink-0 overflow-y-auto border-r border-border px-4 py-6 min-[701px]:sticky min-[701px]:flex min-[701px]:flex-col min-[701px]:self-start ${serverColumnWidth}`} style={{ top: serverHeaderHeight, height: `calc(100dvh - ${serverHeaderHeight})` }}>
-        <nav aria-label="Seções do servidor" className="flex flex-col">
-          {sectionGroups.map((group, index) => (
-            <div key={group.label} role="group" aria-label={group.label} className={`flex flex-col gap-1 ${index > 0 ? 'mt-7' : ''}`}>
-              <h2 className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{group.label}</h2>
-              {group.items.map((item) => {
-                const Icon = sectionIcons[item.id];
-                const active = item.id === section;
-                return (
-                  <button
-                    key={item.id}
-                    className={`flex min-h-11 min-[1101px]:min-h-[clamp(44px,3vw,54px)] w-full items-center gap-3 rounded-[10px] border-0 px-3 text-left text-[15px] min-[1101px]:text-[clamp(15px,1vw,19px)] font-medium ${active ? 'bg-surface font-semibold text-text' : 'bg-transparent text-muted hover:text-text'}`}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => setSection(item.id)}
-                  >
-                    <Icon className="size-5 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-      </aside>
+      <div className={`relative hidden shrink-0 min-[701px]:sticky min-[701px]:block min-[701px]:self-start ${serverColumnWidth}`} style={{ top: serverHeaderHeight, height: `calc(100dvh - ${serverHeaderHeight})` }}>
+        <aside className={`flex h-full flex-col overflow-y-auto border-r border-border py-5 ${sidebar.compact ? 'items-center px-2.5' : 'px-3'}`}>
+          <nav aria-label="Seções do servidor" className="flex flex-col">
+            {sectionGroups.map((group, index) => (
+              <div key={group.label} role="group" aria-label={group.label} className={`flex flex-col gap-1 ${index > 0 ? (sidebar.compact ? 'mt-3 border-t border-border pt-3' : 'mt-[22px]') : ''}`}>
+                {sidebar.compact ? null : <h2 className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle">{group.label}</h2>}
+                {group.items.map((item) => {
+                  const Icon = sectionIcons[item.id];
+                  const active = item.id === section;
+                  return (
+                    <button
+                      key={item.id}
+                      className={`flex min-h-[38px] items-center rounded-lg border-0 text-left text-sm font-medium ${sidebar.compact ? 'w-11 justify-center px-0' : 'w-full gap-3 px-2.5'} ${active ? 'bg-surface font-semibold text-text' : 'bg-transparent text-muted hover:text-text'}`}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={sidebar.compact ? item.label : undefined}
+                      title={sidebar.compact ? item.label : undefined}
+                      onClick={() => setSection(item.id)}
+                    >
+                      <Icon className="size-[18px] shrink-0" />
+                      {sidebar.compact ? null : <span>{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+          <button
+            className={`mt-auto flex min-h-[38px] items-center rounded-lg border-0 bg-transparent text-sm font-medium text-muted hover:bg-surface hover:text-text ${sidebar.compact ? 'w-11 justify-center px-0' : 'w-full gap-2.5 px-2.5'}`}
+            type="button"
+            aria-label={sidebar.compact ? 'Expandir a barra lateral' : 'Recolher a barra lateral'}
+            title={sidebar.compact ? 'Expandir' : undefined}
+            onClick={sidebar.toggle}
+          >
+            <ChevronsIcon className="size-[18px] shrink-0" direction={sidebar.compact ? 'right' : 'left'} />
+            {sidebar.compact ? null : <span>Recolher</span>}
+          </button>
+        </aside>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar a barra lateral: arraste ou use as setas"
+          aria-valuenow={sidebar.width}
+          aria-valuemin={SIDEBAR_COMPACT}
+          aria-valuemax={SIDEBAR_MAX}
+          tabIndex={0}
+          className="group absolute inset-y-0 -right-[7px] z-10 flex w-[14px] cursor-col-resize touch-none items-center justify-center"
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onDoubleClick={sidebar.toggle}
+          onKeyDown={handleSeparatorKeyDown}
+        >
+          <span aria-hidden="true" className="h-11 w-1 rounded-sm bg-control opacity-75 group-hover:bg-text group-hover:opacity-100 group-focus-visible:bg-text group-focus-visible:opacity-100" />
+        </div>
+      </div>
 
-      <main id="conteudo" className={`flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-5 py-8 ${serverContentInset}`}>
+      <main id="conteudo" className={`flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-5 py-8 min-[701px]:pt-10 min-[701px]:pb-12 ${serverContentInset}`}>
         <GuildIdProvider guildId={guild.id} name={guild.name} iconUrl={guild.iconUrl}>
           {section === 'overview' ? (
             <OverviewView guild={guild} />

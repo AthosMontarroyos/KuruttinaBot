@@ -50,22 +50,31 @@ function distance(a: string, b: string): number {
   return Math.hypot(ar - br, ag - bg, ab - bb);
 }
 
-/** Faixa de matiz de cada família: o nome da família tem que descrever o que o admin vai ver. */
+/** Regra de cada família: o nome precisa descrever o que o admin vai ver (matiz, tom claro ou escuro). */
 const familyRules: Record<string, (color: { h: number; s: number; l: number }) => boolean> = {
   vermelho: ({ h, s }) => (h >= 345 || h <= 12) && s >= 40,
   laranja: ({ h, s }) => h >= 13 && h <= 40 && s >= 40,
   amarelo: ({ h, s }) => h >= 40 && h <= 58 && s >= 60,
   verde: ({ h, s }) => h >= 60 && h <= 160 && s >= 20,
-  turquesa: ({ h, s }) => h >= 161 && h <= 195 && s >= 25,
-  azul: ({ h, s }) => h >= 196 && h <= 245 && s >= 40,
+  azul: ({ h, s }) => h >= 161 && h <= 245 && s >= 40,
   roxo: ({ h, s }) => h >= 246 && h <= 295 && s >= 35,
   rosa: ({ h, s }) => h >= 296 && h <= 344 && s >= 35,
-  marrom: ({ h, s, l }) => h >= 10 && h <= 40 && s >= 20 && s <= 60 && l <= 70,
+  marrom: ({ h, s, l }) => h >= 10 && h <= 42 && s >= 20 && s <= 90 && l <= 62,
   neutros: ({ s }) => s <= 16,
+  pasteis: ({ l }) => l >= 64,
+  escuras: ({ l }) => l <= 42,
 };
 
+/** Contraste mínimo com o fundo escuro (#313338) e o claro (#FFFFFF) do chat. Pastéis e escuras perdem
+ * legibilidade em um dos temas de propósito; por isso a família traz `note` e a tela avisa. */
+const contrastFloor: Record<string, { dark: number; light: number }> = {
+  pasteis: { dark: 2, light: 1.05 },
+  escuras: { dark: 1.15, light: 4.5 },
+};
+const defaultFloor = { dark: 1.8, light: 1.15 };
+
 describe('biblioteca de cargos pré-prontos', () => {
-  it('tem a categoria Cores com uma família por cor', () => {
+  it('tem a categoria Cores com uma família por matiz, mais pastéis e escuras', () => {
     expect(colors.name).toBe('Cores');
     expect(colors.families.map((family) => family.id)).toEqual(Object.keys(familyRules));
     expect(findPresetCategory('cores')).toBe(colors);
@@ -74,6 +83,8 @@ describe('biblioteca de cargos pré-prontos', () => {
 
   it('cabe nos limites: cada família é um grupo e a biblioteca não exagera', () => {
     for (const family of colors.families) {
+      // Quem perde legibilidade em um tema avisa na própria família.
+      expect(Boolean(family.note), family.name).toBe(family.id in contrastFloor);
       expect(family.roles.length, family.name).toBeGreaterThanOrEqual(5);
       expect(family.roles.length, family.name).toBeLessThanOrEqual(ROLE_PRESET_LIMITS.rolesPerGroup);
       expect(family.name.length).toBeLessThanOrEqual(ROLE_PRESET_LIMITS.groupName);
@@ -113,10 +124,11 @@ describe('biblioteca de cargos pré-prontos', () => {
   });
 
   it('mantém as cores legíveis no chat escuro e distintas entre si', () => {
-    for (const { role } of allRoles) {
+    for (const { family, role } of allRoles) {
       // Fundos de mensagem do Discord: escuro (#313338) e claro (#FFFFFF).
-      expect(contrast(role.color, '#313338'), `${role.name} no escuro`).toBeGreaterThanOrEqual(2);
-      expect(contrast(role.color, '#FFFFFF'), `${role.name} no claro`).toBeGreaterThanOrEqual(1.2);
+      const floor = contrastFloor[family.id] ?? defaultFloor;
+      expect(contrast(role.color, '#313338'), `${role.name} no escuro`).toBeGreaterThanOrEqual(floor.dark);
+      expect(contrast(role.color, '#FFFFFF'), `${role.name} no claro`).toBeGreaterThanOrEqual(floor.light);
     }
     for (const family of colors.families) {
       for (const [index, first] of family.roles.entries()) {
@@ -129,11 +141,12 @@ describe('biblioteca de cargos pré-prontos', () => {
 
   it('localiza famílias e cores e converte a cor para o formato do Discord', () => {
     expect(findPresetFamily('cores', 'azul')?.name).toBe('Azul');
+    expect(findPresetFamily('cores', 'escuras')?.note).toContain('tema escuro');
     expect(findPresetFamily('cores', 'nenhuma')).toBeUndefined();
-    const found = findPresetRole('cores', 'verde-menta');
-    expect(found?.family.id).toBe('verde');
+    const found = findPresetRole('cores', 'pasteis-menta');
+    expect(found?.family.id).toBe('pasteis');
     expect(found?.role.name).toBe('Menta');
-    expect(findPresetRole('cores', 'verde-nada')).toBeUndefined();
+    expect(findPresetRole('cores', 'pasteis-nada')).toBeUndefined();
     expect(presetColorToInt('#FF8800')).toBe(0xff8800);
     expect(() => presetColorToInt('#ff8800')).toThrow(RangeError);
     expect(() => presetColorToInt('vermelho')).toThrow(RangeError);

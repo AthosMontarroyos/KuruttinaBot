@@ -1,8 +1,9 @@
 import type { Channel, Client, GuildTextBasedChannel, User } from 'discord.js';
-import { ACTION_VARIABLES, renderTemplate, type MessageTemplate } from '@kuruttina/message-templates';
+import { ACTION_VARIABLES, renderTemplate, validateWebhookIdentity, type MessageTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
+import { createWebhookSender, WebhookSendError } from './webhookSender.js';
 
 /** Pedido de entrega pendente, como devolvido por `database.deliveries.claimPending`. */
 interface PendingDelivery {
@@ -13,6 +14,8 @@ interface PendingDelivery {
   // Conteúdo avulso (teste do painel). Quando preenchido, substitui o template salvo.
   readonly content: unknown;
   readonly requestedBy: string;
+  // Envio por webhook (nome e foto só deste pedido); `null` envia como o próprio bot.
+  readonly webhook?: { readonly name: string; readonly avatarUrl: string | null } | null;
 }
 
 /** Porta mínima consumida pelo poller: a fila de entregas e a leitura de templates. */
@@ -36,6 +39,7 @@ const MISSING_PERMISSION = 'missing_permission';
 const SEND_FAILED = 'send_failed';
 const RENDER_FAILED = 'render_failed';
 const REQUESTER_NOT_FOUND = 'requester_not_found';
+const INVALID_WEBHOOK = 'invalid_webhook';
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
@@ -63,6 +67,7 @@ export function createDeliveryPoller(
   client: Client,
   database: DeliveryDatabasePort,
   intervalMs = 5000,
+  webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send'> = createWebhookSender(client),
 ): { stop(): void } {
   let stopped = false;
   let cycleRunning = false;
@@ -95,6 +100,14 @@ export function createDeliveryPoller(
       await fail(delivery, WRONG_GUILD);
       return;
     }
+
+    // A fila é entrada não confiável: o nome e a foto do webhook são validados de novo aqui.
+    const checked = delivery.webhook == null ? null : validateWebhookIdentity(delivery.webhook);
+    if (checked !== null && !checked.ok) {
+      await fail(delivery, INVALID_WEBHOOK);
+      return;
+    }
+    const identity = checked?.ok ? checked.value : null;
 
     let template: MessageTemplate;
     let requester: User | undefined;
@@ -143,9 +156,11 @@ export function createDeliveryPoller(
       : { ...reply, allowedMentions };
 
     try {
-      await channel.send(content);
+      if (identity === null) await channel.send(content);
+      else await webhooks.send(channel, content, identity);
     } catch (error) {
-      await fail(delivery, missingPermissionCode(error) ? MISSING_PERMISSION : SEND_FAILED);
+      if (error instanceof WebhookSendError) await fail(delivery, error.code);
+      else await fail(delivery, missingPermissionCode(error) ? MISSING_PERMISSION : SEND_FAILED);
       return;
     }
 

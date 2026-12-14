@@ -24,6 +24,8 @@ type MessageEditorProps = {
    * e a lista de linhas somem do modo visual. Componentes que já vieram no JSON seguem no modelo, só não aparecem aqui.
    */
   allowComponents?: boolean;
+  /** Aba aberta ao montar: `'send'` abre a aba Enviar (só vale com `sendPanel`). Padrão: a edição. */
+  initialPanel?: 'send';
 };
 
 /**
@@ -34,13 +36,13 @@ type MessageEditorProps = {
  *
  *     <MessageEditor key={name} initialJson={json} onChange={setJson} label="Mensagem de boas-vindas" />
  */
-function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true }: MessageEditorProps) {
+function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true, initialPanel }: MessageEditorProps) {
   const [initial] = useState(() => parseState(initialJson));
   const [mode, setMode] = useState<'visual' | 'json'>(initial ? 'visual' : 'json');
   const [state, setState] = useState<EditorState>(initial ?? { content: '', embeds: [], components: [] });
   const [rawJson, setRawJson] = useState(initialJson);
   const [modeError, setModeError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'variables' | 'send' | null>(null);
+  const [panel, setPanel] = useState<'variables' | 'send' | null>(initialPanel === 'send' && sendPanel ? 'send' : null);
 
   const update = (next: EditorState) => {
     setState(next);

@@ -27,9 +27,13 @@ Nos campos de texto do editor (mensagem, título, descrição, nome e valor de c
 - **Dados:** `guild-resources.tsx` (`GuildResourcesProvider`, dentro do `PreviewProvider`) busca cada lista uma vez por servidor, só quando é preciso (gatilho aberto ou menção no texto), em `/api/guilds/:guildId/channels|voice-channels|roles|emojis`.
 - **Notificação:** a menção só notifica quem o bot deixa (veja Entrada e saída). Cargo e canal aparecem destacados, mas o bot envia com `parse: []`, então cargo nunca é notificado; menção dentro de embed nunca notifica.
 
+## Enviar como webhook (14 de dezembro de 2026)
+
+A aba **Enviar** dos modelos (`SendPanel`, em `embeds/templates/TemplateModals.tsx`) tem o interruptor **Enviar como webhook**, com **Nome do webhook** e **Foto (link da imagem)**, a **Prévia do perfil** (a mensagem com o nome e a foto escolhidos, via `MessagePreview` com `profile`) e o aviso fixo de que o bot não gerencia a mensagem. Nome e foto valem só para aquele envio; Entrada e saída não tem essa opção. A foto só é carregada na prévia depois de passar na validação (`@kuruttina/message-templates/webhook`); antes disso a prévia mostra a inicial do nome. Regras, motivo e limites estão na [decisão](../decisions/message-templates.md). O atalho **Enviar** na tela de detalhe do modelo (ao lado de Ver JSON, Editar e Apagar) abre o editor já nessa aba (`initialPanel="send"` do `MessageEditor`). Desenho em "Painel do servidor": páginas Mensagens — Templates (detalhe do modelo e aba Enviar, claro, escuro e celular).
+
 ## Entrega no bot
 
-`deliveryPoller.ts` renderiza o template com `ACTION_VARIABLES` antes do `toCommandReply`. `actionValuesFor(guild, user?)` (`actionValues.ts`) converte objetos do discord.js em valores. A entrega pedida pelo painel não tem usuário disparando, então o bot (`client.user`) faz esse papel, igual ao preview. Uma ação com usuário real (entrada de membro, por exemplo) passa o membro como segundo argumento.
+`deliveryPoller.ts` renderiza o template com `ACTION_VARIABLES` antes do `toCommandReply`; com `webhook` no pedido, o envio passa por `webhookSender.ts`. `actionValuesFor(guild, user?)` (`actionValues.ts`) converte objetos do discord.js em valores. A entrega pedida pelo painel não tem usuário disparando, então o bot (`client.user`) faz esse papel, igual ao preview. Uma ação com usuário real (entrada de membro, por exemplo) passa o membro como segundo argumento.
 
 ## Entrada e saída de membros (1º de novembro de 2026)
 

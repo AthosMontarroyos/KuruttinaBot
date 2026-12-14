@@ -20,6 +20,8 @@ type TemplateErrorCode =
   | 'not_found'
   | 'invalid_name'
   | 'invalid_channel_id'
+  | 'invalid_webhook_name'
+  | 'invalid_webhook_avatar'
   | 'too_large'
   | 'validation'
   | 'duplicate'
@@ -45,6 +47,8 @@ async function parseError(response: Response): Promise<{ error: TemplateErrorCod
       'not_found',
       'invalid_name',
       'invalid_channel_id',
+      'invalid_webhook_name',
+      'invalid_webhook_avatar',
       'too_large',
       'validation',
       'duplicate',
@@ -123,11 +127,17 @@ async function moveTemplate(guildId: string, name: string, folderId: number | nu
   });
 }
 
-async function requestDelivery(guildId: string, name: string, channelId: string): Promise<ApiResult<{ ok: true }>> {
+/** `webhook` (opcional): envia por webhook com esse nome e foto, só neste pedido. */
+async function requestDelivery(
+  guildId: string,
+  name: string,
+  channelId: string,
+  webhook?: { name: string; avatarUrl: string | null },
+): Promise<ApiResult<{ ok: true }>> {
   return request(`${basePath(guildId)}/${encodeURIComponent(name)}/deliveries`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channelId }),
+    body: JSON.stringify(webhook ? { channelId, webhook } : { channelId }),
   });
 }
 

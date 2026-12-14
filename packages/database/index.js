@@ -220,7 +220,7 @@ export function createDatabase(config, environment, onError = () => {}) {
     // Fila de entrega de mensagens (etapa 1D); o bot consome sem filtro de servidor.
     deliveries: {
       /** Informe `templateName` (template salvo) ou `content` (mensagem avulsa de teste do painel), nunca os dois.
-       * @param {{guildId: string, channelId: string, templateName?: string, content?: unknown, requestedBy: string}} input */
+       * @param {{guildId: string, channelId: string, templateName?: string, content?: unknown, requestedBy: string, webhook?: {name: string, avatarUrl?: string|null}}} input */
       create: (input) => connection((client) => deliveries.create(client, input), 'create_delivery'),
       /** @param {number} [limit] */
       claimPending: (limit) => connection((client) => deliveries.claimPending(client, limit), 'claim_deliveries'),

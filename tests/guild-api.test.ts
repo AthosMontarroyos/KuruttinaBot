@@ -8,7 +8,7 @@ import { listCategories, listChannels as fetchChannels, listRoles } from '../app
 const environment = {
   SESSION_FILE: '',
   APP_ENV: 'production',
-  SITE_URL: 'https://kuruttina.athosmontarroyos.com',
+  SITE_URL: 'https://kuruttina.kurutta.dev',
   ASSETS_BASE_URL: 'https://assets.example.com/',
   DATABASE_URL: 'postgres://kuruttina_site:test-pw@db.internal:5432/kuruttina',
   DISCORD_BOT_TOKEN: 'secret-bot-token',

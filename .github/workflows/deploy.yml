@@ -1,10 +1,8 @@
 name: Publicar produção
 
 on:
-  workflow_run:
-    workflows: ["Quality"]
-    types: [completed]
-    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       ref:
@@ -18,17 +16,17 @@ permissions:
 jobs:
   quality:
     name: Verificações de qualidade
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease)
     uses: ./.github/workflows/quality.yml
     with:
-      ref: ${{ inputs.ref }}
+      ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
     permissions:
       contents: read
 
   deploy:
     name: Publicar na VPS
     needs: quality
-    if: always() && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' || github.event_name == 'workflow_dispatch' && needs.quality.result == 'success')
+    if: always() && needs.quality.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
@@ -71,8 +69,9 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
-          DEPLOY_MODE: ${{ github.event_name == 'workflow_run' && 'sha' || 'manual' }}
+          DEPLOY_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
+          DEPLOY_MODE: manual
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [ -z "${DEPLOY_REF}" ]; then
@@ -85,8 +84,8 @@ jobs:
             echo "A referência informada é inválida."
             exit 1
           fi
-          if [ "${DEPLOY_MODE}" = "sha" ] && [[ ! "${DEPLOY_REF}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "O commit da Quality não é um SHA de 40 caracteres."
+          if [ "${EVENT_NAME}" = "release" ] && [[ ! "${DEPLOY_REF}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A tag da Release precisa seguir vX.Y.Z (por exemplo v1.4.0)."
             exit 1
           fi
           ssh -T \
@@ -246,7 +245,8 @@ jobs:
               restore_built_images
               exit 1
             fi
-            if ! doppler run -- docker compose --profile release run --rm migrate; then
+            # -T e </dev/null: o script remoto chega por stdin (ssh bash -s); sem isso o compose run consome o resto dele.
+            if ! doppler run -- docker compose --profile release run --rm -T migrate </dev/null; then
               echo "A migration falhou. Os contêineres em execução não foram recriados."
               restore_built_images
               exit 1
@@ -270,7 +270,7 @@ jobs:
             if doppler run -- docker compose logs bot >"${log_file}" 2>&1 && grep -F -q 'Bot pronto' "${log_file}"; then
               bot_ok=1
             fi
-            http_code=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' https://kuruttina.athosmontarroyos.com/healthz || true)
+            http_code=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' https://kuruttina.kurutta.dev/healthz || true)
             if [ "${http_code}" = "200" ]; then
               site_ok=1
             fi
@@ -314,7 +314,7 @@ jobs:
       - name: Registrar falha da publicação
         if: failure() && steps.deploy.outcome == 'failure'
         env:
-          DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
+          DEPLOY_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
         run: |
           set -euo pipefail
           {

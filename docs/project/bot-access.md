@@ -1,15 +1,15 @@
 # Guilda e contas privilegiadas
 
-O bot usa PostgreSQL no Supabase por `@kuruttina/database`. Tokens Discord e credenciais de conexão permanecem no ambiente; IDs e papéis ficam no banco.
+O bot usa PostgreSQL por `@kuruttina/database`. Tokens Discord e credenciais de conexão permanecem no ambiente; IDs e papéis ficam no banco.
 
 ## Cadastros
 
-| Ambiente | Projeto Supabase |
+| Ambiente | Banco no PostgreSQL da VPS |
 | --- | --- |
-| development | Dev Kuruttina Bot. O ref fica em `SUPABASE_PROJECT_REF` no config Doppler `dev`. |
-| production | Kuruttina Bot. O ref fica em `SUPABASE_PROJECT_REF` no config Doppler `prd`. |
+| development | Um banco só para development, na mesma instância de PostgreSQL (um contêiner) que o de production. O nome fica fora do repositório. |
+| production | Um banco só para production, na mesma instância. O nome fica fora do repositório. |
 
-Os dois projetos receberam a migration e o cadastro inicial em 23/09/2026. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
+Os dois bancos ficam em contêineres PostgreSQL da VPS (`kuruttina-db-dev` e `kuruttina-db-prod`), um por ambiente, com roles próprias. Os cadastros iniciais de 23/09/2026 foram copiados dos antigos projetos Supabase para a VPS em 13/12/2026. Os snowflakes não ficam neste documento. Cada config Doppler guarda o valor daquele ambiente:
 
 - Guilda inicial: `SEED_GUILD_ID`.
 - Creator: `SEED_CREATOR_ID`.
@@ -23,16 +23,16 @@ Os cadastros são independentes. Alterar uma conta ou guilda em development não
 
 ## Credenciais e primeiro startup
 
-As conexões dos dois ambientes foram validadas com senhas distintas, usando o pooler IPv4 do projeto (host em `DATABASE_POOLER_HOST`, porta 5432) e a CA oficial Supabase Root 2021. Senha, ref de projeto e host do pooler não são versionados. O processo não lê `SUPABASE_PROJECT_REF` nem `DATABASE_POOLER_HOST`; a conexão continua em `DATABASE_URL`, `SITE_DATABASE_URL` e `DATABASE_MIGRATION_URL`. Cada config Doppler (`dev` e `prd`) guarda `DATABASE_URL` (role `kuruttina_bot`), `SITE_DATABASE_URL` (role `kuruttina_site`) e `DATABASE_CA` daquele projeto.
+Senhas e o host do PostgreSQL da VPS não são versionados. O processo não lê nomes de projeto nem de host; a conexão fica em `DATABASE_URL`, `SITE_DATABASE_URL` e `DATABASE_MIGRATION_URL`. A CA usada é a da instância de PostgreSQL da VPS, emitida para o nome do host. Cada config Doppler (`dev` e `prd`) guarda `DATABASE_URL` (role `kuruttina_bot`), `SITE_DATABASE_URL` (role `kuruttina_site`) e `DATABASE_CA` daquele projeto.
 
 Para recriar o provisionamento, siga os passos abaixo. A migration cria `kuruttina_owner` (NOLOGIN, owner) e `kuruttina_bot` (LOGIN, sem senha inicial e sem escrita). A senha do projeto/role `postgres` não deve ser usada pelo bot.
 
-1. Conecte administrativamente ao projeto pelo cliente PostgreSQL, usando a conexão indicada no painel Supabase.
+1. Conecte administrativamente à instância de PostgreSQL da VPS, pela role de administração do contêiner, no banco do ambiente.
 2. No psql, execute `\password kuruttina_bot` para definir uma senha forte exclusiva daquele ambiente. O prompt evita colocar a senha em SQL versionado ou no histórico do shell.
-3. Copie a conexão do painel, substituindo a role por `kuruttina_bot`; no pooler, preserve o sufixo `.<project-ref>` (o ref é o valor de `SUPABASE_PROJECT_REF` naquele config). Codifique caracteres especiais da senha na URL.
+3. Monte a URL com a role `kuruttina_bot`, sem sufixo, no host e banco do ambiente. Codifique caracteres especiais da senha na URL.
 4. Grave `DATABASE_URL` no config Doppler do ambiente (`dev` ou `prd`). O processo do bot recebe somente essa conexão, role `kuruttina_bot`.
 5. Grave `SITE_DATABASE_URL` no mesmo config, com a role `kuruttina_site`. Os configs `dev` e `prd` precisam desse nome. O Compose entrega o valor como `DATABASE_URL` só no serviço `site`, junto com `DATABASE_CA`. O bot não recebe `SITE_DATABASE_URL`.
-6. Remova query parameters como `sslmode` ou `options`: o código define TLS com verificação de certificado e timeouts. Se a CA do projeto não estiver na cadeia confiável do sistema, forneça o PEM em `DATABASE_CA`. O site e o bot recebem esse PEM.
+6. Remova query parameters como `sslmode` ou `options`: o código define TLS com verificação de certificado e timeouts. A conexão com o PostgreSQL da VPS usa TLS com certificado emitido pela CA da instância; forneça o PEM dessa CA em `DATABASE_CA`. O site e o bot recebem esse PEM.
 7. Grave `DATABASE_MIGRATION_URL` no mesmo config, somente para scripts de administração/release. Nome ausente ou valor vazio faz o deploy pular a migration. Nunca injete essa variável no bot nem no site.
 8. O startup valida conexão, o registro de ambiente e cada guilda cadastrada antes do Gateway. Um cadastro sem guildas é válido. `APP_ENV` continua distinguindo development de production. Um banco de development é rejeitado por um bot production porque `bot_settings.environment` não confere.
 
@@ -49,11 +49,11 @@ npm run database:migrate -- production
 npm run database:seed -- production
 ```
 
-O runner usa transação, advisory lock e ledger com checksum em `kuruttina_migrations`. Migrations aplicadas são imutáveis. Na aplicação inicial via MCP, o mesmo checksum foi registrado nesse ledger, além do histórico nativo Supabase.
+O runner usa transação, advisory lock e ledger com checksum em `kuruttina_migrations`. Migrations aplicadas são imutáveis. Dev e prd devem ter as mesmas migrations com os mesmos checksums; diferença entre os dois é divergência de schema e deve ser corrigida antes de seguir.
 
 O seed usa parâmetros, transação e lock; repetições com dados iguais são inofensivas. Ele só grava a guilda inicial quando `bot_settings` ainda não existe. Uma guilda a mais, a menos ou diferente faz o seed falhar e desfazer a transação, sem alterar o cadastro. Incluir ou tirar guilda é um SQL administrativo, não um seed. Dados divergentes de equipe ou ambiente também não são sobrescritos. Credenciais não fazem parte das migrations.
 
-No Table Editor do Supabase, selecione o schema `bot_private` para editar guildas (`bot_dev_guilds`), usuário ou `active`. O schema não deve ser adicionado aos schemas expostos pela Data API. A alteração de status vale na próxima execução de comando, sem cache ou reinício. A revogação não cancela uma operação já autorizada e iniciada.
+Para editar guildas (`bot_dev_guilds`), usuário ou `active`, use `psql` como `kuruttina_admin` no contêiner do ambiente (schema `bot_private`). Os contêineres de banco não publicam porta em interface pública. A alteração de status vale na próxima execução de comando, sem cache ou reinício. A revogação não cancela uma operação já autorizada e iniciada.
 
 ## Políticas de comandos
 
@@ -95,9 +95,9 @@ O bot não procura nem apaga registros de guildas fora do cadastro.
 
 `npm run test:database` exige binários PostgreSQL (`initdb` e `pg_ctl`); `pg_config` é usado para localizá-los quando disponível. A própria suíte cria um cluster temporário no diretório temporário do sistema, acessível somente por TCP em `127.0.0.1`, executa a integração com login runtime real e encerra/remove o cluster ao final. Não lê `.env` nem acessa Supabase. `npm test` executa somente os testes herméticos.
 
-Para desenvolvimento persistente, instale PostgreSQL localmente com credenciais descartáveis e URLs distintas das do Supabase. O teste de integração cria seu próprio cluster temporário sem acessar o `.env`.
+Para desenvolvimento persistente, instale PostgreSQL localmente com credenciais descartáveis e URLs distintas das dos bancos da VPS. O teste de integração cria seu próprio cluster temporário sem acessar o `.env`.
 
-A CI executa typecheck, testes unitários, PostgreSQL descartável e build. A dependência `pg` (MIT) implementa o protocolo PostgreSQL; `@types/pg` permanece em dependencies porque a Square compila após instalação sem devDependencies. Não há SDK Supabase no runtime.
+A CI executa typecheck, testes unitários, PostgreSQL descartável e build. A dependência `pg` (MIT) implementa o protocolo PostgreSQL; `@types/pg` permanece em dependencies porque a Square compila após instalação sem devDependencies. Não há SDK de banco gerenciado no runtime.
 
 ## Recuperação
 
@@ -107,7 +107,7 @@ Exemplos para diagnóstico na Square:
 
 - `SELF_SIGNED_CERT_IN_CHAIN` / `UNABLE_TO_VERIFY_LEAF_SIGNATURE`: conferir a CA oficial em `DATABASE_CA`, como PEM. O carregamento aceita quebras de linha reais, `\n` literal ou espaços entre blocos base64, com ou sem um par de aspas externas. Certificados malformados são rejeitados no startup, sem registrar seu conteúdo. Não desative a verificação TLS.
 - `28P01`: conferir usuário runtime e senha do ambiente ativo na URL protegida.
-- `ENOTFOUND`, `ENETUNREACH`, `ECONNREFUSED` ou `CONNECTION_TIMEOUT`: conferir endpoint/pooler, conectividade e disponibilidade do projeto Supabase.
+- `ENOTFOUND`, `ENETUNREACH`, `ECONNREFUSED` ou `CONNECTION_TIMEOUT`: conferir host, conectividade e se o contêiner do PostgreSQL da VPS está no ar.
 - `42501` ou `42P01`: conferir permissões runtime e migrations aplicadas.
 - `SETTINGS_MISSING`, `SETTINGS_INVALID` ou `ENVIRONMENT_MISMATCH`: conferir o registro de ambiente, os snowflakes em `bot_dev_guilds` e a correspondência entre banco e ambiente. Cadastro sem guildas não é erro.
 
@@ -119,7 +119,7 @@ As migrations anteriores a `20261102120000_dev_guilds.sql` são aditivas. Essa m
 - Sete cenários com PostgreSQL descartável aprovados, incluindo RLS e privilégios com login runtime real.
 - Conexões development/production verificadas pelo driver pg com TLS e CA oficial.
 - Em ambos: Creator/Dev reconhecidos; usuário externo e guilda errada recusados; SELECT de equipe sem contexto vazio; escrita, TEMP e CREATE no schema public não concedidos.
-- Security Advisors Supabase sem alertas nos dois projetos após as migrations.
+- Dev e prd com as mesmas migrations e checksums após aplicar.
 - Nenhum Gateway Discord foi iniciado e nenhum comando foi publicado remotamente nesta implementação.
 
 O estado e as validações atuais devem ser conferidos no CI; resultados históricos pertencem ao Git.

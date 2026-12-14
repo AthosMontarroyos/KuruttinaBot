@@ -20,6 +20,7 @@ describe('site configuration', () => {
       target: 'development', devMock: true,
       port: 3666, host: '127.0.0.1', siteUrl: 'http://localhost:3666', assetsOrigin: 'https://assets.example.com', avatarUrl: 'https://assets.example.com/icons/Icons/1.jpg',
       homeCoverUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp',
+      homeMoonUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp',
       database: {
         host: 'db.internal', port: 5432, user: 'kuruttina_site', password: 'test-pw', database: 'kuruttina',
         ssl: { rejectUnauthorized: true },
@@ -39,8 +40,8 @@ describe('site configuration', () => {
   });
   it('honors an explicit public site URL and keeps the listen address independent', () => {
     expect(readSiteConfig({ ...environment, PORT: '8080', SITE_URL: 'http://localhost:3666/' }).siteUrl).toBe('http://localhost:3666');
-    expect(readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.athosmontarroyos.com' })).toMatchObject({
-      port: 3666, host: '127.0.0.1', siteUrl: 'https://kuruttina.athosmontarroyos.com', devMock: false,
+    expect(readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev' })).toMatchObject({
+      port: 3666, host: '127.0.0.1', siteUrl: 'https://kuruttina.kurutta.dev', devMock: false,
     });
   });
   it.each([
@@ -62,13 +63,13 @@ describe('site configuration', () => {
   });
   it('allows HTTP only in development', () => {
     expect(readSiteConfig(environment).siteUrl).toBe('http://localhost:3666');
-    expect(() => readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'http://kuruttina.athosmontarroyos.com' })).toThrow();
+    expect(() => readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'http://kuruttina.kurutta.dev' })).toThrow();
   });
   it('listens on loopback when HOST is absent and on the container address when set', () => {
     expect(readSiteConfig(environment).host).toBe('127.0.0.1');
     expect(readSiteConfig({ ...environment, HOST: '   ' }).host).toBe('127.0.0.1');
-    expect(readSiteConfig({ ...environment, HOST: '0.0.0.0', APP_ENV: 'production', SITE_URL: 'https://kuruttina.athosmontarroyos.com' })).toMatchObject({
-      host: '0.0.0.0', siteUrl: 'https://kuruttina.athosmontarroyos.com',
+    expect(readSiteConfig({ ...environment, HOST: '0.0.0.0', APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev' })).toMatchObject({
+      host: '0.0.0.0', siteUrl: 'https://kuruttina.kurutta.dev',
     });
   });
   it.each(['http://0.0.0.0', '0.0.0.0:3666', 'localhost', 'example.com'])('rejects invalid listen host %s', (host) => {
@@ -77,7 +78,7 @@ describe('site configuration', () => {
 });
 
 describe('mock login configuration', () => {
-  const production = { ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.athosmontarroyos.com' };
+  const production = { ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev' };
   it('enables the mock from APP_ENV and ignores OWNER_ID', () => {
     expect(readSiteConfig(environment).devMock).toBe(true);
     expect(readSiteConfig({ ...environment, OWNER_ID: 'abc' }).devMock).toBe(true);
@@ -175,7 +176,7 @@ describe('mock login HTTP boundary', () => {
   it('never enables the mock in production', async () => {
     let lookups = 0;
     const production = await createSiteServer(
-      readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.athosmontarroyos.com', OWNER_ID: devId, DISCORD_BOT_TOKEN: 'test-secret' }),
+      readSiteConfig({ ...environment, APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev', OWNER_ID: devId, DISCORD_BOT_TOKEN: 'test-secret' }),
       page,
       publicDir,
       async () => { lookups += 1; return devId; },
@@ -186,7 +187,7 @@ describe('mock login HTTP boundary', () => {
     const base = `http://127.0.0.1:${address.port}`;
     try {
       expect(await (await fetch(base + '/api/session')).json()).toEqual({ mock: false, discord: false, authenticated: false });
-      const response = await fetch(base + '/api/mock-login', { method: 'POST', headers: { Origin: 'https://kuruttina.athosmontarroyos.com' } });
+      const response = await fetch(base + '/api/mock-login', { method: 'POST', headers: { Origin: 'https://kuruttina.kurutta.dev' } });
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: 'not_found' });
       expect(lookups).toBe(0);
@@ -326,6 +327,8 @@ describe('public Home HTTP boundary', () => {
     expect(html).toContain('<meta name="kuruttina-home-cover" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp">');
     expect(html).not.toContain('kuruttina-home-cover-dark');
     expect(html).not.toContain('{{HOME_COVER_URL}}');
+    expect(html).not.toContain('{{HOME_MOON_URL}}');
+    expect(html).toContain('<meta name="kuruttina-home-moon" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp">');
   });
   it('loads the theme before the first paint from a same-origin file, because the CSP blocks inline scripts', async () => {
     const response = await fetch(origin);

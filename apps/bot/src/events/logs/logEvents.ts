@@ -513,13 +513,20 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
 
   // Modelo do servidor: o Discord não avisa por Gateway nem pelo audit log. O bot lê o modelo de tempos em tempos
   // (só dos servidores que ligaram esses logs) e compara com a leitura anterior.
+  // Uma consulta ao banco por leitura, para todos os servidores, em vez de uma por servidor.
   interface TemplateSnapshot { code: string; name: string; description: string | null; updatedAt: number; creatorId: string }
+  const TEMPLATE_KEYS = ['server.template_create', 'server.template_update', 'server.template_delete'] as const;
   const templates = new Map<string, TemplateSnapshot | null>();
   async function pollTemplates(): Promise<void> {
-    for (const guild of client.guilds.cache.values()) {
+    const wanted = await config.guildsWith(TEMPLATE_KEYS);
+    // Banco fora: não lê nada agora e mantém a leitura anterior, para não perder uma mudança na próxima.
+    if (wanted === null) return;
+    for (const guildId of [...templates.keys()]) if (!wanted.has(guildId)) templates.delete(guildId);
+    for (const guildId of wanted) {
+      const guild = client.guilds.cache.get(guildId);
+      if (!guild) { templates.delete(guildId); continue; }
       try {
-        const wanted = (await Promise.all((['server.template_create', 'server.template_update', 'server.template_delete'] as const).map((key) => config.destination(guild.id, key)))).some(Boolean);
-        if (!wanted || !guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) { templates.delete(guild.id); continue; }
+        if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) { templates.delete(guild.id); continue; }
         const first = (await guild.fetchTemplates()).first();
         const now: TemplateSnapshot | null = first ? { code: first.code, name: first.name, description: first.description, updatedAt: first.updatedTimestamp, creatorId: first.creatorId } : null;
         if (!templates.has(guild.id)) { templates.set(guild.id, now); continue; }

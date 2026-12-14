@@ -216,6 +216,8 @@ export function createDatabase(config, environment, onError = () => {}) {
     guildLogs: {
       /** @param {string} guildId */
       list: (guildId) => connection((client) => guildLogs.list(client, guildId), 'list_guild_logs'),
+      /** Servidores com algum destes eventos ligado e com canal, numa consulta só. @param {readonly string[]} eventKeys */
+      enabledGuilds: (eventKeys) => connection((client) => guildLogs.enabledGuilds(client, eventKeys), 'list_guilds_with_logs'),
       /** @param {string} guildId @param {string} eventKey */
       get: (guildId, eventKey) => connection((client) => guildLogs.get(client, guildId, eventKey), 'get_guild_log'),
       /** @param {{guildId: string, eventKey: string, expectedVersion: number|null, enabled: boolean, channelId: string|null, actorId: string}} input */

@@ -406,6 +406,7 @@ describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
     await emit(Events.MessageUpdate, message(null), message(true));
     expect(submitted.map((candidate) => candidate.key)).toEqual(['message.pin', 'message.unpin']);
     expect(submitted[0]?.values).toMatchObject({ content: 'regras', author: `<@${userId}>` });
+    expect(submitted[0]).toMatchObject({ channelId: '3', meta: { authorId: userId } });
   });
 
   it('evento agendado: criado, iniciado, encerrado e alterado', async () => {

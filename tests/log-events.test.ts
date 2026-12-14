@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { Collection, Events, type Client } from 'discord.js';
+import { ChannelType, Collection, Events, type Client } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
@@ -108,7 +108,7 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted[0]).toMatchObject({ key: 'message.edit', values: { before: 'a', after: 'b' } });
   });
 
-  it('voz: entrar, sair, mudar, silenciar por moderador e transmitir; silêncio do próprio membro não gera log', async () => {
+  it('voz: entrar, sair, mudar, silenciar por moderador e transmitir; o silêncio do próprio usuário é outro evento', async () => {
     const { submitted, emit } = setup();
     const guild = { id: guildId };
     const state = (channelId: string | null, extra: Record<string, unknown> = {}) => ({ id: userId, guild, channelId, channel: null, serverMute: false, serverDeaf: false, streaming: false, suppress: false, requestToSpeakTimestamp: null, ...extra });
@@ -118,8 +118,8 @@ describe('Gateway para candidatos de log', () => {
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { serverMute: true }));
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { streaming: true }));
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { selfMute: true }));
-    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave', 'voice.move', 'voice.muted', 'voice.stream_start']);
-    expect(submitted[3]).toMatchObject({ values: { member: `<@${userId}>`, channel: '<#10>' } });
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave', 'voice.move', 'voice.muted', 'voice.stream_start', 'voice.self_muted']);
+    expect(submitted[3]).toMatchObject({ key: 'voice.muted', values: { member: `<@${userId}>`, channel: '<#10>' } });
   });
 
   it('entrar ou sair da call não vira silêncio removido, mesmo com o estado anterior vazio', async () => {
@@ -133,6 +133,37 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted.slice(2).map((candidate) => candidate.key)).toEqual(['voice.unmuted', 'voice.undeafened']);
     await emit(Events.VoiceStateUpdate, state('10', false), state('10', true));
     expect(submitted.slice(4).map((candidate) => candidate.key)).toEqual(['voice.muted', 'voice.deafened']);
+  });
+
+  it('silêncio escolhido pelo próprio usuário: microfone e áudio, sem log duplicado ao desativar o áudio', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    const state = (selfMute: boolean, selfDeaf: boolean) => ({ id: userId, guild, channelId: '10', channel: null, serverMute: false, serverDeaf: false, selfMute, selfDeaf, streaming: false, suppress: false, requestToSpeakTimestamp: null });
+    await emit(Events.VoiceStateUpdate, state(false, false), state(true, false));
+    await emit(Events.VoiceStateUpdate, state(true, false), state(false, false));
+    // Desativar o áudio liga o silêncio do microfone junto: só um log.
+    await emit(Events.VoiceStateUpdate, state(false, false), state(true, true));
+    await emit(Events.VoiceStateUpdate, state(true, true), state(false, false));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.self_muted', 'voice.self_unmuted', 'voice.self_deafened', 'voice.self_undeafened']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { channel: '<#10>' } });
+  });
+
+  it('palco: pedir a palavra e ser aceito é autorização; subir sem pedir é entrada no palco', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    const stage = { type: ChannelType.GuildStageVoice };
+    const state = (suppress: boolean, requestToSpeakTimestamp: number | null) => ({ id: userId, guild, channelId: '10', channel: stage, serverMute: false, serverDeaf: false, streaming: false, suppress, requestToSpeakTimestamp });
+    await emit(Events.VoiceStateUpdate, state(true, 5), state(false, null));
+    await emit(Events.VoiceStateUpdate, state(true, null), state(false, null));
+    await emit(Events.VoiceStateUpdate, state(false, null), state(true, null));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.stage_authorized', 'voice.stage_join', 'voice.stage_leave']);
+  });
+
+  it('palco: em canal de voz comum a mudança de supressão não vira log de palco', async () => {
+    const { submitted, emit } = setup();
+    const state = (suppress: boolean) => ({ id: userId, guild: { id: guildId }, channelId: '10', channel: { type: ChannelType.GuildVoice }, serverMute: false, serverDeaf: false, streaming: false, suppress, requestToSpeakTimestamp: null });
+    await emit(Events.VoiceStateUpdate, state(true), state(false));
+    expect(submitted).toEqual([]);
   });
 
   it('figurinha alterada lista nome, emoji relacionado e descrição que mudaram; sem mudança não gera log', async () => {
@@ -297,6 +328,200 @@ describe('resposta na mensagem apagada', () => {
     const { submitted, emit } = setup();
     await emit(Events.MessageDelete, deleted({ fetchReference: async () => { throw new Error('Unknown Message'); } }));
     expect(submitted[0]?.values['replyTo']).toBe(link);
+  });
+});
+
+describe('perfil e servidor alterados', () => {
+  const url = (name: string) => (name ? `https://cdn.discordapp.com/${name}.png` : null);
+  const memberOf = (extra: object) => ({ id: userId, guild: { id: guildId, premiumSubscriptionCount: 3 }, partial: false, nickname: null, roles: roles(), communicationDisabledUntilTimestamp: null, premiumSinceTimestamp: null, avatar: null, banner: null, avatarURL: () => null, bannerURL: () => null, ...extra });
+
+  it('foto do perfil global vai para cada servidor em que o usuário está, separada da foto do servidor', async () => {
+    const other = '1422623678205657999';
+    const { submitted, emit } = setup(noAttachments, [{ id: guildId, members: { cache: new Map([[userId, {}]]) } }, { id: other, members: { cache: new Map() } }]);
+    const account = (avatar: string | null, username = 'ana', globalName: string | null = null) => ({ id: userId, partial: false, avatar, banner: undefined, username, globalName, avatarURL: () => url(avatar ?? ''), bannerURL: () => null });
+    await emit(Events.UserUpdate, account('antiga'), account('nova'));
+    expect(submitted).toEqual([expect.objectContaining({ key: 'member.avatar_update', guildId, actor: { kind: 'user', id: userId }, images: { image: url('nova'), thumbnail: url('antiga') } })]);
+    await emit(Events.UserUpdate, account('nova', 'ana', 'Ana'), account('nova', 'ana2', 'Ana B'));
+    expect(submitted[1]).toMatchObject({ key: 'member.name_update', values: { changes: 'Nome de usuário: ana → ana2\nNome de exibição: Ana → Ana B' } });
+  });
+
+  it('foto e banner do perfil do servidor são eventos próprios e não confundem com o global', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({ avatar: null }), memberOf({ avatar: 'x', avatarURL: () => url('x') }));
+    await emit(Events.GuildMemberUpdate, memberOf({ banner: 'b1', bannerURL: () => url('b1') }), memberOf({ banner: null }));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['member.server_avatar_update', 'member.server_banner_update']);
+    expect(submitted[0]).toMatchObject({ images: { image: url('x') }, values: { before: 'Nenhuma (usava a foto global)' } });
+  });
+
+  it('membro parcial não gera foto alterada por engano', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({ partial: true, avatar: null }), memberOf({ avatar: 'x', avatarURL: () => url('x') }));
+    expect(submitted).toEqual([]);
+  });
+
+  it('impulso começa e termina', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({}), memberOf({ premiumSinceTimestamp: 5 }));
+    await emit(Events.GuildMemberUpdate, memberOf({ premiumSinceTimestamp: 5 }), memberOf({}));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['member.boost_start', 'member.boost_end']);
+    expect(submitted[0]?.values['boosts']).toBe('3');
+  });
+
+  it('servidor: um log por assunto e as configurações agrupadas em antes → depois', async () => {
+    const { submitted, emit } = setup();
+    const guild = (extra: object) => ({
+      id: guildId, name: 'A', icon: 'i1', banner: null, splash: null, description: null, ownerId: userId, afkChannelId: null, afkTimeout: 300,
+      systemChannelId: null, rulesChannelId: null, publicUpdatesChannelId: null, safetyAlertsChannelId: null, verificationLevel: 1,
+      explicitContentFilter: 0, defaultMessageNotifications: 0, mfaLevel: 0, preferredLocale: 'pt-BR', vanityURLCode: null, premiumProgressBarEnabled: false,
+      iconURL: () => url('i1'), bannerURL: () => null, splashURL: () => null, ...extra,
+    });
+    await emit(Events.GuildUpdate, guild({}), guild({ name: 'B', icon: 'i2', iconURL: () => url('i2'), description: 'Oi', verificationLevel: 3, afkTimeout: 900, vanityURLCode: 'kuru' }));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['server.name_update', 'server.icon_update', 'server.description_update', 'server.update']);
+    expect(submitted[1]).toMatchObject({ images: { image: url('i2'), thumbnail: url('i1') } });
+    expect(submitted[3]?.values['changes']).toBe('Tempo de inatividade: 5 min → 15 min\nNível de verificação: Baixo (e-mail verificado) → Alto (membro há mais de 10 minutos)\nLink personalizado: nenhum → discord.gg/kuru');
+    await emit(Events.GuildUpdate, guild({}), guild({}));
+    expect(submitted).toHaveLength(4);
+  });
+});
+
+describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
+  it('tópico criado, alterado e apagado', async () => {
+    const { submitted, emit } = setup();
+    const thread = (extra: object = {}) => ({ id: '70', guildId, parentId: '3', ownerId: userId, name: 'ideias', archived: false, locked: false, autoArchiveDuration: 1440, rateLimitPerUser: 0, ...extra });
+    await emit(Events.ThreadCreate, thread(), true);
+    await emit(Events.ThreadCreate, thread(), false);
+    await emit(Events.ThreadUpdate, thread(), thread({ name: 'ideias 2', archived: true }));
+    await emit(Events.ThreadUpdate, thread(), thread());
+    await emit(Events.ThreadDelete, thread());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['thread.create', 'thread.update', 'thread.delete']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, subjectId: '70', values: { name: 'ideias', autoArchive: '24 horas' } });
+    expect(submitted[1]?.values['changes']).toBe('Nome: ideias → ideias 2\nArquivado: não → sim');
+  });
+
+  it('mensagem fixada e desafixada; sem o estado anterior não há como saber', async () => {
+    const { submitted, emit } = setup();
+    const message = (pinned: boolean | null) => ({ id: '9', guildId, channelId: '3', pinned, partial: false, content: 'regras', author: { id: userId, bot: false }, url: 'https://discord.com/channels/1/3/9' });
+    await emit(Events.MessageUpdate, message(false), message(true));
+    await emit(Events.MessageUpdate, message(true), message(false));
+    await emit(Events.MessageUpdate, message(null), message(true));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['message.pin', 'message.unpin']);
+    expect(submitted[0]?.values).toMatchObject({ content: 'regras', author: `<@${userId}>` });
+  });
+
+  it('evento agendado: criado, iniciado, encerrado e alterado', async () => {
+    const { submitted, emit } = setup();
+    const event = (extra: object = {}) => ({ id: '80', guildId, name: 'Cinema', description: 'filme', creatorId: userId, status: 1, entityType: 2, channelId: '10', entityMetadata: null, scheduledStartTimestamp: 1_800_000_000_000, scheduledEndTimestamp: null, ...extra });
+    await emit(Events.GuildScheduledEventCreate, event());
+    await emit(Events.GuildScheduledEventUpdate, event(), event({ status: 2 }));
+    await emit(Events.GuildScheduledEventUpdate, event({ status: 2 }), event({ status: 3 }));
+    await emit(Events.GuildScheduledEventUpdate, event(), event({ name: 'Cinema 2' }));
+    await emit(Events.GuildScheduledEventUpdate, event(), event());
+    await emit(Events.GuildScheduledEventDelete, event());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['scheduled_event.create', 'scheduled_event.start', 'scheduled_event.end', 'scheduled_event.update', 'scheduled_event.delete']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { name: 'Cinema', where: '<#10>' } });
+    expect(submitted[3]?.values['changes']).toBe('Nome: Cinema → Cinema 2');
+  });
+
+  it('AutoMod: regra criada, alterada e apagada', async () => {
+    const { submitted, emit } = setup();
+    const rule = (extra: object = {}) => ({ id: '90', guild: { id: guildId }, name: 'Palavrões', enabled: true, creatorId: userId, triggerType: 1, triggerMetadata: { keywordFilter: ['a'] }, actions: [{ type: 1 }], exemptRoles: new Map(), exemptChannels: new Map(), ...extra });
+    await emit(Events.AutoModerationRuleCreate, rule());
+    await emit(Events.AutoModerationRuleUpdate, rule(), rule({ enabled: false, triggerMetadata: { keywordFilter: ['b'] } }));
+    await emit(Events.AutoModerationRuleUpdate, rule(), rule());
+    await emit(Events.AutoModerationRuleDelete, rule());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['automod.create', 'automod.update', 'automod.delete']);
+    expect(submitted[0]?.values).toMatchObject({ trigger: 'Palavras-chave', actions: 'bloquear a mensagem', state: 'ligada' });
+    expect(submitted[1]?.values['changes']).toBe('Estado: ligada → desligada\nCritérios da regra (palavras, limites ou listas) foram alterados.');
+  });
+
+  it('webhooks do canal mudaram: candidato genérico, a regra descobre o que foi', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.WebhooksUpdate, { id: '3', guild: { id: guildId } });
+    expect(submitted).toEqual([expect.objectContaining({ key: 'webhook.update', channelId: '3' })]);
+  });
+});
+
+describe('convite usado na entrada e modelo do servidor', () => {
+  function build(guilds: Array<Record<string, unknown>>, destination: string | null = '555') {
+    const client = new EventEmitter() as unknown as Client;
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
+    const submitted: LogCandidate[] = [];
+    const config = { destination: async () => destination, isActive: async () => true, isLogChannel: async () => false };
+    registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
+    const emit = async (event: string, ...args: unknown[]) => {
+      (client as unknown as EventEmitter).emit(event, ...args);
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    };
+    return { submitted, emit, client };
+  }
+  const invite = (code: string, uses: number, extra: object = {}) => ({ code, uses, maxUses: 0, inviterId: '777', expiresTimestamp: null, guild: { id: guildId }, channelId: '10', ...extra });
+  const guildWith = (invites: () => unknown[], extra: object = {}) => ({
+    id: guildId, memberCount: 5, members: { me: { permissions: { has: () => true } }, cache: new Map() },
+    invites: { fetch: async () => new Collection(invites().map((entry) => [(entry as { code: string }).code, entry])) },
+    ...extra,
+  });
+  const joiner = (guild: unknown) => ({ id: userId, guild, user: { bot: false, createdTimestamp: 1_000_000 } });
+
+  it('diz o convite cujos usos subiram e quem o criou', async () => {
+    let uses = 0;
+    const guild = guildWith(() => [invite('abc', uses), invite('xyz', 4)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')).toMatchObject({ values: { invite: '`abc` · criado por <@777>' } });
+  });
+
+  it('último uso de um convite com limite: ele some da lista e ainda é identificado', async () => {
+    const guild = guildWith(() => [invite('xyz', 4)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0, { maxUses: 1 }));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toBe('`abc` · criado por <@777>');
+  });
+
+  it('nada mudou ou há ambiguidade: "não foi possível identificar"; sem permissão o campo some', async () => {
+    let uses = 0;
+    const guild = guildWith(() => [invite('abc', uses), invite('xyz', uses)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 0));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toContain('Não foi possível identificar');
+    const noPermission = guildWith(() => [], { members: { me: { permissions: { has: () => false } }, cache: new Map() } });
+    const second = build([noPermission]);
+    await second.emit(Events.GuildMemberAdd, joiner(noPermission));
+    expect(second.submitted[0]?.values['invite']).toBeUndefined();
+  });
+
+  it('modelo do servidor: primeira leitura é só referência; criado, atualizado e apagado geram log', async () => {
+    vi.useFakeTimers();
+    try {
+      let current: Array<{ code: string; name: string; description: string | null; updatedTimestamp: number; creatorId: string }> = [];
+      const guild = { id: guildId, members: { me: { permissions: { has: () => true } }, cache: new Map() }, invites: { fetch: async () => new Collection() }, fetchTemplates: async () => new Collection(current.map((template) => [template.code, template])) };
+      const { submitted, emit, client } = build([guild]);
+      (client as unknown as EventEmitter).emit(Events.ClientReady);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(submitted).toEqual([]);
+      current = [{ code: 'tpl', name: 'Base', description: null, updatedTimestamp: 1, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [{ code: 'tpl', name: 'Base 2', description: null, updatedTimestamp: 2, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [{ code: 'tpl', name: 'Base 2', description: null, updatedTimestamp: 3, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(submitted.map((candidate) => candidate.key)).toEqual(['server.template_create', 'server.template_update', 'server.template_update', 'server.template_delete']);
+      expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { link: 'https://discord.new/tpl' } });
+      expect(submitted[1]?.values['changes']).toBe('Nome: Base → Base 2');
+      expect(submitted[2]?.values['changes']).toBe('Sincronizado com a estrutura atual do servidor.');
+      void emit;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -3,6 +3,7 @@ import type { LogEventKey } from './events.js';
 import type { OwnActionKind } from './ownActions.js';
 import type { LogRule, LogRules, RuleContext } from './resolver.js';
 import { defaultEntry } from './resolver.js';
+import { GUILD_SETTINGS_AUDIT_KEYS } from './guildSettings.js';
 import type { LogActor, LogCandidate, LogDecision, LogEntry } from './types.js';
 
 /** Quanto do audit log olhar para trás; a frescura de cada entrada é decidida pelo `SeenCounts`. */
@@ -84,6 +85,8 @@ interface AuditRuleOptions {
   readonly target?: 'subject' | 'channel' | 'role' | 'none';
   readonly changed?: readonly string[];
   readonly own?: OwnActionKind;
+  /** `false` consulta sem consumir a entrada: vários logs de uma mesma alteração (nome e ícone do servidor) dividem uma entrada. */
+  readonly consume?: boolean;
   /** Copia o motivo da entrada para `{reason}`. */
   readonly reason?: boolean;
 }
@@ -99,7 +102,7 @@ function targetOf(candidate: LogCandidate, target: AuditRuleOptions['target']): 
 function byAudit(options: AuditRuleOptions): LogRule {
   return async (candidate, context) => {
     const targetId = targetOf(candidate, options.target);
-    const found = await lookup(candidate, context, options.kinds, { target: targetId, ...(options.changed ? { changed: options.changed } : {}) });
+    const found = await lookup(candidate, context, options.kinds, { target: targetId, ...(options.changed ? { changed: options.changed } : {}), ...(options.consume === undefined ? {} : { consume: options.consume }) });
     const own = options.own && targetId ? { kind: options.own, targetId } : undefined;
     const actor = actorOf(candidate, context, found, own);
     const reason = options.reason && found.state === 'found' && found.record.reason ? { reason: found.record.reason } : undefined;
@@ -206,6 +209,23 @@ const inviteDelete: LogRule = async (candidate, context) => {
   return entryWith(candidate, actorOf(candidate, context, found));
 };
 
+/**
+ * O Gateway só avisa que os webhooks de um canal mudaram. O audit log diz o que foi: a entrada mais recente entre
+ * criar, alterar e apagar decide o log (e o autor). Sem entrada, ou com o audit log indisponível, fica o aviso
+ * genérico de webhooks alterados, sem afirmar o que aconteceu.
+ */
+const webhookChange: LogRule = async (candidate, context) => {
+  const kinds = [['webhook_create', 'webhook.create'], ['webhook_delete', 'webhook.delete'], ['webhook_update', 'webhook.update']] as const;
+  let best: { kind: (typeof kinds)[number]; record: AuditRecord } | undefined;
+  for (const kind of kinds) {
+    const found = await lookup(candidate, context, kind[0], { consume: false });
+    if (found.state === 'found' && (best === undefined || found.record.createdAt > best.record.createdAt)) best = { kind, record: found.record };
+  }
+  if (!best) return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
+  const consumed = await lookup(candidate, context, best.kind[0]);
+  return entryWith(candidate, actorOf(candidate, context, consumed), { key: best.kind[1] });
+};
+
 const appAdd: LogRule = async (candidate, context) => {
   // O Discord cria o cargo do aplicativo junto: ele entra neste log em vez de virar um "cargo criado".
   const role = context.claim(candidate.guildId, (other) => other.key === 'role.create' && other.meta?.['botId'] === candidate.subjectId);
@@ -257,6 +277,7 @@ export const LOG_RULES: LogRules = {
   'message.bulk_delete': messageBulkDelete,
   'voice.leave': voiceLeave,
   'voice.move': voiceMove,
+  'voice.stage_authorized': byAudit({ kinds: 'member_update' }),
   'voice.muted': byAudit({ kinds: 'member_update', changed: ['mute'] }),
   'voice.unmuted': byAudit({ kinds: 'member_update', changed: ['mute'] }),
   'voice.deafened': byAudit({ kinds: 'member_update', changed: ['deaf'] }),
@@ -278,4 +299,24 @@ export const LOG_RULES: LogRules = {
   'soundboard.delete': byAudit({ kinds: 'soundboard_delete' }),
   'soundboard.update': byAudit({ kinds: 'soundboard_update' }),
   'invite.delete': inviteDelete,
+  // Alterações do servidor: o audit log só diz quem foi. Uma entrada pode trazer várias mudanças (nome e ícone juntos),
+  // então cada log consulta a sua chave sem consumir a entrada.
+  'server.name_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['name'], consume: false }),
+  'server.icon_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['icon_hash'], consume: false }),
+  'server.banner_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['banner_hash'], consume: false }),
+  'server.splash_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['splash_hash'], consume: false }),
+  'server.description_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['description'], consume: false }),
+  'thread.create': byAudit({ kinds: 'thread_create' }),
+  'thread.delete': byAudit({ kinds: 'thread_delete' }),
+  'thread.update': byAudit({ kinds: 'thread_update' }),
+  'message.pin': byAudit({ kinds: 'message_pin', target: 'none' }),
+  'message.unpin': byAudit({ kinds: 'message_unpin', target: 'none' }),
+  'scheduled_event.create': byAudit({ kinds: 'scheduled_event_create' }),
+  'scheduled_event.update': byAudit({ kinds: 'scheduled_event_update' }),
+  'scheduled_event.delete': byAudit({ kinds: 'scheduled_event_delete' }),
+  'automod.create': byAudit({ kinds: 'automod_create' }),
+  'automod.update': byAudit({ kinds: 'automod_update' }),
+  'automod.delete': byAudit({ kinds: 'automod_delete' }),
+  'webhook.update': webhookChange,
+  'server.update': byAudit({ kinds: 'guild_update', target: 'none', changed: GUILD_SETTINGS_AUDIT_KEYS, consume: false }),
 };

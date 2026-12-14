@@ -7,6 +7,12 @@ export interface LogFile {
   readonly data: Uint8Array;
 }
 
+/** Imagens do embed: a nova (grande) e a anterior (miniatura), por endereço do CDN do Discord. Nada é baixado nem guardado. */
+export interface LogImages {
+  readonly image?: string;
+  readonly thumbnail?: string;
+}
+
 /** Quem executou a ação. `discord` é o próprio Discord (cargos gerenciados); `unknown` não foi identificado. */
 export type LogActor =
   | { readonly kind: 'user'; readonly id: string }
@@ -36,6 +42,7 @@ export interface LogCandidate {
   readonly footer?: string;
   /** Arquivos que vão junto do embed. */
   readonly files?: readonly LogFile[];
+  readonly images?: LogImages;
 }
 
 /** Log já decidido, pronto para renderizar. */
@@ -47,6 +54,7 @@ export interface LogEntry {
   readonly values: Readonly<Record<string, string>>;
   readonly footer?: string;
   readonly files?: readonly LogFile[];
+  readonly images?: LogImages;
   /** Sobrescreve o nível padrão do evento. */
   readonly level?: EmbedLevel;
 }

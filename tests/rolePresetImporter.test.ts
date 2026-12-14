@@ -156,3 +156,23 @@ describe('role preset importer', () => {
     expect(queue.finish).not.toHaveBeenCalled();
   });
 });
+
+describe('role preset importer shutdown', () => {
+  it('stop waits for the role being created and starts no other', async () => {
+    const { queue, database } = makeQueue();
+    let release: (value: { id: string }) => void = () => undefined;
+    const create = vi.fn(() => new Promise<{ id: string }>((resolve) => { release = resolve; }));
+    const { guild } = makeGuild({ create });
+    const importer = createRolePresetImporter(makeClient(guild), database, 1_000_000);
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    let stopped = false;
+    const stopping = importer.stop().then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    release({ id: '500000000000000001' });
+    await stopping;
+    expect(stopped).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(queue.finish).not.toHaveBeenCalled();
+  });
+});

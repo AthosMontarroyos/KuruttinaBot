@@ -575,3 +575,21 @@ describe('castigo que termina sozinho', () => {
     expect(submitted).toEqual([expect.objectContaining({ key: 'moderation.timeout_expired', subjectId: userId })]);
   });
 });
+
+describe('desligamento dos logs', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('stop limpa o fim de castigo agendado e a leitura de modelos', () => {
+    vi.useFakeTimers();
+    const client = new EventEmitter() as unknown as Client;
+    const member = { id: userId, communicationDisabledUntilTimestamp: Date.now() + 60_000 };
+    const guild = { id: guildId, members: { cache: new Map([[userId, member]]) } };
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map([[guildId, guild]]) } });
+    const config = { destination: async () => null, isActive: async () => true, isLogChannel: async () => false };
+    const logs = registerLogEvents(client, { submit: () => undefined, stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
+    (client as unknown as EventEmitter).emit(Events.ClientReady, client);
+    expect(vi.getTimerCount()).toBe(3);
+    logs.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

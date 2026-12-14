@@ -42,7 +42,11 @@ const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.fi
  * (candidato); quem decide qual log é o certo é o resolvedor. Nunca lança: falha vira linha no
  * logger interno, sem conteúdo nem nomes.
  */
-export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier): void {
+/** Para o que os logs deixam agendado (fim de castigo, leitura de modelos). Chamado no desligamento. */
+export interface LogEvents { stop(): void }
+
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier): LogEvents {
+  let stopped = false;
   function submit(candidate: LogCandidate): void {
     // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
     void config.isActive(candidate.guildId).then((active) => { if (active) resolver.submit(candidate); }).catch(() => undefined);
@@ -75,6 +79,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
 
   function watchTimeout(guildId: string, memberId: string, until: number): void {
     unwatchTimeout(guildId, memberId);
+    if (stopped) return;
     const key = timeoutKey(guildId, memberId);
     const wait = until - Date.now();
     if (wait <= 0) return;
@@ -515,8 +520,20 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   // (só dos servidores que ligaram esses logs) e compara com a leitura anterior.
   interface TemplateSnapshot { code: string; name: string; description: string | null; updatedAt: number; creatorId: string }
   const templates = new Map<string, TemplateSnapshot | null>();
+  let polling = false;
   async function pollTemplates(): Promise<void> {
+    // Uma leitura por vez: com muitos servidores, uma volta pode passar do intervalo.
+    if (stopped || polling) return;
+    polling = true;
+    try {
+      await pollTemplatesOnce();
+    } finally {
+      polling = false;
+    }
+  }
+  async function pollTemplatesOnce(): Promise<void> {
     for (const guild of client.guilds.cache.values()) {
+      if (stopped) return;
       try {
         const wanted = (await Promise.all((['server.template_create', 'server.template_update', 'server.template_delete'] as const).map((key) => config.destination(guild.id, key)))).some(Boolean);
         if (!wanted || !guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) { templates.delete(guild.id); continue; }
@@ -545,9 +562,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       }
     }
   }
+  let templateStart: ReturnType<typeof setTimeout> | undefined;
+  let templateTimer: ReturnType<typeof setInterval> | undefined;
   client.once(Events.ClientReady, () => {
-    setTimeout(() => void pollTemplates(), 15_000).unref?.();
-    setInterval(() => void pollTemplates(), 5 * 60_000).unref?.();
+    if (stopped) return;
+    templateStart = setTimeout(() => void pollTemplates(), 15_000);
+    templateStart.unref?.();
+    templateTimer = setInterval(() => void pollTemplates(), 5 * 60_000);
+    templateTimer.unref?.();
   });
 
   // Voz
@@ -724,4 +746,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       footer: `Código: ${invite.code}`,
     }));
   });
+
+  return {
+    stop(): void {
+      stopped = true;
+      for (const timer of timeoutTimers.values()) clearTimeout(timer);
+      timeoutTimers.clear();
+      if (templateStart !== undefined) clearTimeout(templateStart);
+      if (templateTimer !== undefined) clearInterval(templateTimer);
+    },
+  };
 }

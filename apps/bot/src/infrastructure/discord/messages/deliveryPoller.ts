@@ -68,7 +68,7 @@ export function createDeliveryPoller(
   database: DeliveryDatabasePort,
   intervalMs = 5000,
   webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send'> = createWebhookSender(client),
-): { stop(): void } {
+): { stop(): Promise<void> } {
   let stopped = false;
   let cycleRunning = false;
 
@@ -173,8 +173,15 @@ export function createDeliveryPoller(
     }
   }
 
-  async function tick(): Promise<void> {
-    if (stopped || cycleRunning) return;
+  // O ciclo em andamento, para o desligamento esperar ele terminar antes de fechar o banco.
+  let current: Promise<void> | undefined;
+  function tick(): Promise<void> {
+    if (stopped || cycleRunning) return Promise.resolve();
+    current = cycle().finally(() => { current = undefined; });
+    return current;
+  }
+
+  async function cycle(): Promise<void> {
     cycleRunning = true;
     try {
       const pending = await database.deliveries.claimPending(10);
@@ -201,9 +208,10 @@ export function createDeliveryPoller(
   const timer = setInterval(() => { void tick(); }, intervalMs);
 
   return {
-    stop(): void {
+    async stop(): Promise<void> {
       stopped = true;
       clearInterval(timer);
+      await current;
     },
   };
 }

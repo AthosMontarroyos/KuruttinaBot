@@ -1,32 +1,23 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { readSiteConfig } from './config.js';
 import { isDiscordSnowflake, requireSameOrigin, sendJson } from './http-utils.js';
+import { absoluteTtlSeconds, idleTtlSeconds, maxGuilds, maxSessions, memorySessionStore, type Session, type SessionGuild, type SessionStore, type SessionUser } from './session-store.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
-type SessionGuild = { id: string; name: string; iconUrl: string | null; bannerUrl: string | null; members: number | null };
 /** Perfil do bot (nome, ID e foto) que o preview das mensagens usa no lugar do usuário que dispara a ação. */
 type BotProfile = { id: string; name: string; avatarUrl: string | null };
-// `id` é o Discord ID canônico de quem logou: usado só no servidor (auditoria de quem criou/editou
-// um template) e nunca devolvido ao cliente em `sessionBody` (exposição mínima).
-type SessionUser = { id: string; label: string; avatarUrl: string | null };
 type PublicSessionUser = { label: string; avatarUrl: string | null };
-type Session = { created: number; expires: number; user: SessionUser; guilds: SessionGuild[] };
 type DiscordGuild = { id?: unknown; name?: unknown; icon?: unknown; banner?: unknown; owner?: unknown; permissions?: unknown; approximate_member_count?: unknown };
 
 const discordApi = 'https://discord.com/api/v10';
 const sessionCookie = 'kuruttina_session';
 const oauthCookie = 'kuruttina_oauth';
-const idleTtlSeconds = 7 * 24 * 60 * 60;
-const absoluteTtlSeconds = 14 * 24 * 60 * 60;
 const renewStepMs = 60 * 60 * 1000;
 const oauthTtlSeconds = 10 * 60;
-const maxSessions = 20;
 const maxPending = 50;
-// O Discord devolve até 200 servidores por chamada em `/users/@me/guilds`.
-const maxGuilds = 200;
+// Se o store não responder no boot (banco fora do ar), tenta recarregar as sessões a cada 30 segundos.
+const reloadRetryMs = 30_000;
 const botGuildsTtlMs = 15_000;
 const maxBotGuildPages = 10;
 const iconHash = /^(?:a_)?[a-f0-9]{1,64}$/u;
@@ -71,67 +62,67 @@ function canManage(raw: DiscordGuild): boolean {
   try { return (BigInt(typeof raw.permissions === 'string' ? raw.permissions : '0') & manageBits) !== 0n; } catch { return false; }
 }
 
-// Só carrega o que tem o formato esperado e ainda não expirou; arquivo ausente ou ilegível vira lista vazia.
-function loadSessions(file: string | undefined): Array<[string, Session]> {
-  if (!file) return [];
-  try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Partial<Session>>;
+// As sessões vivem na memória do processo e são copiadas para o `store` (banco, por padrão), que as devolve
+// quando o site reinicia: deploy ou queda não derrubam o login. Falha do store nunca derruba o login.
+export async function createAuth(config: SiteConfig, loadActiveDevId: () => Promise<string | null>, store: SessionStore = memorySessionStore) {
+  const sessions = new Map<string, Session>();
+  // Enquanto o store não carregou, guarda o que saiu (logout, vencimento) para a carga atrasada não ressuscitar.
+  const dropped = new Set<string>();
+  let loaded = false;
+  const load = async (): Promise<void> => {
     const now = Date.now();
-    return Object.entries(raw).flatMap(([key, value]) => {
-      const user = value.user;
-      if (!/^[a-f0-9]{64}$/u.test(key) || typeof value.expires !== 'number' || typeof value.created !== 'number') return [];
-      if (value.expires <= now || value.created + absoluteTtlSeconds * 1000 <= now) return [];
-      if (!user || typeof user.id !== 'string' || !isDiscordSnowflake(user.id)) return [];
-      if (typeof user.label !== 'string' || !(user.avatarUrl === null || typeof user.avatarUrl === 'string') || !Array.isArray(value.guilds)) return [];
-      const guilds = value.guilds.filter((guild): guild is SessionGuild => typeof guild?.id === 'string' && isDiscordSnowflake(guild.id) && typeof guild.name === 'string');
-      return [[key, { created: value.created, expires: Math.min(value.expires, value.created + absoluteTtlSeconds * 1000), user, guilds: guilds.slice(0, maxGuilds) }] as [string, Session]];
-    }).slice(0, maxSessions);
-  } catch {
-    return [];
-  }
-}
-
-export function createAuth(config: SiteConfig, loadActiveDevId: () => Promise<string | null>) {
-  const sessions = new Map<string, Session>(loadSessions(config.sessionFile));
-  let saveTimer: NodeJS.Timeout | undefined;
-  // Grava em disco logo depois da última mudança, de forma atômica; falha de disco não derruba o login.
-  const persist = (): void => {
-    const file = config.sessionFile;
-    if (!file || saveTimer) return;
-    saveTimer = setTimeout(() => {
-      saveTimer = undefined;
-      try {
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
-        renameSync(file + '.tmp', file);
-      } catch { /* mantém as sessões em memória */ }
-    }, 200);
-    saveTimer.unref();
+    const merged = new Map(sessions);
+    for (const [key, session] of await store.load()) {
+      if (!dropped.has(key) && !merged.has(key) && session.expires > now) merged.set(key, session);
+    }
+    // Do login mais antigo para o mais novo: quando passa do limite, sai sempre a sessão mais antiga.
+    const ordered = [...merged].sort(([, a], [, b]) => a.created - b.created).slice(-maxSessions);
+    sessions.clear();
+    for (const [key, session] of ordered) sessions.set(key, session);
+    loaded = true;
+    dropped.clear();
+  };
+  const retryLoad = (): void => {
+    setTimeout(() => { load().catch(retryLoad); }, reloadRetryMs).unref();
+  };
+  await load().catch(retryLoad);
+  const save = (key: string, session: Session): Promise<void> => store.save(key, session, sessions).catch(() => {});
+  const drop = (key: string): Promise<void> => {
+    if (!loaded) dropped.add(key);
+    return store.remove(key, sessions).catch(() => {});
   };
   const pending = new Map<string, { verifier: string; expires: number }>();
   const cookieAttributes = (maxAge: number, sameSite: 'Strict' | 'Lax'): string => `HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${maxAge}${config.siteUrl.startsWith('https:') ? '; Secure' : ''}`;
 
   const prune = (): void => {
     const now = Date.now();
-    for (const [key, value] of sessions) if (value.expires <= now || value.created + absoluteTtlSeconds * 1000 <= now) { sessions.delete(key); persist(); }
+    for (const [key, value] of sessions) if (value.expires <= now || value.created + absoluteTtlSeconds * 1000 <= now) { sessions.delete(key); void drop(key); }
     for (const [key, value] of pending) if (value.expires <= now) pending.delete(key);
   };
   const currentSession = (req: IncomingMessage): Session | undefined => {
     prune();
-    const session = sessions.get(hashToken(readCookie(req.headers.cookie, sessionCookie)));
+    const key = hashToken(readCookie(req.headers.cookie, sessionCookie));
+    const session = sessions.get(key);
     if (session) {
       // Cada acesso renova por mais 7 dias, sem passar de 14 dias desde o login; grava só se mudou mais de 1 hora.
       const renewed = Math.min(Date.now() + idleTtlSeconds * 1000, session.created + absoluteTtlSeconds * 1000);
-      if (renewed - session.expires > renewStepMs) { session.expires = renewed; persist(); }
+      if (renewed - session.expires > renewStepMs) { session.expires = renewed; void save(key, session); }
     }
     return session;
   };
-  const openSession = (user: SessionUser, guilds: SessionGuild[]): string => {
-    if (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value as string);
+  // Devolve o cookie depois de gravar a sessão no store, para um reinício logo após o login não perdê-la.
+  const openSession = async (user: SessionUser, guilds: SessionGuild[]): Promise<string> => {
+    if (sessions.size >= maxSessions) {
+      const oldest = sessions.keys().next().value as string;
+      sessions.delete(oldest);
+      void drop(oldest);
+    }
     const token = randomToken();
     const now = Date.now();
-    sessions.set(hashToken(token), { created: now, expires: now + idleTtlSeconds * 1000, user, guilds: guilds.slice(0, maxGuilds) });
-    persist();
+    const key = hashToken(token);
+    const session = { created: now, expires: now + idleTtlSeconds * 1000, user, guilds: guilds.slice(0, maxGuilds) };
+    sessions.set(key, session);
+    await save(key, session);
     return `${sessionCookie}=${token}; ${cookieAttributes(absoluteTtlSeconds, 'Strict')}`;
   };
   // `id` do Discord nunca sai para o cliente: fica só para auditoria no servidor (ex.: quem criou um template).
@@ -312,7 +303,7 @@ export function createAuth(config: SiteConfig, loadActiveDevId: () => Promise<st
       // O access token não é guardado: a lista de servidores vale pela sessão e o login seguinte a renova.
       res.writeHead(302, {
         Location: '/dashboard',
-        'Set-Cookie': [openSession({ id: profile.id, label: name.slice(0, 64), avatarUrl: avatar ? `https://cdn.discordapp.com/avatars/${profile.id}/${avatar}.png?size=64` : null }, guilds), clearOauth],
+        'Set-Cookie': [await openSession({ id: profile.id, label: name.slice(0, 64), avatarUrl: avatar ? `https://cdn.discordapp.com/avatars/${profile.id}/${avatar}.png?size=64` : null }, guilds), clearOauth],
         'Cache-Control': 'no-store',
       }).end();
     } catch {
@@ -333,7 +324,8 @@ export function createAuth(config: SiteConfig, loadActiveDevId: () => Promise<st
     if (!isDiscordSnowflake(devId)) { sendJson(res, 503, { error: 'dev_indisponivel' }); return; }
     try {
       const [guilds, user] = await Promise.all([mockGuilds(devId), mockProfile(devId)]);
-      sendJson(res, 200, await sessionBody({ created: 0, expires: 0, user, guilds }), { 'Set-Cookie': openSession(user, guilds) });
+      const cookie = await openSession(user, guilds);
+      sendJson(res, 200, await sessionBody({ created: 0, expires: 0, user, guilds }), { 'Set-Cookie': cookie });
     } catch {
       sendJson(res, 502, { error: 'discord_indisponivel' });
     }
@@ -371,11 +363,13 @@ export function createAuth(config: SiteConfig, loadActiveDevId: () => Promise<st
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return true; }
     req.resume();
     if (!requireSameOrigin(req, res, config.siteUrl)) return true;
-    if (sessions.delete(hashToken(readCookie(req.headers.cookie, sessionCookie)))) persist();
+    const key = hashToken(readCookie(req.headers.cookie, sessionCookie));
+    // O logout só responde depois de apagar a sessão no store: um reinício logo depois não a traz de volta.
+    const revoked = sessions.delete(key) ? drop(key) : Promise.resolve();
     if (path === '/api/logout') {
-      void sessionBody(undefined).then((body) => sendJson(res, 200, body, { 'Set-Cookie': `${sessionCookie}=; ${cookieAttributes(0, 'Strict')}` }));
+      void revoked.then(() => sessionBody(undefined)).then((body) => sendJson(res, 200, body, { 'Set-Cookie': `${sessionCookie}=; ${cookieAttributes(0, 'Strict')}` }));
     } else {
-      void mockLogin(res);
+      void revoked.then(() => mockLogin(res));
     }
     return true;
   };

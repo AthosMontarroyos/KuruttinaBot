@@ -15,7 +15,7 @@ import type { DiscordBot, DiscordListResult } from './discord.js';
 import { readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
-type Auth = ReturnType<typeof createAuth>;
+type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Database = ReturnType<typeof createDatabase>;
 type CustomActionKind = 'buttons' | 'selects';
 type ValidatedFunctions = Extract<ReturnType<typeof validateFunctions>, { ok: true }>['value'];

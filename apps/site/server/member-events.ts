@@ -17,7 +17,7 @@ import type { DiscordBot } from './discord.js';
 import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
-type Auth = ReturnType<typeof createAuth>;
+type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Database = ReturnType<typeof createDatabase>;
 type Detail = { code: string; path: string; message: string };
 

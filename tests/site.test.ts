@@ -17,7 +17,7 @@ const environment = {
 describe('site configuration', () => {
   it('exposes only public configuration and keeps the stable avatar path', () => {
     expect(readSiteConfig(environment)).toEqual({
-      target: 'development', devMock: true,
+      target: 'development', devMock: true, sessionStore: 'memory',
       port: 3666, host: '127.0.0.1', siteUrl: 'http://localhost:3666', assetsOrigin: 'https://assets.example.com', avatarUrl: 'https://assets.example.com/icons/Icons/1.jpg',
       homeCoverUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp',
       homeMoonUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp',
@@ -195,6 +195,19 @@ describe('mock login HTTP boundary', () => {
     } finally {
       await new Promise<void>((resolve, reject) => production.close((error) => error ? reject(error) : resolve()));
     }
+  });
+});
+
+describe('session store selection', () => {
+  const withoutFile = Object.fromEntries(Object.entries(environment).filter(([key]) => key !== 'SESSION_FILE'));
+  it('keeps sessions in the database by default in both environments', () => {
+    expect(readSiteConfig(withoutFile)).toMatchObject({ sessionStore: 'database' });
+    expect(readSiteConfig(withoutFile).sessionFile).toBeUndefined();
+    expect(readSiteConfig({ ...withoutFile, APP_ENV: 'production', SITE_URL: 'https://kuruttina.kurutta.dev' })).toMatchObject({ sessionStore: 'database' });
+  });
+  it('uses a file when SESSION_FILE has a path and memory only when it is empty', () => {
+    expect(readSiteConfig({ ...environment, SESSION_FILE: '/tmp/sessions.json' })).toMatchObject({ sessionStore: 'file', sessionFile: '/tmp/sessions.json' });
+    expect(readSiteConfig({ ...environment, SESSION_FILE: '  ' })).toMatchObject({ sessionStore: 'memory' });
   });
 });
 

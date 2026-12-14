@@ -2,7 +2,7 @@
 
 > Referência da skill. Leia as seções aplicáveis à operação, incluindo seus requisitos e exceções; não carregue os demais assuntos preventivamente.
 
-A Home usa React/Vite e servidor Node próprio. Autenticação e painel ainda não estão implementados; consulte esta referência somente ao trabalhar nesses fluxos. A [decisão de login exclusivo via Discord](../../../../docs/decisions/discord-only-authentication.md) é requisito obrigatório: Discord é a única fonte de identidade, sem cadastro local, senha, recuperação de senha, Supabase Auth ou outro serviço de login. Banco, secrets, tokens OAuth e autorização ficam exclusivamente no servidor, fora dos módulos incluídos no bundle React. O login não cria usuários nem concede privilégios.
+A Home usa React/Vite e servidor Node próprio. O login OAuth do Discord e o painel por servidor estão implementados, como descrito em [Home local](../../../../docs/project/site.md); consulte esta referência somente ao trabalhar nesses fluxos. A [decisão de login exclusivo via Discord](../../../../docs/decisions/discord-only-authentication.md) é requisito obrigatório: Discord é a única fonte de identidade, sem cadastro local, senha, recuperação de senha, Supabase Auth ou outro serviço de login. Banco, secrets, tokens OAuth e autorização ficam exclusivamente no servidor, fora dos módulos incluídos no bundle React. O login não cria usuários nem concede privilégios.
 
 ## Autenticação e UI
 

@@ -7,7 +7,7 @@ description: Registrar planejamentos futuros no Notion e manter contratos entre 
 
 ## Planejamentos futuros
 
-- Registre planejamentos futuros, propostas e prioridades na página [KuruttinaBot no Notion](https://app.notion.com/p/KuruttinaBot-3dff122a9b1b80ab8e80d8b72f83ee19). Consulte a página quando a tarefa envolver planejamento e atualize o conteúdo pertinente, distinguindo propostas de decisões aprovadas.
+- Registre planejamentos futuros, propostas e prioridades na página [KuruttinaBot no Notion](https://app.notion.com/p/KuruttinaBot-435f122a9b1b80079073c9b1bbbc4076). Consulte a página quando a tarefa envolver planejamento e atualize o conteúdo pertinente, distinguindo propostas de decisões aprovadas.
 - Preserve no repositório o estado verificável em `docs/project/`, decisões arquiteturais aprovadas em `docs/decisions/` e procedimentos nas skills. Não duplique o planejamento no README nem carregue o Notion em tarefas sem relação com planejamento.
 - Se o Notion estiver inacessível, informe a limitação e apresente o planejamento na conversa, sem afirmar que foi salvo.
 

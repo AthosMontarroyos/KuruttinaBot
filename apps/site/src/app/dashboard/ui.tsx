@@ -16,7 +16,7 @@ function initials(name: string): string {
 }
 
 const guildIconBox = {
-  sm: 'size-9 rounded-[10px] text-sm',
+  sm: 'size-9 rounded-[10px] text-sm min-[701px]:size-7 min-[701px]:rounded-lg min-[701px]:text-[13px]',
   lg: 'size-11 rounded-xl text-base',
   xl: 'size-14 rounded-[12px] text-lg',
 } as const;

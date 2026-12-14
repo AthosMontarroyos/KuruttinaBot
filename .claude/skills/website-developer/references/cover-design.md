@@ -1,19 +1,19 @@
 # Capa da Home — linguagem visual para as outras áreas
 
-Direção aprovada pelo responsável em novembro de 2026: editorial, sóbria, em preto e branco, com a personagem como único foco. Substitui a versão mangá/zine (quadro de HQ, selo, listras, cinto) e a tentativa com raios e faixa, descartadas por parecerem exageradas. Os desenhos (desktop 1440×900 e celular 390×844, claro e escuro) estão nos artefatos de design: veja [design em artefatos](design-artifacts.md). Implementação em `apps/site/src/app/page.tsx`.
+Direção aprovada pelo responsável: editorial, em preto e branco, com a personagem como foco. Em dezembro de 2026 ganhou o céu ("porta do céu": lua, névoa, estrelas, meteoros e cursor), que substituiu os cordões, o baralho de coringas, o glitch, o grão e o parallax anteriores. Antes disso, a versão mangá/zine e a tentativa com raios e faixa foram descartadas por parecerem exageradas. Os desenhos (desktop 1440×900 e celular 390×844, claro e escuro) estão nos artefatos de design: veja [design em artefatos](design-artifacts.md). Implementação em `apps/site/src/app/page.tsx`.
 
 Leia só ao desenhar ou rever uma página pública do site. Layout e assets da Home continuam em [home.md](home.md).
 
 ## Princípios
 
-- A imagem vem antes da informação: a personagem centralizada, grande, sem moldura, disco, quadro ou efeito.
+- A imagem vem antes da informação: a personagem centralizada, grande, sem moldura, disco ou quadro; ela fica parada (só entra em fade) e o movimento mora no céu atrás e ao redor dela.
 - Tipografia como estrutura: nome em Fraunces peso 300, frase em Fraunces 400, resto em Outfit.
 - Poucos elementos, linhas finas de 1px, botões de cantos quase retos (`rounded-[2px]`) sem sombra.
 - Nada de função específica no texto enquanto ela não existir. "A Kuruttina" é feminino.
 
 ## Composição (desktop ≥1101px)
 
-O nome é dividido em "Kuru" e "ttina", um de cada lado da personagem, como numa capa de revista, porque inteiro atrás dela os dedos e o cabelo escondiam o meio da palavra. Dois blocos no pé da página, cada um com linha fina em cima: à esquerda o selo 狂 (quadrado sólido de 44px sobre a linha) e a frase "Sua comunidade merece mais do que silêncio."; à direita "Eu sou a Kuruttina. Adicione-me ao seu servidor." e os botões "Adicionar ao Discord" (cheio) e "Painel de controle" (contorno). Abaixo de 1101px tudo vai em coluna: nome, arte, frase, botões.
+O nome é dividido em "Kuru" e "ttina", um de cada lado da personagem, como numa capa de revista, porque inteiro atrás dela os dedos e o cabelo escondiam o meio da palavra. Dois blocos no pé da página, cada um com linha fina em cima: à esquerda o selo 狂 (quadrado sólido de 44px sobre a linha) e a frase "Uma guardiã para a sua comunidade, de dia e de noite."; à direita "Eu sou a Kuruttina. Adicione-me ao seu servidor." e os botões "Adicionar ao Discord" (cheio) e "Painel de controle" (contorno). Abaixo de 1101px tudo vai em coluna: nome, arte, frase, botões.
 
 ## Voz do texto
 
@@ -21,8 +21,8 @@ Primeira pessoa no feminino, firme e calma, conforme [personalidade](../../../..
 
 ## Tratamento da imagem
 
-- Arte do R2: `dashboard/LaddingPage/KuruttinaCard.webp` (retrato recortado, fundo transparente, 1024×1536), pela meta `kuruttina-home-cover` (`homeCoverUrl` em `server/config.ts`). Sem o arquivo no R2 a Home mostra o nome e as ações.
-- Fundo transparente é obrigatório: serve nos dois temas. No escuro, contorno fino com o token `--color-halo`.
+- Arte do R2: `dashboard/LaddingPage/KuruttinaCard.webp` (personagem recortada com asas, fundo transparente, 1024×1024), pela meta `kuruttina-home-cover` (`homeCoverUrl` em `server/config.ts`), e a lua `dashboard/LaddingPage/KuruttinaMoon.webp` (720×720, foto da NASA recortada em círculo), pela meta `kuruttina-home-moon` (`homeMoonUrl`). Sem os arquivos no R2 a Home mostra o céu, o nome e as ações.
+- Fundo transparente é obrigatório: serve nos dois temas. No escuro, o filtro SVG `#home-highlight` (via `--home-art-filter`) clareia as sombras da personagem para ela não sumir no preto; a lua é escurecida no claro (`--home-moon-filter`).
 
 ## Barras superiores
 
@@ -32,3 +32,10 @@ Duas barras: `TopBar` (site público e lista de servidores) e `ServerTopBar` (pa
 
 - Comandos, Módulos e Termos: título em `font-display` e conteúdo funcional em Outfit e nos tokens; sem ilustração de apoio.
 - Painel: segue a base funcional; só o cabeçalho pode adotar a serifa. Não aplicar a ilustração em telas de edição.
+
+## Céu da Home (cores e movimento)
+
+- Cores do céu são tokens (`--color-sky-*`, `--color-mist`, `--color-veil`, `--color-title*`, `--color-star`, `--color-core-*`, `--color-pointer-glow`) e as diferenças não coloridas entre os temas são variáveis `--home-*` declaradas nos três blocos de tema (os dois escuros idênticos); o componente nunca testa o tema.
+- Estrelas e meteoros não são imagens: estrelas são SVG gerado por `lib/starfield.ts` (semente fixa, testado em `tests/home-sky.test.ts`) e meteoros são CSS; a CSP não aceita `data:`. A única imagem nova é a lua, no R2.
+- O céu some em 96 px no topo (máscara) porque a barra superior fica sobre a Home; não crie uma emenda ali.
+- Movimento só com `prefers-reduced-motion: no-preference`; o cursor (`useSkyPointer`) usa uma única `requestAnimationFrame`, só `translate` e `opacity`, e se desliga com movimento reduzido.

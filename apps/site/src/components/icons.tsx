@@ -140,6 +140,15 @@ function CheckIcon({ className = 'size-[18px]' }: IconProps) {
   );
 }
 
+/** Duas setas para o lado: recolhe (`left`) ou expande (`right`) a lateral do painel. */
+function ChevronsIcon({ className = 'size-[18px]', direction }: IconProps & { direction: 'left' | 'right' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={direction === 'left' ? 'M11 17l-5-5 5-5M18 17l-5-5 5-5' : 'M13 17l5-5-5-5M6 17l5-5-5-5'} />
+    </svg>
+  );
+}
+
 function ChevronDownIcon({ className = 'size-[18px]' }: IconProps) {
   return (
     <StrokeIcon className={className} strokeWidth={2.2}>
@@ -202,6 +211,7 @@ export {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronsIcon,
   CloseIcon,
   ConstructionIcon,
   FileTextIcon,

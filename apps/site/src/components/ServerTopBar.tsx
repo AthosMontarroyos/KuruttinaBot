@@ -7,6 +7,7 @@ import { AccountMenu } from './AccountMenu';
 import { serverColumnWidth, serverContentInset } from './dashboard/shell';
 import { LanguageIndicator } from './LanguageIndicator';
 import { ThemeToggle } from './ThemeToggle';
+import { useSidebar } from '../lib/sidebar';
 
 type ServerTopBarProps = {
   appIconUrl: string;
@@ -23,19 +24,20 @@ type ServerTopBarProps = {
  */
 function ServerTopBar({ appIconUrl, guild, session, onLogout }: ServerTopBarProps) {
   const [iconFailed, setIconFailed] = useState(false);
+  const { compact } = useSidebar();
 
   return (
-    <header className="z-20 flex min-h-16 items-center gap-3 border-b border-border bg-background px-3 min-[701px]:sticky min-[701px]:top-0 min-[701px]:h-[72px] min-[701px]:gap-0 min-[701px]:px-0">
-      <div className={`flex shrink-0 items-center gap-3 min-[701px]:h-full min-[701px]:border-r min-[701px]:border-border min-[701px]:pr-4 min-[701px]:pl-7 ${serverColumnWidth}`}>
-        <a href="/" aria-label="Kuruttina — início" className="hidden shrink-0 min-[701px]:flex">
+    <header className="z-20 flex min-h-16 items-center gap-3 border-b border-border bg-background px-3 min-[701px]:sticky min-[701px]:top-0 min-[701px]:h-[60px] min-[701px]:gap-0 min-[701px]:px-0">
+      <div className={`flex shrink-0 items-center gap-3 min-[701px]:h-full min-[701px]:border-r min-[701px]:border-border ${compact ? 'min-[701px]:justify-center min-[701px]:px-0' : 'min-[701px]:pr-3.5 min-[701px]:pl-6'} ${serverColumnWidth}`}>
+        <a href={compact ? '/dashboard' : '/'} aria-label={compact ? 'Voltar para os servidores' : 'Kuruttina — início'} className="hidden shrink-0 min-[701px]:flex">
           {appIconUrl && !iconFailed ? (
-            <img className="size-10 rounded-full bg-surface object-cover" src={appIconUrl} alt="" width={40} height={40} onError={() => setIconFailed(true)} />
+            <img className="size-[34px] rounded-full bg-surface object-cover" src={appIconUrl} alt="" width={34} height={34} onError={() => setIconFailed(true)} />
           ) : (
-            <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-accent text-xl font-bold text-accent-text">K</span>
+            <span aria-hidden="true" className="flex size-[34px] items-center justify-center rounded-full bg-accent text-[17px] font-bold text-accent-text">K</span>
           )}
         </a>
-        <a href="/dashboard" aria-label="Voltar para os servidores" className="flex min-h-11 shrink-0 items-center gap-1.5 text-[15px] font-medium text-muted hover:text-text">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <a href="/dashboard" aria-label="Voltar para os servidores" className={`flex min-h-11 shrink-0 items-center gap-1.5 text-[15px] font-medium text-muted hover:text-text min-[701px]:min-h-10 min-[701px]:text-sm ${compact ? 'min-[701px]:hidden' : ''}`}>
+          <svg className="size-[22px] min-[701px]:size-5" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>
           <span className="hidden min-[701px]:inline">Servidores</span>
@@ -46,13 +48,13 @@ function ServerTopBar({ appIconUrl, guild, session, onLogout }: ServerTopBarProp
           {guild ? (
             <>
               <GuildIcon guild={guild} size="sm" />
-              <span className="truncate text-base font-semibold">{guild.name}</span>
+              <span className="truncate text-base font-semibold min-[701px]:text-[15px]">{guild.name}</span>
             </>
           ) : (
-            <span className="truncate text-base font-semibold">Servidor</span>
+            <span className="truncate text-base font-semibold min-[701px]:text-[15px]">Servidor</span>
           )}
         </div>
-        <div className="hidden min-[701px]:mr-[18px] min-[701px]:flex">
+        <div className="hidden min-[701px]:mr-3.5 min-[701px]:flex">
           <LanguageIndicator fixed />
         </div>
         <ThemeToggle fixed />

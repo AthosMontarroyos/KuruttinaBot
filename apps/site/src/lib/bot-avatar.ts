@@ -25,4 +25,9 @@ function readHomeCoverUrl(): string {
   return readHttpsMeta('kuruttina-home-cover');
 }
 
-export { readAppIconUrl, readBotAvatarUrl, readHomeCoverUrl };
+/** Lua da Home que o servidor injeta no HTML; vazia quando a URL não é https válida. */
+function readHomeMoonUrl(): string {
+  return readHttpsMeta('kuruttina-home-moon');
+}
+
+export { readAppIconUrl, readBotAvatarUrl, readHomeCoverUrl, readHomeMoonUrl };

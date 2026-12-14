@@ -9,6 +9,7 @@ import * as autoRoles from './auto-roles.js';
 import * as guildLogs from './guild-logs.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
+import * as tickets from './tickets.js';
 import * as siteSessions from './site-sessions.js';
 export { readDatabaseConfig } from './config.js';
 /** @typedef {'creator'|'dev'} StaffRole */
@@ -207,6 +208,36 @@ export function createDatabase(config, environment, onError = () => {}) {
       getSelect: (guildId, id) => connection((client) => customActionsConfig.getSelect(client, guildId, id), 'get_custom_select_config'),
       /** @param {{guildId: string, id: number, expectedVersion: number, keepSelection: boolean, options: readonly import('./custom-actions-config.js').SelectOptionConfig[], actorId: string}} input */
       saveSelect: (input) => connection((client) => customActionsConfig.saveSelect(client, input), 'save_custom_select_config'),
+    },
+    // Tipos de ticket: o site administra e o bot só lê (RLS por servidor).
+    ticketTypes: {
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => tickets.listTypes(client, guildId), 'list_ticket_types'),
+      /** @param {string} guildId @param {number} id */
+      get: (guildId, id) => connection((client) => tickets.getType(client, guildId, id), 'get_ticket_type'),
+      /** @param {{guildId: string} & import('./tickets.js').TicketTypeFields} input */
+      create: (input) => connection((client) => tickets.createType(client, input), 'create_ticket_type'),
+      /** @param {{guildId: string, id: number, expectedVersion: number} & import('./tickets.js').TicketTypeFields} input */
+      update: (input) => connection((client) => tickets.updateType(client, input), 'update_ticket_type'),
+      /** Apaga o tipo; recusa se há tickets em andamento e deixa incompletas as funções que o abrem. @param {string} guildId @param {number} id */
+      remove: (guildId, id) => connection((client) => tickets.removeType(client, guildId, id), 'remove_ticket_type'),
+    },
+    // Tickets: o bot grava (reserva, abre, fecha, reabre, apaga); o site só lê e limpa o histórico ao remover um tipo.
+    tickets: {
+      /** @param {{guildId: string, typeId: number, openerId: string}} input */
+      reserve: (input) => connection((client) => tickets.reserveTicket(client, input), 'reserve_ticket'),
+      /** @param {{guildId: string, id: number, channelId: string}} input */
+      attachChannel: (input) => connection((client) => tickets.attachChannel(client, input), 'attach_ticket_channel'),
+      /** @param {string} guildId @param {number} id */
+      abandon: (guildId, id) => connection((client) => tickets.abandonReservation(client, guildId, id), 'abandon_ticket'),
+      /** @param {string} guildId @param {string} channelId */
+      getByChannel: (guildId, channelId) => connection((client) => tickets.getTicketByChannel(client, guildId, channelId), 'get_ticket'),
+      /** @param {{guildId: string, channelId: string, closedBy: string}} input */
+      close: (input) => connection((client) => tickets.closeTicket(client, input), 'close_ticket'),
+      /** @param {{guildId: string, channelId: string}} input */
+      reopen: (input) => connection((client) => tickets.reopenTicket(client, input), 'reopen_ticket'),
+      /** @param {{guildId: string, channelId: string}} input */
+      markDeleted: (input) => connection((client) => tickets.markTicketDeleted(client, input), 'delete_ticket'),
     },
     // Sessões de login do site (só o hash do token); sobrevivem a reinícios do contêiner. Só o site usa.
     siteSessions: {

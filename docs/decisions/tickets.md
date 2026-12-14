@@ -10,7 +10,7 @@ Aprovada pelo responsável em 14 de dezembro de 2026, ponto a ponto:
 
 1. **Sem sistema paralelo.** Ticket entra como novas funções do catálogo existente: `ticket_open` (campo novo `ticket_type`, o nome do tipo), `ticket_close`, `ticket_reopen` e `ticket_delete`. Botões e menus de qualquer template podem chamá-las.
 2. **Dois modos por tipo:** canal novo (em uma categoria) ou tópico privado (em um canal-pai).
-3. **Mensagens são templates referenciados por nome.** O tipo guarda só as mensagens que o bot envia sozinho: abertura, fechado e apagando. Pedido e confirmação de fechar e de apagar são templates ligados por botões (`send_message` e as funções de ticket), o que dá textos próprios a cada tipo. O painel ganha "criar a partir do padrão", que gera os templates pelo `templateAdmin` existente.
+3. **Mensagens são templates referenciados por nome.** O tipo guarda só as mensagens que o bot envia sozinho: abertura, fechado e apagando. Pedido e confirmação de fechar e de apagar são templates ligados por botões (`send_message` e as funções de ticket), o que dá textos próprios a cada tipo. O painel ganha "criar a partir do padrão", que gera **5 modelos** pelo `templateAdmin` existente (abertura, confirmar fechamento, ticket fechado, confirmar exclusão e apagando); o aviso à equipe faz parte da abertura e não é um modelo. Nome de modelo tem no máximo 32 caracteres, então os nomes padrão são curtos e o gerador trunca o do tipo.
 4. **Banco.** `bot_private.ticket_types`: o site grava, o bot lê. `bot_private.tickets`: o **bot grava**, o site lê.
 5. **Ping da equipe.** O bot marca os cargos configurados no tipo ao abrir o ticket.
 6. **Transcript entra no escopo.** Cada tipo escolhe um canal de transcripts e o formato do arquivo: `txt` simples ou HTML completo. O bot só envia o arquivo ao canal; não guarda transcript no banco nem no R2.
@@ -48,6 +48,30 @@ O responsável aprovou o recurso e a escolha de formato por tipo. Ainda não foi
 - Teto de tópicos ativos por servidor e o limite real de canais por servidor (a documentação do Discord só confirma 50 canais por categoria). O limite de renomear canal não está na documentação do Discord; o design não depende de renomear.
 - Se o botão Cancelar de uma mensagem efêmera funciona com `delete_message` ou precisa de `edit_message`.
 - Se renomear ou apagar um template referenciado por um tipo de ticket é tratado pelo desvínculo existente (`packages/message-templates/unlink.js`, ainda não lido).
+
+## Atualização — 14 de dezembro de 2026: design aprovado e banco implementado
+
+O design das telas (lista de tipos, editar tipo, assistente "Novo painel", mensagens do tipo, variáveis, função "Abrir ticket", apagar tipo; desktop claro e escuro e celular) foi aprovado pelo responsável no artefato do painel, página Tickets. O que o design e a implementação do banco acrescentam às decisões acima:
+
+1. **Referência por id.** As funções `ticket_open` guardam o **id** do tipo (`ticketType`), nunca o nome. Renomear um tipo não quebra botões nem menus.
+2. **Assistente de painel.** "Novo painel" é interface sobre os modelos, sem entidade nova no banco: cria um modelo comum com o menu ou os botões e as funções `ticket_open`, editável depois em Mensagens. Usa o editor de mensagens que já existe (`MessageEditor`), sem recriar campos de embed. Não há lista de painéis.
+3. **Respostas ao clique.** O bot responde em mensagem só para quem clicou: sucesso (`sucess`, com o canal do ticket) e recusas, como limite atingido (`warning`, com o ticket que já existe). São falas do bot, no tom da [personalidade](../project/bot-personality.md), e não templates.
+4. **Apagar um tipo.** É recusado enquanto há tickets em andamento. Se não há, apaga o histórico de tickets já apagados e as reservas abandonadas, e as funções `ticket_open` que apontavam para o tipo ficam incompletas (a configuração perde o `ticketType`), o que o diálogo do painel avisa.
+5. **Variáveis de ticket** (`{ticket.number}`, `{ticket.type}`, `{ticket.channel}`, `{ticket.opener}`, `{ticket.closer}`) entram na lista única de variáveis. Fora de mensagens de ticket ficam vazias, e `{ticket.closer}` fica vazia enquanto o ticket está aberto.
+6. **Cota.** No máximo 25 tipos por servidor, aplicado no banco por trigger (cabem todos num único menu de seleção).
+
+### Banco (migration `20261214150000_tickets.sql`, ainda **não aplicada** em development nem em production)
+
+- **`bot_private.ticket_types`**: o site grava (SELECT, INSERT, UPDATE, DELETE), o bot só lê. Versão para concorrência otimista, nome único por servidor, cargos até 25 por lista, limite de abertos por pessoa de 1 a 10, transcript ligado exige o canal. Os três modelos guardam o nome, sem chave estrangeira: modelo apagado é tratado em tempo de execução, como nas funções de botão.
+- **`bot_private.tickets`**: o **bot grava** (SELECT, INSERT, UPDATE e DELETE só de reservas). O site lê e apaga só histórico `deleted` e reservas abandonadas. Estados: `opening` (vaga reservada, o canal ainda não existe), `open`, `closed` e `deleted`. A chave estrangeira para o tipo é `RESTRICT`.
+- **`bot_private.ticket_counters`**: último número por servidor; só o bot usa. A numeração não depende de linhas apagáveis e nunca repete um número.
+- **Abrir um ticket** tem duas etapas, porque a chamada ao Discord fica fora da transação: `reserve` (confere o limite por pessoa e por tipo sob advisory lock, toma o número e grava `opening`), criação do canal ou tópico, e `attachChannel` (vira `open`) ou `abandon` se a criação falhou. Reservas com mais de 2 minutos deixam de contar para o limite e são descartadas.
+- **Mudança de estado** é UPDATE condicional: fechar, reabrir e apagar só aplicam a transição vinda do estado esperado, então clique duplo ou botão de mensagem antiga é recusado (`wrong_state`).
+- Testes de integração (`tests/database.integration.test.ts`, 15 casos novos, mais o inventário fechado de tabelas e grants) cobrem os controles acima com as roles reais, inclusive isolamento entre servidores, negação de escrita a quem não deve e dois cliques simultâneos.
+
+### Ainda não implementado
+
+Tudo o que não é banco: `ticket_open`, `ticket_close`, `ticket_reopen` e `ticket_delete` no catálogo de funções (`packages/message-templates/custom-functions.js`, com o campo `ticket_type`), as funções no bot, as variáveis de ticket, a API e as telas do site, o gerador do padrão e o transcript. A migration precisa ser aplicada com autorização do responsável antes de qualquer uso (development pelo workflow manual, production dentro da publicação).
 
 ## Condição de revisão
 

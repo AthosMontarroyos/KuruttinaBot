@@ -535,11 +535,12 @@ describe('convite usado na entrada e modelo do servidor', () => {
     await emit(Events.GuildMemberAdd, joiner(guild));
     await emit(Events.GuildMemberAdd, { ...joiner(guild), id: '888' });
     await settle();
-    expect(submitted.map((candidate) => candidate.values['invite'])).toEqual([expect.stringContaining('Não foi possível identificar'), expect.stringContaining('Não foi possível identificar')]);
+    const joins = (): LogCandidate[] => submitted.filter((candidate) => candidate.key === 'member.join');
+    expect(joins().map((candidate) => candidate.values['invite'])).toEqual([expect.stringContaining('Não foi possível identificar'), expect.stringContaining('Não foi possível identificar')]);
     uses = 7;
     for (let index = 0; index < 6; index += 1) await emit(Events.GuildMemberAdd, { ...joiner(guild), id: `90${index}` });
     await settle();
-    expect(submitted.slice(2).map((candidate) => candidate.values['invite'])).toEqual(Array(6).fill('Não foi possível identificar (muitas entradas ao mesmo tempo).'));
+    expect(joins().slice(2).map((candidate) => candidate.values['invite'])).toEqual(Array(6).fill('Não foi possível identificar (muitas entradas ao mesmo tempo).'));
   });
 
   it('leitura que demora: o campo some, o relógio é limpo e a contagem é atualizada quando a leitura chega', async () => {
@@ -553,7 +554,9 @@ describe('convite usado na entrada e modelo do servidor', () => {
     uses = 1;
     await emit(Events.GuildMemberAdd, joiner(slow));
     await vi.advanceTimersByTimeAsync(2_600);
-    expect(submitted[0]?.values['invite']).toBeUndefined();
+    const joins = (): LogCandidate[] => submitted.filter((candidate) => candidate.key === 'member.join');
+    expect(joins()).toHaveLength(1);
+    expect(joins()[0]?.values['invite']).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
     release?.();
     await vi.advanceTimersByTimeAsync(0);
@@ -561,7 +564,7 @@ describe('convite usado na entrada e modelo do servidor', () => {
     const fast = guildWith(() => [invite('abc', uses)]);
     await emit(Events.GuildMemberAdd, joiner(fast));
     await settle();
-    expect(submitted[1]?.values['invite']).toBe('`abc` · criado por <@777>');
+    expect(joins()[1]?.values['invite']).toBe('`abc` · criado por <@777>');
   });
 
   it('modelo do servidor: primeira leitura é só referência; criado, atualizado e apagado geram log', async () => {

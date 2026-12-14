@@ -306,6 +306,34 @@ describe('ações próprias do bot', () => {
   });
 });
 
+describe('anexos guardados ao chegar', () => {
+  function build(destination: string | null, logChannel = '') {
+    const client = new EventEmitter() as unknown as Client;
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map() } });
+    const keep = vi.fn(async () => undefined);
+    const config = { destination: async (_guild: string, key: string) => (key === 'message.delete' ? destination : null), isActive: async () => true, isLogChannel: async (_guild: string, channel: string) => channel === logChannel };
+    registerLogEvents(client, { submit: () => undefined, stop: () => undefined, pendingCount: () => 0 }, config, { ...noAttachments, keep });
+    const emit = async (...args: unknown[]) => {
+      (client as unknown as EventEmitter).emit(Events.MessageCreate, ...args);
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    };
+    return { keep, emit };
+  }
+  const withFile = (extra: object = {}) => ({ id: '9', guildId, channelId: '3', author: { id: userId }, attachments: new Map([['a1', { id: 'a1' }]]), ...extra });
+
+  it('guarda só com o log de mensagem apagada ligado, fora dos canais de log e fora das mensagens do próprio bot', async () => {
+    const on = build('555', '4');
+    await on.emit(withFile());
+    await on.emit(withFile({ channelId: '4' }));
+    await on.emit(withFile({ author: { id: botUserId } }));
+    await on.emit(withFile({ attachments: new Map() }));
+    expect(on.keep).toHaveBeenCalledTimes(1);
+    const off = build(null);
+    await off.emit(withFile());
+    expect(off.keep).not.toHaveBeenCalled();
+  });
+});
+
 describe('resposta na mensagem apagada', () => {
   const link = `[Ir para a mensagem](https://discord.com/channels/${guildId}/3/7)`;
   const deleted = (extra: object) => ({ guildId, channelId: '3', id: '9', partial: false, content: 'oi', author: { id: userId }, attachments: new Map(), reference: { messageId: '7', channelId: '3' }, ...extra });

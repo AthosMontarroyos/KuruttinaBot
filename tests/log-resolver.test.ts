@@ -409,3 +409,24 @@ describe('resolvedor de logs: servidor alterado', () => {
     expect(delivered).toEqual([expect.objectContaining({ key: 'server.description_update', actor: { kind: 'unknown' } })]);
   });
 });
+
+describe('resolvedor de logs: webhooks', () => {
+  it('a entrada mais recente do audit log decide se foi criado, alterado ou apagado', async () => {
+    const { resolver, delivered } = setup();
+    record('webhook_create', { createdAt: clock - 5_000, executorId: '111' });
+    record('webhook_delete', { createdAt: clock - 100 });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('sem entrada ou sem audit log: aviso genérico, sem afirmar o que foi', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    unavailable = true;
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered.map((entry) => entry.key)).toEqual(['webhook.update', 'webhook.update']);
+  });
+});
+

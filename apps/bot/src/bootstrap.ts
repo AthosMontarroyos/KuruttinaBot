@@ -49,6 +49,8 @@ export async function startBot(correlationId: string): Promise<void> {
         GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent,
         // Logs do servidor: moderação (banimentos), voz, convites e emojis, figurinhas e efeitos sonoros.
         GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildInvites, GatewayIntentBits.GuildExpressions,
+        // Eventos agendados, regras do AutoMod e webhooks (não são privilegiados: não precisam de chave no portal).
+        GatewayIntentBits.GuildScheduledEvents, GatewayIntentBits.AutoModerationConfiguration, GatewayIntentBits.GuildWebhooks,
       ],
       // Message: apagar e editar mensagens que não estão em cache ainda chegam ao log (sem o conteúdo).
       partials: [Partials.Channel, Partials.Message],

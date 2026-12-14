@@ -384,6 +384,147 @@ describe('perfil e servidor alterados', () => {
   });
 });
 
+describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
+  it('tópico criado, alterado e apagado', async () => {
+    const { submitted, emit } = setup();
+    const thread = (extra: object = {}) => ({ id: '70', guildId, parentId: '3', ownerId: userId, name: 'ideias', archived: false, locked: false, autoArchiveDuration: 1440, rateLimitPerUser: 0, ...extra });
+    await emit(Events.ThreadCreate, thread(), true);
+    await emit(Events.ThreadCreate, thread(), false);
+    await emit(Events.ThreadUpdate, thread(), thread({ name: 'ideias 2', archived: true }));
+    await emit(Events.ThreadUpdate, thread(), thread());
+    await emit(Events.ThreadDelete, thread());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['thread.create', 'thread.update', 'thread.delete']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, subjectId: '70', values: { name: 'ideias', autoArchive: '24 horas' } });
+    expect(submitted[1]?.values['changes']).toBe('Nome: ideias → ideias 2\nArquivado: não → sim');
+  });
+
+  it('mensagem fixada e desafixada; sem o estado anterior não há como saber', async () => {
+    const { submitted, emit } = setup();
+    const message = (pinned: boolean | null) => ({ id: '9', guildId, channelId: '3', pinned, partial: false, content: 'regras', author: { id: userId, bot: false }, url: 'https://discord.com/channels/1/3/9' });
+    await emit(Events.MessageUpdate, message(false), message(true));
+    await emit(Events.MessageUpdate, message(true), message(false));
+    await emit(Events.MessageUpdate, message(null), message(true));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['message.pin', 'message.unpin']);
+    expect(submitted[0]?.values).toMatchObject({ content: 'regras', author: `<@${userId}>` });
+  });
+
+  it('evento agendado: criado, iniciado, encerrado e alterado', async () => {
+    const { submitted, emit } = setup();
+    const event = (extra: object = {}) => ({ id: '80', guildId, name: 'Cinema', description: 'filme', creatorId: userId, status: 1, entityType: 2, channelId: '10', entityMetadata: null, scheduledStartTimestamp: 1_800_000_000_000, scheduledEndTimestamp: null, ...extra });
+    await emit(Events.GuildScheduledEventCreate, event());
+    await emit(Events.GuildScheduledEventUpdate, event(), event({ status: 2 }));
+    await emit(Events.GuildScheduledEventUpdate, event({ status: 2 }), event({ status: 3 }));
+    await emit(Events.GuildScheduledEventUpdate, event(), event({ name: 'Cinema 2' }));
+    await emit(Events.GuildScheduledEventUpdate, event(), event());
+    await emit(Events.GuildScheduledEventDelete, event());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['scheduled_event.create', 'scheduled_event.start', 'scheduled_event.end', 'scheduled_event.update', 'scheduled_event.delete']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { name: 'Cinema', where: '<#10>' } });
+    expect(submitted[3]?.values['changes']).toBe('Nome: Cinema → Cinema 2');
+  });
+
+  it('AutoMod: regra criada, alterada e apagada', async () => {
+    const { submitted, emit } = setup();
+    const rule = (extra: object = {}) => ({ id: '90', guild: { id: guildId }, name: 'Palavrões', enabled: true, creatorId: userId, triggerType: 1, triggerMetadata: { keywordFilter: ['a'] }, actions: [{ type: 1 }], exemptRoles: new Map(), exemptChannels: new Map(), ...extra });
+    await emit(Events.AutoModerationRuleCreate, rule());
+    await emit(Events.AutoModerationRuleUpdate, rule(), rule({ enabled: false, triggerMetadata: { keywordFilter: ['b'] } }));
+    await emit(Events.AutoModerationRuleUpdate, rule(), rule());
+    await emit(Events.AutoModerationRuleDelete, rule());
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['automod.create', 'automod.update', 'automod.delete']);
+    expect(submitted[0]?.values).toMatchObject({ trigger: 'Palavras-chave', actions: 'bloquear a mensagem', state: 'ligada' });
+    expect(submitted[1]?.values['changes']).toBe('Estado: ligada → desligada\nCritérios da regra (palavras, limites ou listas) foram alterados.');
+  });
+
+  it('webhooks do canal mudaram: candidato genérico, a regra descobre o que foi', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.WebhooksUpdate, { id: '3', guild: { id: guildId } });
+    expect(submitted).toEqual([expect.objectContaining({ key: 'webhook.update', channelId: '3' })]);
+  });
+});
+
+describe('convite usado na entrada e modelo do servidor', () => {
+  function build(guilds: Array<Record<string, unknown>>, destination: string | null = '555') {
+    const client = new EventEmitter() as unknown as Client;
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
+    const submitted: LogCandidate[] = [];
+    const config = { destination: async () => destination, isActive: async () => true, isLogChannel: async () => false };
+    registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
+    const emit = async (event: string, ...args: unknown[]) => {
+      (client as unknown as EventEmitter).emit(event, ...args);
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    };
+    return { submitted, emit, client };
+  }
+  const invite = (code: string, uses: number, extra: object = {}) => ({ code, uses, maxUses: 0, inviterId: '777', expiresTimestamp: null, guild: { id: guildId }, channelId: '10', ...extra });
+  const guildWith = (invites: () => unknown[], extra: object = {}) => ({
+    id: guildId, memberCount: 5, members: { me: { permissions: { has: () => true } }, cache: new Map() },
+    invites: { fetch: async () => new Collection(invites().map((entry) => [(entry as { code: string }).code, entry])) },
+    ...extra,
+  });
+  const joiner = (guild: unknown) => ({ id: userId, guild, user: { bot: false, createdTimestamp: 1_000_000 } });
+
+  it('diz o convite cujos usos subiram e quem o criou', async () => {
+    let uses = 0;
+    const guild = guildWith(() => [invite('abc', uses), invite('xyz', 4)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')).toMatchObject({ values: { invite: '`abc` · criado por <@777>' } });
+  });
+
+  it('último uso de um convite com limite: ele some da lista e ainda é identificado', async () => {
+    const guild = guildWith(() => [invite('xyz', 4)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0, { maxUses: 1 }));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toBe('`abc` · criado por <@777>');
+  });
+
+  it('nada mudou ou há ambiguidade: "não foi possível identificar"; sem permissão o campo some', async () => {
+    let uses = 0;
+    const guild = guildWith(() => [invite('abc', uses), invite('xyz', uses)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 0));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toContain('Não foi possível identificar');
+    const noPermission = guildWith(() => [], { members: { me: { permissions: { has: () => false } }, cache: new Map() } });
+    const second = build([noPermission]);
+    await second.emit(Events.GuildMemberAdd, joiner(noPermission));
+    expect(second.submitted[0]?.values['invite']).toBeUndefined();
+  });
+
+  it('modelo do servidor: primeira leitura é só referência; criado, atualizado e apagado geram log', async () => {
+    vi.useFakeTimers();
+    try {
+      let current: Array<{ code: string; name: string; description: string | null; updatedTimestamp: number; creatorId: string }> = [];
+      const guild = { id: guildId, members: { me: { permissions: { has: () => true } }, cache: new Map() }, invites: { fetch: async () => new Collection() }, fetchTemplates: async () => new Collection(current.map((template) => [template.code, template])) };
+      const { submitted, emit, client } = build([guild]);
+      (client as unknown as EventEmitter).emit(Events.ClientReady);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(submitted).toEqual([]);
+      current = [{ code: 'tpl', name: 'Base', description: null, updatedTimestamp: 1, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [{ code: 'tpl', name: 'Base 2', description: null, updatedTimestamp: 2, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [{ code: 'tpl', name: 'Base 2', description: null, updatedTimestamp: 3, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      current = [];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(submitted.map((candidate) => candidate.key)).toEqual(['server.template_create', 'server.template_update', 'server.template_update', 'server.template_delete']);
+      expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { link: 'https://discord.new/tpl' } });
+      expect(submitted[1]?.values['changes']).toBe('Nome: Base → Base 2');
+      expect(submitted[2]?.values['changes']).toBe('Sincronizado com a estrutura atual do servidor.');
+      void emit;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('castigo que termina sozinho', () => {
   afterEach(() => { vi.useRealTimers(); });
 

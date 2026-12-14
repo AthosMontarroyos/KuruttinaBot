@@ -33,6 +33,20 @@ const EVENTS: Readonly<Record<AuditKind, AuditLogEvent>> = {
   soundboard_update: AuditLogEvent.SoundboardSoundUpdate,
   invite_delete: AuditLogEvent.InviteDelete,
   guild_update: AuditLogEvent.GuildUpdate,
+  thread_create: AuditLogEvent.ThreadCreate,
+  thread_update: AuditLogEvent.ThreadUpdate,
+  thread_delete: AuditLogEvent.ThreadDelete,
+  message_pin: AuditLogEvent.MessagePin,
+  message_unpin: AuditLogEvent.MessageUnpin,
+  scheduled_event_create: AuditLogEvent.GuildScheduledEventCreate,
+  scheduled_event_update: AuditLogEvent.GuildScheduledEventUpdate,
+  scheduled_event_delete: AuditLogEvent.GuildScheduledEventDelete,
+  automod_create: AuditLogEvent.AutoModerationRuleCreate,
+  automod_update: AuditLogEvent.AutoModerationRuleUpdate,
+  automod_delete: AuditLogEvent.AutoModerationRuleDelete,
+  webhook_create: AuditLogEvent.WebhookCreate,
+  webhook_update: AuditLogEvent.WebhookUpdate,
+  webhook_delete: AuditLogEvent.WebhookDelete,
 };
 
 /** Várias regras consultam o mesmo tipo quase juntas: uma leitura serve a todas. */

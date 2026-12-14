@@ -62,7 +62,6 @@
   --color-star: rgb(10 10 10 / 0.3);
   --color-core-strong: rgb(255 255 255 / 0.85);
   --color-core-soft: rgb(255 255 255 / 0.32);
-  --color-pointer-glow: rgb(255 255 255 / 0);
 }
 
 /* Tema: o claro é o padrão (tokens do @theme). O escuro troca só os valores, nos mesmos nomes, em dois blocos idênticos: o do sistema (sem escolha manual) e o da escolha manual. Mantenha os dois iguais. */
@@ -136,7 +135,6 @@
     --color-star: #ffffff;
     --color-core-strong: rgb(255 255 255 / 0.05);
     --color-core-soft: rgb(255 255 255 / 0.02);
-    --color-pointer-glow: rgb(255 255 255 / 0.16);
     --home-moon-filter: brightness(0.9) contrast(1.06);
     --home-moon-glow-filter: opacity(0.6);
     --home-art-filter: url(#home-highlight);
@@ -202,7 +200,6 @@
   --color-star: #ffffff;
   --color-core-strong: rgb(255 255 255 / 0.05);
   --color-core-soft: rgb(255 255 255 / 0.02);
-  --color-pointer-glow: rgb(255 255 255 / 0.16);
   --home-moon-filter: brightness(0.9) contrast(1.06);
   --home-moon-glow-filter: opacity(0.6);
   --home-art-filter: url(#home-highlight);
@@ -431,6 +428,13 @@ a.icon-link img[src^="/icons/"] {
   width: calc(760 * var(--s, 0.45px));
   height: calc(900 * var(--s, 0.45px));
   margin: calc(-450 * var(--s, 0.45px)) 0 0 calc(-380 * var(--s, 0.45px));
+}
+
+/* O brilho fica no pseudo-elemento: a entrada (`.home-core`) e o pulso (`::before`) animam `opacity` em elementos diferentes; juntas no mesmo elemento a GPU não as compõe e o navegador repinta a cena a cada quadro. */
+.home-core::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, var(--color-core-strong) 0, var(--color-core-soft) 40%, transparent 70%);
 }
@@ -452,8 +456,7 @@ a.icon-link img[src^="/icons/"] {
   mask-image: linear-gradient(to top, #000 0, #000 30%, transparent 78%);
 }
 
-.home-stars,
-.home-lit {
+.home-stars {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -468,37 +471,12 @@ a.icon-link img[src^="/icons/"] {
   transform-origin: 50% 40%;
 }
 
-.home-skyrot > svg,
-.home-lit > svg {
+.home-skyrot > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   color: var(--color-star);
-}
-
-.home-lit {
-  display: var(--home-night-display);
-  opacity: 0;
-  scale: 1.08;
-  filter: brightness(2.6);
-  mask-image: radial-gradient(circle 190px at var(--mx, 50%) var(--my, 40%), #000 0, transparent 100%);
-  transition: opacity 0.6s;
-}
-
-.home-halo {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(circle 260px at var(--mx, 50%) var(--my, 40%), var(--color-pointer-glow), transparent 100%);
-  transition: opacity 0.6s;
-}
-
-.home-stage[data-pointer] .home-lit,
-.home-stage[data-pointer] .home-halo {
-  opacity: 1;
 }
 
 .home-meteors {
@@ -645,7 +623,11 @@ a.icon-link img[src^="/icons/"] {
   }
 
   .home-core {
-    animation: home-bloom 3s ease-out 0.1s both, home-pulse 6s ease-in-out 3s infinite;
+    animation: home-bloom 3s ease-out 0.1s both;
+  }
+
+  .home-core::before {
+    animation: home-pulse 6s ease-in-out 3s infinite;
   }
 
   .home-mist-back {
@@ -677,7 +659,7 @@ a.icon-link img[src^="/icons/"] {
   }
 
   .home-mast {
-    animation: home-in-up 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.2s both, home-sheen 9s ease-in-out 3.6s infinite;
+    animation: home-in-up 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.2s both, home-sheen 4s ease-in-out 3.2s 1 both;
   }
 
   .home-rise {
@@ -697,16 +679,6 @@ a.icon-link img[src^="/icons/"] {
   .home-m3 { animation: home-shoot 13s linear 9s infinite; }
   .home-m4 { animation: home-shoot 9s linear 1.5s infinite; }
 
-  /* Cursor: a lua e o céu se deslocam um pouco, em velocidades diferentes. */
-  .home-moon {
-    translate: var(--pxm, 0) var(--pym, 0);
-    transition: translate 0.2s linear;
-  }
-
-  .home-skyrot {
-    translate: var(--pxs, 0) var(--pys, 0);
-  }
-
   .home-flicker {
     animation: home-flicker 9s steps(1, end) 4s infinite;
   }
@@ -715,8 +687,9 @@ a.icon-link img[src^="/icons/"] {
 @keyframes home-moon-glow { from { opacity: 0.55; } to { opacity: 1; } }
 @keyframes home-bloom { from { opacity: 0; scale: 0.5; } to { opacity: 1; scale: 1; } }
 @keyframes home-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
-@keyframes home-drift-a { from { translate: 0 0; } to { translate: -300px 0; } }
-@keyframes home-drift-b { from { translate: -300px 0; } to { translate: 0 0; } }
+/* `transform` (não `translate`): só assim a névoa desliza na GPU, sem repintar o ruído a cada quadro. */
+@keyframes home-drift-a { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-300px, 0, 0); } }
+@keyframes home-drift-b { from { transform: translate3d(-300px, 0, 0); } to { transform: translate3d(0, 0, 0); } }
 @keyframes home-mist-in { from { opacity: 0; } }
 @keyframes home-veil-l { 0% { translate: 0 0; opacity: 1; } 65% { opacity: 1; } 100% { translate: -58% 0; opacity: 0; } }
 @keyframes home-veil-r { 0% { translate: 0 0; opacity: 1; } 65% { opacity: 1; } 100% { translate: 58% 0; opacity: 0; } }

@@ -1,6 +1,6 @@
 # Capa da Home — linguagem visual para as outras áreas
 
-Direção aprovada pelo responsável: editorial, em preto e branco, com a personagem como foco. Em dezembro de 2026 ganhou o céu ("porta do céu": lua, névoa, estrelas, meteoros e cursor), que substituiu os cordões, o baralho de coringas, o glitch, o grão e o parallax anteriores. Antes disso, a versão mangá/zine e a tentativa com raios e faixa foram descartadas por parecerem exageradas. Os desenhos (desktop 1440×900 e celular 390×844, claro e escuro) estão nos artefatos de design: veja [design em artefatos](design-artifacts.md). Implementação em `apps/site/src/app/page.tsx`.
+Direção aprovada pelo responsável: editorial, em preto e branco, com a personagem como foco. Em dezembro de 2026 ganhou o céu ("porta do céu": lua, névoa, estrelas e meteoros), que substituiu os cordões, o baralho de coringas, o glitch, o grão e o parallax anteriores. Antes disso, a versão mangá/zine e a tentativa com raios e faixa foram descartadas por parecerem exageradas. Os desenhos (desktop 1440×900 e celular 390×844, claro e escuro) estão nos artefatos de design: veja [design em artefatos](design-artifacts.md). Implementação em `apps/site/src/app/page.tsx`.
 
 Leia só ao desenhar ou rever uma página pública do site. Layout e assets da Home continuam em [home.md](home.md).
 
@@ -35,7 +35,7 @@ Duas barras: `TopBar` (site público e lista de servidores) e `ServerTopBar` (pa
 
 ## Céu da Home (cores e movimento)
 
-- Cores do céu são tokens (`--color-sky-*`, `--color-mist`, `--color-veil`, `--color-title*`, `--color-star`, `--color-core-*`, `--color-pointer-glow`) e as diferenças não coloridas entre os temas são variáveis `--home-*` declaradas nos três blocos de tema (os dois escuros idênticos); o componente nunca testa o tema.
+- Cores do céu são tokens (`--color-sky-*`, `--color-mist`, `--color-veil`, `--color-title*`, `--color-star`, `--color-core-*`) e as diferenças não coloridas entre os temas são variáveis `--home-*` declaradas nos três blocos de tema (os dois escuros idênticos); o componente nunca testa o tema.
 - Estrelas e meteoros não são imagens: estrelas são SVG gerado por `lib/starfield.ts` (semente fixa, testado em `tests/home-sky.test.ts`) e meteoros são CSS; a CSP não aceita `data:`. A única imagem nova é a lua, no R2.
 - O céu some em 96 px no topo (máscara) porque a barra superior fica sobre a Home; não crie uma emenda ali.
-- Movimento só com `prefers-reduced-motion: no-preference`; o cursor (`useSkyPointer`) usa uma única `requestAnimationFrame`, só `translate` e `opacity`, e se desliga com movimento reduzido.
+- Movimento só com `prefers-reduced-motion: no-preference`. Orçamento de CPU (a Home chegou a 100% de CPU em máquina forte): anime só `transform`/`translate`/`opacity` de camadas compostas; nunca `background-position`, `filter`, `mask-image` ou variáveis CSS por quadro. A névoa (`feTurbulence`, repintar é caro) desliga por `transform: translate3d`, não por `translate`. Sem efeito de cursor nem `requestAnimationFrame` na Home. Antes de acrescentar movimento, meça (Playwright com trace: eventos `Paint`/`RasterTask` devem ficar em zero com a cena parada).

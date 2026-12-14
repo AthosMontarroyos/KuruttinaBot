@@ -59,6 +59,8 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
   const avatarPath = 'icons/Icons/1.jpg';
   // Capa da Home: recorte transparente de uma garota em preto e branco, usado nos dois temas.
   const homeCoverPath = 'dashboard/LaddingPage/KuruttinaCard.webp';
+  // Lua da Home: foto recortada (NASA), mesma nos dois temas; o CSS só ajusta brilho e contraste.
+  const homeMoonPath = 'dashboard/LaddingPage/KuruttinaMoon.webp';
   base.pathname = `${base.pathname.replace(/\/$/u, '')}/`;
   const siteUrl = readSiteUrl(env.SITE_URL ?? (env.APP_ENV === 'development' ? `http://localhost:${Number(rawPort)}` : undefined), env.APP_ENV === 'production');
   const oauth = readDiscordOAuth(env, siteUrl);
@@ -74,6 +76,7 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
     assetsOrigin: base.origin,
     avatarUrl: new URL(avatarPath, base).href,
     homeCoverUrl: new URL(homeCoverPath, base).href,
+    homeMoonUrl: new URL(homeMoonPath, base).href,
     devMock,
     oauth,
     sessionFile: readSessionFile(env),

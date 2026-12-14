@@ -1,3 +1,4 @@
+import { PermissionFlagsBits } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { MessageTemplate } from '@kuruttina/message-templates';
 import {
@@ -36,8 +37,33 @@ function makeClient(channel: unknown) {
   } as never;
 }
 
-function textChannel(guildId: string, send: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(undefined)) {
-  return { isTextBased: () => true, guildId, send };
+const requesterMember = {
+  user: {
+    id: REQUESTER_ID,
+    displayName: 'Ana',
+    displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/2/a.png?size=256',
+  },
+};
+
+/** Permissões efetivas de quem pediu no canal: por padrão, tudo liberado. */
+function grants(...allowed: bigint[]) {
+  return { has: (wanted: readonly bigint[]) => wanted.every((bit) => allowed.includes(bit)) };
+}
+const allowAll = { has: () => true };
+
+function textChannel(
+  guildId: string,
+  send: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(undefined),
+  { permissions = allowAll as unknown, thread = false } = {},
+) {
+  return {
+    isTextBased: () => true,
+    isThread: () => thread,
+    guildId,
+    send,
+    permissionsFor: vi.fn().mockReturnValue(permissions),
+    guild: { id: guildId, members: { fetch: vi.fn().mockResolvedValue(requesterMember) } },
+  };
 }
 
 function contentChannel(send: ReturnType<typeof vi.fn>, membersFetch: ReturnType<typeof vi.fn>) {
@@ -88,6 +114,7 @@ describe('delivery poller', () => {
         memberCount: 6,
         iconURL: () => 'https://cdn.discordapp.com/icons/9/i.png?size=256',
         bannerURL: () => null,
+        members: { fetch: vi.fn().mockResolvedValue(requesterMember) },
       },
     };
     const botUser = {
@@ -199,6 +226,88 @@ describe('delivery poller', () => {
     expect(send).not.toHaveBeenCalled();
     expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(10, 'requester_not_found');
     expect(database.deliveries.markSent).not.toHaveBeenCalled();
+  });
+
+  describe('requester permission in the channel', () => {
+    const savedDelivery = { id: 30, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID };
+    const databaseWith = (delivery: unknown) => makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValueOnce([delivery]).mockResolvedValue([]),
+        markSent: vi.fn().mockResolvedValue(true),
+        markFailed: vi.fn().mockResolvedValue(true),
+      },
+    } as never);
+
+    it('fails with requester_missing_permission when the requester cannot see the channel', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const webhookSend = vi.fn().mockResolvedValue(undefined);
+      const channel = textChannel('guild-1', send, { permissions: grants(PermissionFlagsBits.SendMessages) });
+      const database = databaseWith({ ...savedDelivery, webhook: { name: 'Lua', avatarUrl: null } });
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend });
+      await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
+      poller.stop();
+
+      expect(channel.permissionsFor).toHaveBeenCalledExactlyOnceWith(requesterMember);
+      expect(send).not.toHaveBeenCalled();
+      expect(webhookSend).not.toHaveBeenCalled();
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(30, 'requester_missing_permission');
+      expect(database.deliveries.markSent).not.toHaveBeenCalled();
+    });
+
+    it('fails with requester_missing_permission when the requester cannot send messages there', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const channel = textChannel('guild-1', send, { permissions: grants(PermissionFlagsBits.ViewChannel) });
+      const database = databaseWith(savedDelivery);
+
+      await runOneTick(makeClient(channel), database, 1);
+
+      expect(send).not.toHaveBeenCalled();
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(30, 'requester_missing_permission');
+    });
+
+    it('requires Send Messages in Threads, not Send Messages, inside a thread', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const noThreadSend = textChannel('guild-1', send, {
+        thread: true,
+        permissions: grants(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages),
+      });
+      const blocked = databaseWith(savedDelivery);
+      await runOneTick(makeClient(noThreadSend), blocked, 1);
+      expect(send).not.toHaveBeenCalled();
+      expect(blocked.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(30, 'requester_missing_permission');
+
+      const threadSend = textChannel('guild-1', send, {
+        thread: true,
+        permissions: grants(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessagesInThreads),
+      });
+      const allowed = databaseWith(savedDelivery);
+      await runOneTick(makeClient(threadSend), allowed, 1);
+      expect(send).toHaveBeenCalledOnce();
+      expect(allowed.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(30);
+    });
+
+    it('fails with requester_missing_permission when Discord cannot compute the permissions', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const channel = textChannel('guild-1', send, { permissions: null });
+      const database = databaseWith(savedDelivery);
+
+      await runOneTick(makeClient(channel), database, 1);
+
+      expect(send).not.toHaveBeenCalled();
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(30, 'requester_missing_permission');
+    });
+
+    it('fails a saved template with requester_not_found when the requester left the server', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const channel = textChannel('guild-1', send);
+      channel.guild.members.fetch.mockRejectedValue(new Error('Unknown Member'));
+      const database = databaseWith(savedDelivery);
+
+      await runOneTick(makeClient(channel), database, 1);
+
+      expect(send).not.toHaveBeenCalled();
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(30, 'requester_not_found');
+    });
   });
 
   it('fails with channel_not_found when the channel fetch returns null', async () => {

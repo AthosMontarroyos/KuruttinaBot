@@ -64,7 +64,7 @@ function SkyDefs() {
   );
 }
 
-/** Céu atrás de tudo: fundo, brilho central e névoa. As estrelas, os meteoros e o cursor ficam em `SkyStars`. */
+/** Céu atrás de tudo: fundo, brilho central e névoa. As estrelas e os meteoros ficam em `SkyStars` e `Meteors`. */
 function SkyBackdrop() {
   return (
     <div className="home-sky" aria-hidden="true">
@@ -89,23 +89,16 @@ function Meteors() {
   );
 }
 
-/** Estrelas que giram devagar, as que acendem perto do cursor e o halo do cursor (camada 3, acima da personagem). */
+/** Estrelas que giram devagar e piscam (camada 3, acima da personagem). */
 function SkyStars() {
   return (
-    <>
-      <div className="home-stars" aria-hidden="true">
-        <div className="home-skyrot">
-          {layers.map((stars, index) => (
-            <StarLayer key={index} stars={stars} className={`home-ss${index}`} />
-          ))}
-        </div>
+    <div className="home-stars" aria-hidden="true">
+      <div className="home-skyrot">
+        {layers.map((stars, index) => (
+          <StarLayer key={index} stars={stars} className={`home-ss${index}`} />
+        ))}
       </div>
-      <div className="home-lit" aria-hidden="true">
-        <StarLayer stars={layers[0] ?? []} />
-        <StarLayer stars={layers[1] ?? []} />
-      </div>
-      <div className="home-halo" aria-hidden="true" />
-    </>
+    </div>
   );
 }
 

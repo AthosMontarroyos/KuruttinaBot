@@ -54,7 +54,7 @@ function folderErrorMessage(error: TemplateErrorCode): string {
   });
 }
 
-type View = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; name: string } | { kind: 'detail'; name: string };
+type View = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; name: string; panel?: 'send' } | { kind: 'detail'; name: string };
 
 type FormState = {
   name: string;
@@ -211,8 +211,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
     setView({ kind: 'create' });
   }, []);
 
-  const openEdit = useCallback(async (name: string) => {
-    setView({ kind: 'edit', name });
+  const openEdit = useCallback(async (name: string, panel?: 'send') => {
+    setView(panel ? { kind: 'edit', name, panel } : { kind: 'edit', name });
     setSavedBaseline(null);
     setSaveConfirmed(false);
     setForm({ ...emptyForm(), name, submitting: false });
@@ -504,7 +504,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
               key={view.kind === 'edit' ? view.name : 'create'}
               initialJson={form.contentJson}
               onChange={(contentJson) => setForm((current) => ({ ...current, contentJson }))}
-              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} />}
+              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} contentJson={form.contentJson} />}
+              {...(view.kind === 'edit' && view.panel ? { initialPanel: view.panel } : {})}
             />
           )}
           {form.error ? <ErrorMessage message={form.error} /> : null}
@@ -540,6 +541,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
                 <button className={outlineButton} type="button" aria-pressed={showJson} onClick={() => setShowJson((current) => !current)}>
                   {showJson ? 'Ver mensagem' : 'Ver JSON'}
                 </button>
+                <button className={outlineButton} type="button" onClick={() => void openEdit(detail.name, 'send')}>Enviar</button>
                 <button className={outlineButton} type="button" onClick={() => void openEdit(detail.name)}>Editar</button>
                 <button className={outlineButton} type="button" onClick={() => setDeleteTarget(detail.name)}>Apagar</button>
               </div>

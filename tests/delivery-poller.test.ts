@@ -5,6 +5,7 @@ import {
   type DeliveryDatabasePort,
 } from '../apps/bot/src/infrastructure/discord/messages/deliveryPoller.js';
 import { toCommandReply } from '../apps/bot/src/infrastructure/discord/messages/toCommandReply.js';
+import { WebhookSendError } from '../apps/bot/src/infrastructure/discord/messages/webhookSender.js';
 
 vi.mock('../apps/bot/src/infrastructure/discord/messages/toCommandReply.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../apps/bot/src/infrastructure/discord/messages/toCommandReply.js')>();
@@ -320,5 +321,72 @@ describe('delivery poller', () => {
     expect(send).not.toHaveBeenCalled();
     expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(8, 'render_failed');
     expect(database.deliveries.markSent).not.toHaveBeenCalled();
+  });
+
+  describe('webhook delivery', () => {
+    const webhookDelivery = (webhook: unknown) => ({
+      id: 20, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID, webhook,
+    });
+    const databaseWith = (delivery: unknown) => makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValueOnce([delivery]).mockResolvedValue([]),
+        markSent: vi.fn().mockResolvedValue(true),
+        markFailed: vi.fn().mockResolvedValue(true),
+      },
+    } as never);
+
+    it('sends through the webhook sender with the validated name and photo, without notifying anyone', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const webhookSend = vi.fn().mockResolvedValue(undefined);
+      const channel = textChannel('guild-1', send);
+      const database = databaseWith(webhookDelivery({ name: ' Lua ', avatarUrl: 'https://exemplo.com/a.png' }));
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend });
+      await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
+      poller.stop();
+
+      expect(send).not.toHaveBeenCalled();
+      expect(webhookSend).toHaveBeenCalledExactlyOnceWith(
+        channel,
+        expect.objectContaining({ content: 'Olá!', allowedMentions: { parse: [] } }),
+        { name: 'Lua', avatarUrl: 'https://exemplo.com/a.png' },
+      );
+      expect(database.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(20);
+    });
+
+    it('revalidates the identity coming from the queue and fails with invalid_webhook', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const webhookSend = vi.fn().mockResolvedValue(undefined);
+      const database = databaseWith(webhookDelivery({ name: 'Discord Oficial', avatarUrl: null }));
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend });
+      await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
+      poller.stop();
+
+      expect(send).not.toHaveBeenCalled();
+      expect(webhookSend).not.toHaveBeenCalled();
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(20, 'invalid_webhook');
+    });
+
+    it('records the stable code when the webhook cannot be used', async () => {
+      const webhookSend = vi.fn().mockRejectedValue(new WebhookSendError('webhook_missing_permission'));
+      const database = databaseWith(webhookDelivery({ name: 'Lua', avatarUrl: null }));
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000, { send: webhookSend });
+      await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
+      poller.stop();
+
+      expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(20, 'webhook_missing_permission');
+      expect(database.deliveries.markSent).not.toHaveBeenCalled();
+    });
+
+    it('keeps sending as the bot when the delivery has no webhook', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const webhookSend = vi.fn();
+      const database = databaseWith(webhookDelivery(null));
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend });
+      await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
+      poller.stop();
+
+      expect(send).toHaveBeenCalledOnce();
+      expect(webhookSend).not.toHaveBeenCalled();
+    });
   });
 });

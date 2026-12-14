@@ -926,6 +926,50 @@ describe('fila de entrega de mensagens (etapa 1D)', () => {
     expect(await bot.deliveries.markFailed(pending!.id, 'channel_not_found')).toBe(false);
   });
 
+  it('grava a identidade de webhook do pedido e o bot a recebe ao reivindicar', async () => {
+    expect(await site.deliveries.create({
+      guildId: ids.guildId, channelId: '666948364507545600', templateName: 'com-webhook', requestedBy: ids.creatorId,
+      webhook: { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.png?size=256' },
+    })).toEqual({ ok: true });
+    expect(await site.deliveries.create({
+      guildId: ids.guildId, channelId: '666948364507545600', templateName: 'so-nome', requestedBy: ids.creatorId,
+      webhook: { name: 'Lua' },
+    })).toEqual({ ok: true });
+    expect(await site.deliveries.create({
+      guildId: ids.guildId, channelId: '666948364507545600', templateName: 'sem-webhook', requestedBy: ids.creatorId,
+    })).toEqual({ ok: true });
+
+    const claimed = await bot.deliveries.claimPending(10);
+    const byName = new Map(claimed.map((item) => [item.templateName, item.webhook]));
+    expect(byName.get('com-webhook')).toEqual({ name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.png?size=256' });
+    expect(byName.get('so-nome')).toEqual({ name: 'Lua', avatarUrl: null });
+    expect(byName.get('sem-webhook')).toBeNull();
+    for (const item of claimed) await bot.deliveries.markSent(item.id);
+  });
+
+  it.each([
+    ['nome vazio', { name: '' }],
+    ['nome com espaço nas pontas', { name: ' Lua ' }],
+    ['nome com mais de 80 caracteres', { name: 'x'.repeat(81) }],
+    ['nome com clyde', { name: 'Meu Clyde' }],
+    ['nome com discord em maiúsculas', { name: 'DISCORD oficial' }],
+    ['nome com variável', { name: '{user.name}' }],
+    ['nome com quebra de linha', { name: 'a\nb' }],
+    ['foto sem nome', { name: null, avatarUrl: 'https://exemplo.com/a.png' }],
+    ['foto http', { name: 'Lua', avatarUrl: 'http://exemplo.com/a.png' }],
+    ['foto com credencial', { name: 'Lua', avatarUrl: 'https://user:senha@exemplo.com/a.png' }],
+    ['foto com porta', { name: 'Lua', avatarUrl: 'https://exemplo.com:8443/a.png' }],
+    ['foto com espaço', { name: 'Lua', avatarUrl: 'https://exemplo.com/a b.png' }],
+    ['foto com fragmento', { name: 'Lua', avatarUrl: 'https://exemplo.com/a.png#x' }],
+    ['foto com chave', { name: 'Lua', avatarUrl: 'https://exemplo.com/{x}.png' }],
+    ['foto com mais de 300 caracteres', { name: 'Lua', avatarUrl: `https://exemplo.com/${'a'.repeat(300)}.png` }],
+  ])('o banco recusa identidade de webhook inválida: %s', async (_label, webhook) => {
+    await expect(site.deliveries.create({
+      guildId: ids.guildId, channelId: '666948364507545600', templateName: 'invalido', requestedBy: ids.creatorId,
+      webhook: webhook as never,
+    })).rejects.toMatchObject({ code: '23514' });
+  });
+
   it('bloqueia a cota de 20 pendências por servidor', async () => {
     for (let index = 0; index < 20; index++) {
       expect(await site.deliveries.create({

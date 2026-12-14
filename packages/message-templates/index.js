@@ -43,6 +43,16 @@ export {
 } from './render.js';
 /** @typedef {import('./render.js').VariableToken} VariableToken */
 
+export {
+  WEBHOOK_NAME_MAX,
+  WEBHOOK_AVATAR_URL_MAX,
+  normalizeWebhookName,
+  normalizeWebhookAvatarUrl,
+  validateWebhookIdentity,
+} from './webhook.js';
+/** @typedef {import('./webhook.js').WebhookIdentity} WebhookIdentity */
+/** @typedef {import('./webhook.js').WebhookErrorCode} WebhookErrorCode */
+
 export { ACTION_VARIABLES, buildActionValues } from './variables.js';
 /** @typedef {import('./variables.js').ActionVariable} ActionVariable */
 /** @typedef {import('./variables.js').ActionUser} ActionUser */

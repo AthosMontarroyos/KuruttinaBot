@@ -216,6 +216,14 @@ function PanelIcon({ className = 'size-6' }: IconProps) {
   );
 }
 
+function WarningIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M12 3l10 18H2L12 3zM12 10v5M12 18h.01" />
+    </StrokeIcon>
+  );
+}
+
 export {
   ArrowRightIcon,
   CheckIcon,
@@ -241,4 +249,5 @@ export {
   TerminalIcon,
   TrashIcon,
   UserIcon,
+  WarningIcon,
 };

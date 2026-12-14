@@ -6,7 +6,7 @@
  * `apps/bot` (fronteira entre apps).
  */
 import { createDatabase } from '@kuruttina/database';
-import { createTemplateAdminService, TemplateAdminError, type TemplateRepositoryPort } from '@kuruttina/message-templates';
+import { createTemplateAdminService, TemplateAdminError, validateWebhookIdentity, type TemplateRepositoryPort } from '@kuruttina/message-templates';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
@@ -313,11 +313,23 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     let body: unknown;
     try { body = await readJsonBody(req, 2_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
-    const { channelId } = body as { channelId?: unknown };
+    const { channelId, webhook } = body as { channelId?: unknown; webhook?: unknown };
     if (!isDiscordSnowflake(channelId)) { sendJson(res, 422, { error: 'invalid_channel_id' }); return; }
+    // Envio por webhook (opcional): só `name` e `avatarUrl`; qualquer outro campo é recusado.
+    let identity: { name: string; avatarUrl: string | null } | undefined;
+    if (webhook !== undefined && webhook !== null) {
+      const fields = typeof webhook === 'object' && !Array.isArray(webhook) ? (webhook as Record<string, unknown>) : null;
+      if (fields === null || Object.keys(fields).some((key) => key !== 'name' && key !== 'avatarUrl')) {
+        sendJson(res, 422, { error: 'invalid_webhook_name' });
+        return;
+      }
+      const checked = validateWebhookIdentity(fields);
+      if (!checked.ok) { sendJson(res, 422, { error: checked.code }); return; }
+      identity = checked.value;
+    }
     const record = await service.getTemplate(guildId, name);
     if (record === null) { sendJson(res, 404, { error: 'not_found' }); return; }
-    const result = await database.deliveries.create({ guildId, channelId, templateName: name, requestedBy: actorId });
+    const result = await database.deliveries.create({ guildId, channelId, templateName: name, requestedBy: actorId, ...(identity ? { webhook: identity } : {}) });
     if (!result.ok) { sendJson(res, 409, { error: result.code }); return; }
     sendJson(res, 202, { ok: true });
   }

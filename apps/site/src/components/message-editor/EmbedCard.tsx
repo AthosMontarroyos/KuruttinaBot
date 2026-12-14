@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { applySuggestion, detectTrigger, filterSuggestions, type SuggestionItem } from './autocomplete';
+import { applySuggestion, detectTrigger, filterSuggestions, keepDismissed, type SuggestionItem } from './autocomplete';
 import { activeFormats, applyFormat, parseInline, type Format, type InlineNode } from './markdown-format';
 import { LIMITS, hasText, takeKey, type EditorEmbed, type EditorField } from './message-model';
 import { useGuildResources, type GuildResources } from './guild-resources';
@@ -188,6 +188,7 @@ export function InlineText({ value, onChange, placeholder, label, maxLength, cla
   // Gatilho de autocompletar: só com o cursor parado no modo de edição e fora do que foi fechado com Esc.
   const found = editing && suggest && selection.start === selection.end ? detectTrigger(value, selection.start) : null;
   const trigger = found !== null && found.start !== dismissed ? found : null;
+  const foundStart = found?.start ?? null;
   const triggerKind = trigger?.kind;
   const query = trigger?.query;
   const items = trigger ? filterSuggestions<SuggestionItem>(resources[trigger.kind].items, trigger.query) : [];
@@ -198,6 +199,11 @@ export function InlineText({ value, onChange, placeholder, label, maxLength, cla
   useEffect(() => {
     if (triggerKind) load(triggerKind);
   }, [triggerKind, load]);
+
+  // O Esc fecha só o gatilho daquele momento: sem esta limpeza, a marca ficava para sempre e o painel nunca mais abria naquela posição do campo.
+  useEffect(() => {
+    setDismissed((current) => keepDismissed(foundStart, current));
+  }, [foundStart]);
 
   useEffect(() => {
     setActiveIndex(0);

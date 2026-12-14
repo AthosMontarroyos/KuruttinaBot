@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_PRESET_CATEGORIES } from '@kuruttina/role-presets';
-import { existingPresetIds, listNames, plural, selectableIds, summarize, toggleFamilySelection } from '../apps/site/src/app/dashboard/[serverId]/role-presets/selection.js';
+import { existingPresetIds, listNames, plural, representativeColor, selectableIds, summarize, toggleFamilySelection } from '../apps/site/src/app/dashboard/[serverId]/role-presets/selection.js';
 
 const colors = ROLE_PRESET_CATEGORIES[0]!;
 const azul = colors.families.find((family) => family.id === 'azul')!;
@@ -51,6 +51,13 @@ describe('role preset selection', () => {
     expect(summarize(colors, selected, 248)).toMatchObject({ free: 2, overLimit: true });
     expect(summarize(colors, selected, 247)).toMatchObject({ free: 3, overLimit: false });
     expect(summarize(colors, new Set(), 300)).toMatchObject({ count: 0, free: 0, overLimit: false, groups: [] });
+  });
+
+  it('picks the color that stands for each family', () => {
+    const color = (id: string) => representativeColor(colors.families.find((family) => family.id === id)!);
+    expect(color('vermelho')).toBe(colors.families.find((family) => family.id === 'vermelho')!.roles.find((role) => role.name === 'Vermelho')!.color);
+    expect(color('neutros')).toBe(colors.families.find((family) => family.id === 'neutros')!.roles.find((role) => role.name === 'Cinza')!.color);
+    for (const family of colors.families) expect(family.roles.map((role) => role.color)).toContain(representativeColor(family));
   });
 
   it('writes lists and counts in portuguese', () => {

@@ -49,6 +49,13 @@ function summarize(category: PresetCategory, selected: ReadonlySet<string>, serv
   return { count, groups, after: serverRoleCount + count, free, overLimit: count > free };
 }
 
+/** Cor que representa a família em miniatura: a cor de mesmo nome da família ("Vermelho"), senão "Cinza" (Neutros),
+ * senão a do meio da lista. */
+function representativeColor(family: PresetFamily): string {
+  const named = family.roles.find((role) => role.name === family.name) ?? family.roles.find((role) => role.name === 'Cinza');
+  return (named ?? family.roles[Math.floor(family.roles.length / 2)] ?? family.roles[0])!.color;
+}
+
 /** "Vermelho", "Vermelho e Azul", "Vermelho, Azul e Rosa". */
 function listNames(names: readonly string[]): string {
   if (names.length <= 1) return names.join('');
@@ -59,5 +66,5 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-export { existingPresetIds, listNames, plural, selectableIds, summarize, toggleFamilySelection };
+export { existingPresetIds, listNames, plural, representativeColor, selectableIds, summarize, toggleFamilySelection };
 export type { ExistingRole, Summary };

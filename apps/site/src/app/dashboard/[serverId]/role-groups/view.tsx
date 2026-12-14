@@ -5,7 +5,7 @@ import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
 import { RoleSelect } from '../../../../components/selectors/RoleSelect';
 import { useCollapsedSet } from '../../../../lib/collapsed';
-import { RolePresetsView } from '../role-presets/view';
+import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, dangerIconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
@@ -136,7 +136,6 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   const [categoryDeleting, setCategoryDeleting] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [presets, setPresets] = useState(false);
   const collapsed = useCollapsedSet(`kuruttina.role-groups.${guildId}`);
 
   async function load() {
@@ -243,9 +242,6 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
     await load();
   }
 
-  // Tela dos cargos pré-prontos: ao voltar, recarrega os grupos, que o pedido concluído pode ter criado.
-  if (presets) return <RolePresetsView guildId={guildId} onBack={() => { setPresets(false); void load(); }} />;
-
   if (loadError) {
     return <Message title="Cargos indisponíveis" action={<button className={primaryButton} type="button" onClick={() => void load()}>Tentar de novo</button>}>{loadError}</Message>;
   }
@@ -286,7 +282,6 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
         </div>
         {draft ? null : (
           <div className="flex flex-wrap gap-3">
-            <button className={outlineButton} type="button" onClick={() => { setNotice(null); setProblem(null); setPresets(true); }}>Cargos pré-prontos</button>
             <button
               className={outlineButton}
               type="button"
@@ -299,6 +294,8 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
           </div>
         )}
       </header>
+
+      {draft ? null : <RolePresetsSection guildId={guildId} onGroupsChanged={() => void load()} />}
 
       {notice ? <p role="status" className="text-sm text-muted">{notice}</p> : null}
       {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}

@@ -1,8 +1,7 @@
 'use client';
 
-import { useRef, useState, type CSSProperties } from 'react';
-import { useSkyLife } from '../components/home/useSkyLife';
-import { Meteors, SkyBackdrop, SkyDefs, SkyStars, Veils } from '../components/home/Sky';
+import { useState, type CSSProperties } from 'react';
+import { SkyDefs } from '../components/home/Sky';
 
 type HomePageProps = {
   coverUrl: string;
@@ -16,8 +15,6 @@ const statement = "m-0 font-display font-normal tracking-[-0.02em] text-text [fo
 const cta = 'inline-flex h-[50px] w-full items-center justify-center rounded-[2px] border px-6 text-base leading-4 font-semibold whitespace-nowrap min-[1101px]:h-[52px]';
 
 function HomePage({ coverUrl, moonUrl, moonGlowUrl, onNotice }: HomePageProps) {
-  const stage = useRef<HTMLElement>(null);
-  useSkyLife(stage);
   const [coverFailed, setCoverFailed] = useState(false);
   const [moonFailed, setMoonFailed] = useState(false);
   // A entrada da personagem só começa quando a imagem chega; antes disso ela fica invisível (sem isso, a animação acabaria antes do arquivo).
@@ -37,12 +34,10 @@ function HomePage({ coverUrl, moonUrl, moonGlowUrl, onNotice }: HomePageProps) {
 
   return (
     <main
-      ref={stage}
       id="conteudo"
       className="home-stage relative isolate flex min-h-0 flex-1 flex-col items-center overflow-hidden bg-background px-5 pt-6 pb-24 text-text min-[701px]:pt-[132px] min-[1101px]:h-dvh min-[1101px]:min-h-[640px] min-[1101px]:flex-none min-[1101px]:px-0 min-[1101px]:py-0"
     >
       <SkyDefs />
-      <SkyBackdrop />
 
       {/* Celular e tablet: nome, personagem e ações em coluna. */}
       <h1 className={`${display} home-mast relative z-[3] m-0 text-[clamp(64px,19vw,140px)] min-[1101px]:hidden`}>Kuruttina</h1>
@@ -64,13 +59,10 @@ function HomePage({ coverUrl, moonUrl, moonGlowUrl, onNotice }: HomePageProps) {
         ) : null}
         {art}
       </div>
-      <Meteors />
-      <SkyStars />
-      <Veils />
 
       <div style={{ '--home-delay': '1s' } as CSSProperties} className="home-rise relative z-[4] mt-4 flex w-full max-w-[420px] flex-col gap-3 min-[1101px]:absolute min-[1101px]:bottom-16 min-[1101px]:left-[5%] min-[1101px]:mt-0 min-[1101px]:w-[min(330px,28%)] min-[1101px]:max-w-none min-[1101px]:gap-[18px]">
         <div className="flex items-center gap-3.5">
-          <span aria-hidden="true" className="home-flicker flex size-11 shrink-0 items-center justify-center bg-text font-['Noto_Serif_JP','Hiragino_Mincho_ProN',serif] text-[28px] leading-none font-bold text-background">狂</span>
+          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center bg-text font-['Noto_Serif_JP','Hiragino_Mincho_ProN',serif] text-[28px] leading-none font-bold text-background">狂</span>
           <div className="h-px flex-1 bg-border" />
         </div>
         <p className={`${statement} text-[25px] leading-[1.12] min-[1101px]:text-[34px]`}>Uma guardiã para a sua comunidade, de dia e de noite.</p>

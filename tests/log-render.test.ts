@@ -127,4 +127,11 @@ describe('emojis dentro dos valores', () => {
   it('lista os nomes citados nos valores para o resolver buscá-los', () => {
     expect(emojiNamesInValues({ changes }).sort()).toEqual(['error', 'neutral', 'sucess']);
   });
+
+  it('foto alterada leva a nova como imagem grande e a anterior como miniatura', () => {
+    const embed = renderLogEmbed({ entry: entry({ key: 'member.avatar_update', values: { member: '<@2>', before: '[Ver imagem](a)', after: '[Ver imagem](b)' }, images: { image: 'https://cdn/novo.png', thumbnail: 'https://cdn/antigo.png' } }), author: { name: 'Fulano' }, emojis });
+    expect(embed.image).toEqual({ url: 'https://cdn/novo.png' });
+    expect(embed.thumbnail).toEqual({ url: 'https://cdn/antigo.png' });
+    expect(renderLogEmbed({ entry: entry(), author: { name: 'Fulano' }, emojis }).image).toBeUndefined();
+  });
 });

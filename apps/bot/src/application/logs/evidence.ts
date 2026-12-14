@@ -9,7 +9,7 @@ export type AuditKind =
   | 'emoji_create' | 'emoji_delete' | 'emoji_update'
   | 'sticker_create' | 'sticker_update' | 'sticker_delete'
   | 'soundboard_create' | 'soundboard_delete' | 'soundboard_update'
-  | 'invite_delete';
+  | 'invite_delete' | 'guild_update';
 
 export interface AuditRecord {
   readonly id: string;

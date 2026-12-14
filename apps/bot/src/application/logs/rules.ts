@@ -3,6 +3,7 @@ import type { LogEventKey } from './events.js';
 import type { OwnActionKind } from './ownActions.js';
 import type { LogRule, LogRules, RuleContext } from './resolver.js';
 import { defaultEntry } from './resolver.js';
+import { GUILD_SETTINGS_AUDIT_KEYS } from './guildSettings.js';
 import type { LogActor, LogCandidate, LogDecision, LogEntry } from './types.js';
 
 /** Quanto do audit log olhar para trás; a frescura de cada entrada é decidida pelo `SeenCounts`. */
@@ -84,6 +85,8 @@ interface AuditRuleOptions {
   readonly target?: 'subject' | 'channel' | 'role' | 'none';
   readonly changed?: readonly string[];
   readonly own?: OwnActionKind;
+  /** `false` consulta sem consumir a entrada: vários logs de uma mesma alteração (nome e ícone do servidor) dividem uma entrada. */
+  readonly consume?: boolean;
   /** Copia o motivo da entrada para `{reason}`. */
   readonly reason?: boolean;
 }
@@ -99,7 +102,7 @@ function targetOf(candidate: LogCandidate, target: AuditRuleOptions['target']): 
 function byAudit(options: AuditRuleOptions): LogRule {
   return async (candidate, context) => {
     const targetId = targetOf(candidate, options.target);
-    const found = await lookup(candidate, context, options.kinds, { target: targetId, ...(options.changed ? { changed: options.changed } : {}) });
+    const found = await lookup(candidate, context, options.kinds, { target: targetId, ...(options.changed ? { changed: options.changed } : {}), ...(options.consume === undefined ? {} : { consume: options.consume }) });
     const own = options.own && targetId ? { kind: options.own, targetId } : undefined;
     const actor = actorOf(candidate, context, found, own);
     const reason = options.reason && found.state === 'found' && found.record.reason ? { reason: found.record.reason } : undefined;
@@ -278,4 +281,12 @@ export const LOG_RULES: LogRules = {
   'soundboard.delete': byAudit({ kinds: 'soundboard_delete' }),
   'soundboard.update': byAudit({ kinds: 'soundboard_update' }),
   'invite.delete': inviteDelete,
+  // Alterações do servidor: o audit log só diz quem foi. Uma entrada pode trazer várias mudanças (nome e ícone juntos),
+  // então cada log consulta a sua chave sem consumir a entrada.
+  'server.name_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['name'], consume: false }),
+  'server.icon_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['icon_hash'], consume: false }),
+  'server.banner_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['banner_hash'], consume: false }),
+  'server.splash_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['splash_hash'], consume: false }),
+  'server.description_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['description'], consume: false }),
+  'server.update': byAudit({ kinds: 'guild_update', target: 'none', changed: GUILD_SETTINGS_AUDIT_KEYS, consume: false }),
 };

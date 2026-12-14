@@ -9,6 +9,13 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'member.nickname_reset',
   'member.role_add',
   'member.role_remove',
+  'member.avatar_update',
+  'member.server_avatar_update',
+  'member.banner_update',
+  'member.server_banner_update',
+  'member.name_update',
+  'member.boost_start',
+  'member.boost_end',
   'moderation.ban',
   'moderation.unban',
   'moderation.kick',
@@ -50,6 +57,12 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'invite.expired',
   'invite.exhausted',
   'invite.delete',
+  'server.name_update',
+  'server.icon_update',
+  'server.banner_update',
+  'server.splash_update',
+  'server.description_update',
+  'server.update',
 ]);
 
 export function isLogEventKey(value: string): boolean {

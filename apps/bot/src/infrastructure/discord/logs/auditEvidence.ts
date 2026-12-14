@@ -32,6 +32,7 @@ const EVENTS: Readonly<Record<AuditKind, AuditLogEvent>> = {
   soundboard_delete: AuditLogEvent.SoundboardSoundDelete,
   soundboard_update: AuditLogEvent.SoundboardSoundUpdate,
   invite_delete: AuditLogEvent.InviteDelete,
+  guild_update: AuditLogEvent.GuildUpdate,
 };
 
 /** Várias regras consultam o mesmo tipo quase juntas: uma leitura serve a todas. */

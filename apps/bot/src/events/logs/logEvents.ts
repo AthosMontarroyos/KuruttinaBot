@@ -1,17 +1,22 @@
 import {
   ChannelType, Events, PermissionFlagsBits,
-  type Channel, type Client, type GuildBan, type GuildChannel, type GuildEmoji, type GuildMember, type GuildSoundboardSound, type GuildTextBasedChannel, type Invite,
-  type Message, type NonThreadGuildBasedChannel, type PartialGuildMember, type PartialMessage, type PartialSoundboardSound, type ReadonlyCollection, type Role, type Sticker, type VoiceState,
+  type Channel, type Client, type Guild, type GuildBan, type GuildChannel, type GuildEmoji, type GuildMember, type GuildSoundboardSound, type GuildTextBasedChannel, type Invite,
+  type Message, type NonThreadGuildBasedChannel, type PartialGuildMember, type PartialMessage, type PartialSoundboardSound, type PartialUser, type ReadonlyCollection, type Role, type Sticker, type User, type VoiceState,
 } from 'discord.js';
 import type { LogConfig } from '#bot/application/logs/config.js';
 import type { LogResolver } from '#bot/application/logs/resolver.js';
-import type { LogActor, LogCandidate } from '#bot/application/logs/types.js';
+import { describeGuildSettings } from '#bot/application/logs/guildSettings.js';
+import type { LogActor, LogCandidate, LogImages } from '#bot/application/logs/types.js';
 import type { AttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
 const user = (id: string): LogActor => ({ kind: 'user', id });
 const mention = (id: string): string => `<@${id}>`;
+const IMAGE_OPTIONS = { size: 512, extension: 'png' } as const;
+/** Link para a imagem no texto do log, ou o que vale quando não há imagem. */
+const picture = (url: string | null | undefined, none: string): string => (url ? `[Ver imagem](${url})` : none);
+const imagesOf = (before: string | null | undefined, after: string | null | undefined): LogImages => ({ ...(after ? { image: after } : {}), ...(before ? { thumbnail: before } : {}) });
 const channelMention = (id: string): string => `<#${id}>`;
 const roleMention = (id: string): string => `<@&${id}>`;
 const relative = (timestamp: number): string => `<t:${Math.floor(timestamp / 1000)}:R>`;
@@ -159,6 +164,22 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
         submit(base('member.role_remove', guildId, { ...common, roleId: role.id, values: { member, role: roleMention(role.id) }, meta: { managed: role.managed } }));
       }
     }
+    if (!before.partial) {
+      // Perfil do servidor (Nitro): separado do perfil global, que o usuário muda em todos os servidores de uma vez.
+      if (before.avatar !== after.avatar) {
+        const [was, now] = [before.avatarURL(IMAGE_OPTIONS), after.avatarURL(IMAGE_OPTIONS)];
+        submit(base('member.server_avatar_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhuma (usava a foto global)'), after: picture(now, 'Nenhuma (volta a usar a foto global)') }, images: imagesOf(was, now) }));
+      }
+      if (before.banner !== after.banner) {
+        const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
+        submit(base('member.server_banner_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhum (usava o banner global)'), after: picture(now, 'Nenhum (volta a usar o banner global)') }, images: imagesOf(was, now) }));
+      }
+      if (before.premiumSinceTimestamp === null && after.premiumSinceTimestamp !== null) {
+        submit(base('member.boost_start', guildId, { ...common, actor: user(after.id), values: { member, boosts: String(after.guild.premiumSubscriptionCount ?? 0) } }));
+      } else if (before.premiumSinceTimestamp !== null && after.premiumSinceTimestamp === null) {
+        submit(base('member.boost_end', guildId, { ...common, actor: user(after.id), values: { member, boosts: String(after.guild.premiumSubscriptionCount ?? 0) } }));
+      }
+    }
     const was = before.communicationDisabledUntilTimestamp;
     const now = after.communicationDisabledUntilTimestamp;
     if (now !== null && now > Date.now() && now !== was) {
@@ -170,6 +191,56 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       const alreadyExpired = Date.now() - (expiredAt.get(timeoutKey(guildId, after.id)) ?? 0) < 60_000 && was <= Date.now() + 2_000;
       if (!alreadyExpired) submit(base('moderation.untimeout', guildId, { ...common, actor: user(after.id), values: { member }, meta: { previousUntil: was } }));
     }
+  });
+
+  // Perfil global: muda para o usuário em todos os servidores, então o log sai em cada servidor onde ele está.
+  on(Events.UserUpdate, (before: User | PartialUser, after: User) => {
+    if (before.partial) return;
+    const guilds = [...client.guilds.cache.values()].filter((guild) => guild.members.cache.has(after.id));
+    if (guilds.length === 0) return;
+    const common = { subjectId: after.id, actor: user(after.id), footer: `ID do usuário: ${after.id}` };
+    const member = mention(after.id);
+    const emit = (key: LogCandidate['key'], extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): void => {
+      for (const guild of guilds) submit(base(key, guild.id, extra));
+    };
+    if (before.avatar !== after.avatar) {
+      const [was, now] = [before.avatarURL(IMAGE_OPTIONS), after.avatarURL(IMAGE_OPTIONS)];
+      emit('member.avatar_update', { ...common, values: { member, before: picture(was, 'Nenhuma (foto padrão)'), after: picture(now, 'Nenhuma (foto padrão)') }, images: imagesOf(was, now) });
+    }
+    // O banner global só chega quando o Discord o inclui no evento; sem o dado dos dois lados não há como comparar.
+    if (before.banner !== undefined && after.banner !== undefined && before.banner !== after.banner) {
+      const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
+      emit('member.banner_update', { ...common, values: { member, before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) });
+    }
+    const changes = [
+      ...(before.username !== after.username ? [`Nome de usuário: ${before.username} → ${after.username}`] : []),
+      ...(before.globalName !== after.globalName ? [`Nome de exibição: ${before.globalName ?? 'nenhum'} → ${after.globalName ?? 'nenhum'}`] : []),
+    ];
+    if (changes.length > 0) emit('member.name_update', { ...common, values: { member, changes: changes.join('\n') } });
+  });
+
+  // Servidor: um log por assunto (nome, foto, banner...), cada um com antes e depois.
+  on(Events.GuildUpdate, (before: Guild, after: Guild) => {
+    const guildId = after.id;
+    const common = { footer: `ID do servidor: ${guildId}` };
+    if (before.name !== after.name) submit(base('server.name_update', guildId, { ...common, values: { before: before.name, after: after.name } }));
+    if (before.icon !== after.icon) {
+      const [was, now] = [before.iconURL(IMAGE_OPTIONS), after.iconURL(IMAGE_OPTIONS)];
+      submit(base('server.icon_update', guildId, { ...common, values: { before: picture(was, 'Nenhuma'), after: picture(now, 'Nenhuma') }, images: imagesOf(was, now) }));
+    }
+    if (before.banner !== after.banner) {
+      const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
+      submit(base('server.banner_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }));
+    }
+    if (before.splash !== after.splash) {
+      const [was, now] = [before.splashURL(IMAGE_OPTIONS), after.splashURL(IMAGE_OPTIONS)];
+      submit(base('server.splash_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }));
+    }
+    if (before.description !== after.description) {
+      submit(base('server.description_update', guildId, { ...common, values: { before: before.description || 'Sem descrição', after: after.description || 'Sem descrição' } }));
+    }
+    const changes = describeGuildSettings(before, after);
+    if (changes) submit(base('server.update', guildId, { ...common, values: { changes } }));
   });
 
   on(Events.GuildBanAdd, (ban: GuildBan) => {

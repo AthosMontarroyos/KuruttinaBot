@@ -387,3 +387,25 @@ describe('resolvedor de logs: convites', () => {
     expect(delivered.map((entry) => entry.key)).toEqual(['invite.delete']);
   });
 });
+
+describe('resolvedor de logs: servidor alterado', () => {
+  it('nome e foto trocados juntos, numa só entrada do audit log, ficam os dois com o responsável', async () => {
+    const { resolver, delivered } = setup();
+    record('guild_update', { targetId: guildId, changes: ['name', 'icon_hash'] });
+    resolver.submit(candidate('server.name_update', { values: { before: 'A', after: 'B' } }));
+    resolver.submit(candidate('server.icon_update', { values: { before: 'x', after: 'y' } }));
+    await settle();
+    expect(delivered.map((entry) => [entry.key, entry.actor])).toEqual([
+      ['server.name_update', { kind: 'user', id: moderator }],
+      ['server.icon_update', { kind: 'user', id: moderator }],
+    ]);
+  });
+
+  it('a chave certa decide: mudança de descrição não leva o autor de uma troca de nome', async () => {
+    const { resolver, delivered } = setup();
+    record('guild_update', { targetId: guildId, changes: ['name'] });
+    resolver.submit(candidate('server.description_update', { values: { before: 'a', after: 'b' } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'server.description_update', actor: { kind: 'unknown' } })]);
+  });
+});

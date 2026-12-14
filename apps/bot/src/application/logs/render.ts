@@ -133,6 +133,8 @@ export function renderLogEmbed({ entry: original, author, emojis }: RenderLogInp
     title,
     description,
     ...(kept.length > 0 ? { fields: kept } : {}),
+    ...(entry.images?.image ? { image: { url: entry.images.image } } : {}),
+    ...(entry.images?.thumbnail ? { thumbnail: { url: entry.images.thumbnail } } : {}),
     ...(entry.footer ? { footer: { text: truncate(entry.footer, MAX_FOOTER) } } : {}),
     timestamp: new Date(entry.at).toISOString(),
   };

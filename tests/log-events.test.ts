@@ -300,6 +300,59 @@ describe('resposta na mensagem apagada', () => {
   });
 });
 
+describe('perfil e servidor alterados', () => {
+  const url = (name: string) => (name ? `https://cdn.discordapp.com/${name}.png` : null);
+  const memberOf = (extra: object) => ({ id: userId, guild: { id: guildId, premiumSubscriptionCount: 3 }, partial: false, nickname: null, roles: roles(), communicationDisabledUntilTimestamp: null, premiumSinceTimestamp: null, avatar: null, banner: null, avatarURL: () => null, bannerURL: () => null, ...extra });
+
+  it('foto do perfil global vai para cada servidor em que o usuário está, separada da foto do servidor', async () => {
+    const other = '1422623678205657999';
+    const { submitted, emit } = setup(noAttachments, [{ id: guildId, members: { cache: new Map([[userId, {}]]) } }, { id: other, members: { cache: new Map() } }]);
+    const account = (avatar: string | null, username = 'ana', globalName: string | null = null) => ({ id: userId, partial: false, avatar, banner: undefined, username, globalName, avatarURL: () => url(avatar ?? ''), bannerURL: () => null });
+    await emit(Events.UserUpdate, account('antiga'), account('nova'));
+    expect(submitted).toEqual([expect.objectContaining({ key: 'member.avatar_update', guildId, actor: { kind: 'user', id: userId }, images: { image: url('nova'), thumbnail: url('antiga') } })]);
+    await emit(Events.UserUpdate, account('nova', 'ana', 'Ana'), account('nova', 'ana2', 'Ana B'));
+    expect(submitted[1]).toMatchObject({ key: 'member.name_update', values: { changes: 'Nome de usuário: ana → ana2\nNome de exibição: Ana → Ana B' } });
+  });
+
+  it('foto e banner do perfil do servidor são eventos próprios e não confundem com o global', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({ avatar: null }), memberOf({ avatar: 'x', avatarURL: () => url('x') }));
+    await emit(Events.GuildMemberUpdate, memberOf({ banner: 'b1', bannerURL: () => url('b1') }), memberOf({ banner: null }));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['member.server_avatar_update', 'member.server_banner_update']);
+    expect(submitted[0]).toMatchObject({ images: { image: url('x') }, values: { before: 'Nenhuma (usava a foto global)' } });
+  });
+
+  it('membro parcial não gera foto alterada por engano', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({ partial: true, avatar: null }), memberOf({ avatar: 'x', avatarURL: () => url('x') }));
+    expect(submitted).toEqual([]);
+  });
+
+  it('impulso começa e termina', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.GuildMemberUpdate, memberOf({}), memberOf({ premiumSinceTimestamp: 5 }));
+    await emit(Events.GuildMemberUpdate, memberOf({ premiumSinceTimestamp: 5 }), memberOf({}));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['member.boost_start', 'member.boost_end']);
+    expect(submitted[0]?.values['boosts']).toBe('3');
+  });
+
+  it('servidor: um log por assunto e as configurações agrupadas em antes → depois', async () => {
+    const { submitted, emit } = setup();
+    const guild = (extra: object) => ({
+      id: guildId, name: 'A', icon: 'i1', banner: null, splash: null, description: null, ownerId: userId, afkChannelId: null, afkTimeout: 300,
+      systemChannelId: null, rulesChannelId: null, publicUpdatesChannelId: null, safetyAlertsChannelId: null, verificationLevel: 1,
+      explicitContentFilter: 0, defaultMessageNotifications: 0, mfaLevel: 0, preferredLocale: 'pt-BR', vanityURLCode: null, premiumProgressBarEnabled: false,
+      iconURL: () => url('i1'), bannerURL: () => null, splashURL: () => null, ...extra,
+    });
+    await emit(Events.GuildUpdate, guild({}), guild({ name: 'B', icon: 'i2', iconURL: () => url('i2'), description: 'Oi', verificationLevel: 3, afkTimeout: 900, vanityURLCode: 'kuru' }));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['server.name_update', 'server.icon_update', 'server.description_update', 'server.update']);
+    expect(submitted[1]).toMatchObject({ images: { image: url('i2'), thumbnail: url('i1') } });
+    expect(submitted[3]?.values['changes']).toBe('Tempo de inatividade: 5 min → 15 min\nNível de verificação: Baixo (e-mail verificado) → Alto (membro há mais de 10 minutos)\nLink personalizado: nenhum → discord.gg/kuru');
+    await emit(Events.GuildUpdate, guild({}), guild({}));
+    expect(submitted).toHaveLength(4);
+  });
+});
+
 describe('castigo que termina sozinho', () => {
   afterEach(() => { vi.useRealTimers(); });
 

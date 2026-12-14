@@ -56,8 +56,9 @@ function HomePage({ coverUrl, moonUrl, onNotice }: HomePageProps) {
       <div className="home-portal mt-1 min-[1101px]:mt-0">
         {moonUrl && !moonFailed ? (
           <div className="home-moon" aria-hidden="true">
-            <div className="home-moon-glow" />
             <img src={moonUrl} width={720} height={720} alt="" onError={() => setMoonFailed(true)} />
+            {/* O brilho vem depois da lua: a parte interna cobre a borda e acende o contorno, como no design. */}
+            <div className="home-moon-glow" />
           </div>
         ) : null}
         {art}

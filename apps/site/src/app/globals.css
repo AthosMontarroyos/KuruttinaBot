@@ -545,19 +545,29 @@ a.icon-link img[src^="/icons/"] {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  /* Mesmo perfil da imagem do design: anel fino colado na borda da lua (pico ~31%), sumindo até 93% do raio. */
+  /* Perfil medido da imagem do design (`moon_glow.png`): brilho forte e fino colado na borda da lua (pico de 70% em 48,7% do raio,
+     onde fica a borda), sobreposto à lua para acender o contorno, e cauda suave até ~97%. */
   background: radial-gradient(
     circle closest-side,
     transparent 0,
-    transparent 46%,
-    color-mix(in srgb, var(--color-moon-halo) 23%, transparent) 47%,
-    color-mix(in srgb, var(--color-moon-halo) 31%, transparent) 53%,
-    color-mix(in srgb, var(--color-moon-halo) 13%, transparent) 60%,
-    color-mix(in srgb, var(--color-moon-halo) 7.5%, transparent) 67%,
-    color-mix(in srgb, var(--color-moon-halo) 4.7%, transparent) 73%,
-    color-mix(in srgb, var(--color-moon-halo) 3%, transparent) 80%,
-    color-mix(in srgb, var(--color-moon-halo) 1.6%, transparent) 87%,
-    transparent 100%
+    transparent 38.7%,
+    color-mix(in srgb, var(--color-moon-halo) 2.3%, transparent) 41.7%,
+    color-mix(in srgb, var(--color-moon-halo) 5.8%, transparent) 43.7%,
+    color-mix(in srgb, var(--color-moon-halo) 14.4%, transparent) 45.7%,
+    color-mix(in srgb, var(--color-moon-halo) 22.7%, transparent) 46.7%,
+    color-mix(in srgb, var(--color-moon-halo) 40%, transparent) 47.7%,
+    color-mix(in srgb, var(--color-moon-halo) 70%, transparent) 48.7%,
+    color-mix(in srgb, var(--color-moon-halo) 58%, transparent) 49.7%,
+    color-mix(in srgb, var(--color-moon-halo) 31%, transparent) 53.3%,
+    color-mix(in srgb, var(--color-moon-halo) 20%, transparent) 56.7%,
+    color-mix(in srgb, var(--color-moon-halo) 13.5%, transparent) 60%,
+    color-mix(in srgb, var(--color-moon-halo) 11.4%, transparent) 63.3%,
+    color-mix(in srgb, var(--color-moon-halo) 7.4%, transparent) 66.7%,
+    color-mix(in srgb, var(--color-moon-halo) 6%, transparent) 70%,
+    color-mix(in srgb, var(--color-moon-halo) 3.6%, transparent) 76.7%,
+    color-mix(in srgb, var(--color-moon-halo) 2.4%, transparent) 83.3%,
+    color-mix(in srgb, var(--color-moon-halo) 0.9%, transparent) 90%,
+    transparent 96.7%
   );
   filter: var(--home-moon-glow-filter);
 }

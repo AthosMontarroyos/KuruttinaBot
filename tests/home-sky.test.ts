@@ -88,12 +88,20 @@ describe('home sky stylesheet', () => {
     expect(css).not.toMatch(/--mx|--my|--pxm|--pxs|home-lit|home-halo|data-pointer/u);
   });
 
-  it('draws the moon halo as a thin ring hugging the rim, from a token', async () => {
+  it('draws the moon halo with the design profile, from a token', async () => {
     const css = await readFile(new URL('../apps/site/src/app/globals.css', import.meta.url), 'utf8');
     const glow = css.slice(css.indexOf('.home-moon-glow {'), css.indexOf('.home-moon img {'));
     expect(glow).toContain('var(--color-moon-halo)');
-    expect(glow).toContain('transparent 46%');
+    // Pico forte exatamente na borda da lua (48,7% do raio do brilho), como na imagem do design.
+    expect(glow).toContain('var(--color-moon-halo) 70%, transparent) 48.7%');
     expect(glow).not.toMatch(/var\(--color-star\)/u);
+  });
+
+  it('paints the moon halo over the moon, so it lights the rim', async () => {
+    const page = await readFile(new URL('../apps/site/src/app/page.tsx', import.meta.url), 'utf8');
+    const moon = page.slice(page.indexOf('className="home-moon"'));
+    expect(moon.indexOf('<img')).toBeGreaterThan(-1);
+    expect(moon.indexOf('home-moon-glow')).toBeGreaterThan(moon.indexOf('<img'));
   });
 
   it('keeps the theme-dependent Home values identical in both dark blocks', async () => {

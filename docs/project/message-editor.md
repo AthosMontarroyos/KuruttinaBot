@@ -33,7 +33,7 @@ Nos campos de texto do editor (mensagem, título, descrição, nome e valor de c
 
 ## Entrada e saída de membros (1º de novembro de 2026)
 
-Seção **Entrada e saída** do painel (`dashboard/[serverId]/member-events/view.tsx`): duas abas (Entrada e Saída), cada uma com interruptor, canal (`ChannelSelect`), "Ignorar bots" e o mesmo `MessageEditor` dos modelos, com `allowComponents={false}` (sem Action Rows: o mapa de Components é amarrado a um modelo salvo, então botões e menus ficam fora desta mensagem).
+Seção **Entrada e saída** do painel (`dashboard/[serverId]/member-events/view.tsx`): duas abas (Entrada e Saída), cada uma com interruptor, canal (`ChannelSelect`), "Ignorar bots" e o mesmo `MessageEditor` dos modelos, com `allowComponents={false}` (sem Action Rows: o mapa de Components é amarrado a um modelo salvo, então botões e menus ficam fora desta mensagem). O botão "Clonar de um template" (prop `headerAction` do editor) abre `CloneTemplateDialog`: lista os templates de Mensagens, e ao confirmar `cloneTemplateContent` copia texto e embeds, tira os componentes e remonta o editor; nada é gravado até Salvar.
 
 - **Persistência:** `bot_private.member_event_messages`, uma linha por servidor e evento (`join` ou `leave`), com o JSON da mensagem, o canal e a versão (concorrência otimista). O site grava (`/api/guilds/:guildId/member-events[/:event]`, `server/member-events.ts`); o bot só lê.
 - **Variáveis:** as mesmas de `ACTION_VARIABLES`, sem nenhuma nova. `{user.*}` é quem entrou ou saiu, `{guild.membercount}` é a contagem já depois da entrada ou saída (o discord.js atualiza `memberCount` antes de emitir o evento), `{nowtimestamp}` é o momento e `{guild.*}` é o servidor.

@@ -12,6 +12,9 @@ import { withGuildTransaction, withTransaction } from './transaction.js';
 
 /** Um pedido sem resposta do bot por tanto tempo volta para a fila (o bot caiu no meio). */
 const STALE_PROCESSING_MINUTES = 5;
+/** Vezes que um pedido pode ser reivindicado; depois disso fecha com `retry_exhausted` em vez de voltar à fila. */
+const MAX_ATTEMPTS = 3;
+const RETRY_EXHAUSTED = 'retry_exhausted';
 const MAX_ITEMS = 100;
 
 /** @param {unknown} error @returns {error is {code: string}} */
@@ -99,19 +102,68 @@ export async function listRecent(client, guildId, limit = 10) {
   });
 }
 
+/** Fecha um pedido em processamento com um código de erro. Os itens sem resposta falham com esse código; se algum
+ * cargo já foi criado, `finish_role_preset_import` ainda o põe no grupo (o pedido fica `partial`), para nenhum
+ * cargo criado ficar solto. Se fechar com grupos falhar, fecha sem eles, para o pedido não voltar à fila.
+ * @param {import('pg').PoolClient} tx Dentro de uma transação. @param {number} importId @param {string} errorCode
+ * @returns {Promise<boolean>} `false` se o pedido não estava em processamento. */
+async function closeWithError(tx, importId, errorCode) {
+  const open = await tx.query(
+    "SELECT 1 FROM bot_private.role_preset_imports WHERE id = $1 AND status = 'processing' FOR UPDATE",
+    [importId],
+  );
+  if (open.rows.length === 0) return false;
+  await tx.query(
+    "UPDATE bot_private.role_preset_import_items SET status = 'failed', error = $2 WHERE import_id = $1 AND status = 'pending'",
+    [importId, errorCode],
+  );
+  const created = await tx.query(
+    "SELECT 1 FROM bot_private.role_preset_import_items WHERE import_id = $1 AND status = 'created' LIMIT 1",
+    [importId],
+  );
+  if (created.rows.length > 0) {
+    await tx.query('SAVEPOINT close_role_preset_import');
+    try {
+      await tx.query('SELECT bot_private.finish_role_preset_import($1)', [importId]);
+      await tx.query('RELEASE SAVEPOINT close_role_preset_import');
+      await tx.query('UPDATE bot_private.role_preset_imports SET error = $2 WHERE id = $1', [importId, errorCode]);
+      return true;
+    } catch {
+      await tx.query('ROLLBACK TO SAVEPOINT close_role_preset_import');
+    }
+  }
+  await tx.query(
+    `UPDATE bot_private.role_preset_imports
+        SET status = CASE WHEN $3::boolean THEN 'partial' ELSE 'failed' END, error = $2, finished_at = now()
+      WHERE id = $1`,
+    [importId, errorCode, created.rows.length > 0],
+  );
+  return true;
+}
+
 /** Reivindica os próximos pedidos (de todos os servidores): pendentes, ou em processamento há mais de
- * {@link STALE_PROCESSING_MINUTES} minutos. Devolve só os itens ainda sem resposta.
+ * {@link STALE_PROCESSING_MINUTES} minutos. Devolve só os itens ainda sem resposta. Cada reivindicação conta uma
+ * tentativa; um pedido parado que já usou {@link MAX_ATTEMPTS} tentativas fecha com `retry_exhausted`.
  * @param {import('pg').PoolClient} client @param {number} [limit] @returns {Promise<ClaimedImport[]>} */
 export async function claimPending(client, limit = 3) {
   return withTransaction(client, async (tx) => {
+    const exhausted = await tx.query(
+      `SELECT id FROM bot_private.role_preset_imports
+        WHERE status = 'processing' AND started_at < now() - make_interval(mins => $1) AND attempts >= $2
+        ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED`,
+      [STALE_PROCESSING_MINUTES, MAX_ATTEMPTS],
+    );
+    for (const row of exhausted.rows) await closeWithError(tx, Number(row.id), RETRY_EXHAUSTED);
+
     const claimed = await tx.query(
-      `UPDATE bot_private.role_preset_imports SET status = 'processing', started_at = now()
+      `UPDATE bot_private.role_preset_imports SET status = 'processing', started_at = now(), attempts = attempts + 1
         WHERE id IN (
           SELECT id FROM bot_private.role_preset_imports
-            WHERE status = 'pending' OR (status = 'processing' AND started_at < now() - make_interval(mins => $2))
+            WHERE status = 'pending'
+               OR (status = 'processing' AND started_at < now() - make_interval(mins => $2) AND attempts < $3)
             ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
         RETURNING id, guild_id, category_name`,
-      [limit, STALE_PROCESSING_MINUTES],
+      [limit, STALE_PROCESSING_MINUTES, MAX_ATTEMPTS],
     );
     if (claimed.rows.length === 0) return [];
     const items = await tx.query(
@@ -169,18 +221,10 @@ export async function finish(client, importId) {
   }
 }
 
-/** O pedido inteiro falhou antes de qualquer cargo (sem permissão, por exemplo): fecha como falho.
+/** O resto do pedido não pode seguir (sem permissão, bot fora do servidor): os itens sem resposta falham com o
+ * código. Sem cargo criado, o pedido fecha como falho; com cargos já criados numa tentativa anterior, eles ainda
+ * entram nos grupos e o pedido fica `partial`.
  * @param {import('pg').PoolClient} client @param {number} importId @param {string} errorCode @returns {Promise<boolean>} */
 export async function markFailed(client, importId, errorCode) {
-  return withTransaction(client, async (tx) => {
-    await tx.query(
-      "UPDATE bot_private.role_preset_import_items SET status = 'failed', error = $2 WHERE import_id = $1 AND status = 'pending'",
-      [importId, errorCode],
-    );
-    const result = await tx.query(
-      "UPDATE bot_private.role_preset_imports SET status = 'failed', error = $2, finished_at = now() WHERE id = $1 AND status = 'processing'",
-      [importId, errorCode],
-    );
-    return (result.rowCount ?? 0) > 0;
-  });
+  return withTransaction(client, (tx) => closeWithError(tx, importId, errorCode));
 }

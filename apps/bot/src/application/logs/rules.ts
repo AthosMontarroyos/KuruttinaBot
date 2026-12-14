@@ -260,6 +260,7 @@ export const LOG_RULES: LogRules = {
   'message.bulk_delete': messageBulkDelete,
   'voice.leave': voiceLeave,
   'voice.move': voiceMove,
+  'voice.stage_authorized': byAudit({ kinds: 'member_update' }),
   'voice.muted': byAudit({ kinds: 'member_update', changed: ['mute'] }),
   'voice.unmuted': byAudit({ kinds: 'member_update', changed: ['mute'] }),
   'voice.deafened': byAudit({ kinds: 'member_update', changed: ['deaf'] }),

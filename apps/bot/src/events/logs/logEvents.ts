@@ -187,13 +187,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const channelOfMessage = message.channelId;
     const content = message.partial ? 'Conteúdo indisponível' : message.content === '' ? 'Sem texto' : message.content;
     const reference = message.reference?.messageId;
-    const replyTo = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
+    const replyLink = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
     void (async () => {
       // Apagar um log do próprio bot não gera outro log. Mensagem do bot já é ignorada acima; num canal de log, a que
       // chega sem autor é um log que saiu do cache. A de outra pessoa continua sendo registrada.
       if (!message.author && await config.isLogChannel(guildId, channelOfMessage)) return;
       // As imagens são copiadas agora, antes que o arquivo suma, e seguem só no log; nada fica guardado.
       const kept = await attachments.collect(message);
+      const replyTo = replyLink ? await describeReply(message, replyLink) : undefined;
       submit({
         ...base('message.delete', guildId, {
           ...(message.author ? { subjectId: message.author.id, actor: user(message.author.id) } : {}),
@@ -212,6 +213,28 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       });
     })().catch(() => log('error', 'log_event_failed', { event: Events.MessageDelete, errorName: 'AttachmentCollectFailed' }));
   });
+
+  /**
+   * "Em resposta a": autor e trecho da mensagem respondida, com o link. Vem do cache ou de uma busca curta; se a
+   * mensagem original já sumiu ou o Discord demora, fica só o link. Nunca lança nem atrasa o log por mais de 1,5 s.
+   */
+  async function describeReply(message: Message | PartialMessage, link: string): Promise<string> {
+    try {
+      const referenceId = message.reference?.messageId;
+      if (!referenceId) return link;
+      const cached = message.channel?.messages?.cache?.get(referenceId);
+      const original = cached ?? await Promise.race([
+        message.fetchReference(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500)),
+      ]);
+      if (!original) return link;
+      const text = original.content.replace(/\s+/gu, ' ').trim();
+      const quoted = text ? (text.length > 200 ? `${text.slice(0, 199)}…` : text) : original.attachments.size > 0 || original.stickers.size > 0 ? '(sem texto, só anexo ou figurinha)' : '(sem texto)';
+      return `${original.author ? `${mention(original.author.id)}: ` : ''}${quoted}\n${link}`;
+    } catch {
+      return link;
+    }
+  }
 
   on(Events.MessageUpdate, (before: Message | PartialMessage, after: Message | PartialMessage) => {
     if (!after.guildId || after.author?.bot || before.content === null || after.content === null || before.content === after.content) return;

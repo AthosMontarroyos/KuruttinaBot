@@ -275,6 +275,31 @@ describe('ações próprias do bot', () => {
   });
 });
 
+describe('resposta na mensagem apagada', () => {
+  const link = `[Ir para a mensagem](https://discord.com/channels/${guildId}/3/7)`;
+  const deleted = (extra: object) => ({ guildId, channelId: '3', id: '9', partial: false, content: 'oi', author: { id: userId }, attachments: new Map(), reference: { messageId: '7', channelId: '3' }, ...extra });
+
+  it('mostra o autor e o trecho da mensagem respondida, vindos do cache', async () => {
+    const { submitted, emit } = setup();
+    const original = { content: 'texto   da\noriginal', author: { id: '777' }, attachments: new Map(), stickers: new Map() };
+    await emit(Events.MessageDelete, deleted({ channel: { messages: { cache: new Map([['7', original]]) } } }));
+    expect(submitted[0]?.values['replyTo']).toBe(`<@777>: texto da original\n${link}`);
+  });
+
+  it('busca a mensagem quando não está no cache e corta texto longo', async () => {
+    const { submitted, emit } = setup();
+    const original = { content: 'a'.repeat(300), author: { id: '777' }, attachments: new Map(), stickers: new Map() };
+    await emit(Events.MessageDelete, deleted({ fetchReference: async () => original }));
+    expect(submitted[0]?.values['replyTo']).toBe(`<@777>: ${'a'.repeat(199)}…\n${link}`);
+  });
+
+  it('original apagada ou busca com erro: fica só o link', async () => {
+    const { submitted, emit } = setup();
+    await emit(Events.MessageDelete, deleted({ fetchReference: async () => { throw new Error('Unknown Message'); } }));
+    expect(submitted[0]?.values['replyTo']).toBe(link);
+  });
+});
+
 describe('castigo que termina sozinho', () => {
   afterEach(() => { vi.useRealTimers(); });
 

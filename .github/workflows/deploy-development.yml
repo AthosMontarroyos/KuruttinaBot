@@ -1,0 +1,167 @@
+name: Publicar desenvolvimento
+
+# Atualiza o ambiente de desenvolvimento na VPS (projeto compose kuruttina-dev, banco kuruttina-db-dev).
+# Roda a cada push em main e, manualmente, para uma branch, tag ou SHA escolhida. Nunca toca na produção.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag ou SHA de 40 caracteres para subir no desenvolvimento (rode o workflow a partir de main)
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Verificações de qualidade
+    uses: ./.github/workflows/quality.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+    permissions:
+      contents: read
+
+  deploy:
+    name: Publicar no desenvolvimento
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: development
+    steps:
+      - name: Preparar acesso SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ] || [ -z "${VPS_SSH_KEY}" ]; then
+            echo "Os segredos VPS_HOST, VPS_USER e VPS_SSH_KEY precisam estar configurados no ambiente development."
+            exit 1
+          fi
+          if [ -z "${VPS_KNOWN_HOSTS//[[:space:]]/}" ]; then
+            echo "O segredo VPS_KNOWN_HOSTS está vazio. Configure a chave de host fixada no ambiente development."
+            exit 1
+          fi
+          key_dir="${RUNNER_TEMP}/ssh"
+          mkdir -p "${key_dir}"
+          chmod 700 "${key_dir}"
+          printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > "${key_dir}/id"
+          chmod 600 "${key_dir}/id"
+          mkdir -p "${HOME}/.ssh"
+          chmod 700 "${HOME}/.ssh"
+          printf '%s\n' "${VPS_KNOWN_HOSTS}" | tr -d '\r' > "${HOME}/.ssh/known_hosts"
+          chmod 644 "${HOME}/.ssh/known_hosts"
+
+      - name: Publicar na VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${DEPLOY_REF}" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "${DEPLOY_REF}" == *".."* ]] || [[ "${DEPLOY_REF}" == -* ]]; then
+            echo "A referência informada é inválida."
+            exit 1
+          fi
+          # O script remoto segue em base64 como argumento: o stdin do SSH fica vazio, então nenhum comando
+          # (docker compose run, por exemplo) consegue consumir o resto do script.
+          script=$(cat <<'REMOTE'
+          set -euo pipefail
+          ref="$1"
+          dir=/srv/kuruttina-dev/KuruttinaBot
+          cd "${dir}"
+          compose() { doppler run -- docker compose -p kuruttina-dev -f compose.yaml -f ops/compose.dev-vps.yaml "$@" </dev/null; }
+
+          git fetch --tags --prune origin
+          if git rev-parse --verify --quiet "refs/remotes/origin/${ref}^{commit}" >/dev/null; then
+            resolved=$(git rev-parse "refs/remotes/origin/${ref}^{commit}")
+          elif git rev-parse --verify --quiet "refs/tags/${ref}^{commit}" >/dev/null; then
+            resolved=$(git rev-parse "refs/tags/${ref}^{commit}")
+          elif [[ "${ref}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${ref}^{commit}" 2>/dev/null; then
+            resolved="${ref}"
+          else
+            echo "A referência ${ref} não existe no repositório da VPS."
+            exit 1
+          fi
+          git checkout -q --detach "${resolved}"
+          if [ ! -f ops/compose.dev-vps.yaml ]; then
+            echo "Este commit não tem ops/compose.dev-vps.yaml. Use um ref a partir da main atual."
+            exit 1
+          fi
+          if ! doppler secrets get DATABASE_URL --plain </dev/null >/dev/null 2>&1; then
+            echo "O Doppler (config dev) não respondeu. Nada foi alterado."
+            exit 1
+          fi
+
+          # Migrations do banco de desenvolvimento (kuruttina-db-dev, rede kuruttina-dev).
+          if doppler secrets get DATABASE_MIGRATION_URL --plain </dev/null 2>/dev/null | grep -q .; then
+            compose --profile release build migrate
+            compose --profile release run --rm -T --no-deps migrate
+          else
+            echo "Migration ignorada: DATABASE_MIGRATION_URL ausente no Doppler dev."
+          fi
+
+          site=0
+          if [ -f /srv/kuruttina-dev/site.enabled ]; then site=1; fi
+          if [ "${site}" = 1 ]; then
+            compose build bot site
+            compose up -d --no-deps bot site
+          else
+            compose build bot
+            compose up -d --no-deps bot
+            echo "Site de dev desligado: crie /srv/kuruttina-dev/site.enabled depois de ativar o Cloudflare Access."
+          fi
+
+          ok=0
+          for _ in $(seq 1 24); do
+            if docker logs kuruttina-dev-bot 2>&1 | grep -q 'Bot pronto'; then
+              if [ "${site}" = 0 ] || [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3667/healthz)" = 200 ]; then ok=1; break; fi
+            fi
+            sleep 5
+          done
+          if [ "${ok}" != 1 ]; then
+            echo "O dev não ficou pronto em 120 s. Últimas linhas do bot:"
+            docker logs --tail 40 kuruttina-dev-bot 2>&1 | sed -E 's#postgres(ql)?://[^ ]*#<url>#g'
+            exit 1
+          fi
+          printf 'KURUTTINA_DEV_REF=%s\n' "${ref}"
+          printf 'KURUTTINA_DEV_COMMIT=%s\n' "$(git rev-parse HEAD)"
+          REMOTE
+          )
+          payload=$(printf '%s\n' "${script}" | base64 -w0)
+          ssh -n -T \
+            -i "${RUNNER_TEMP}/ssh/id" \
+            -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o StrictHostKeyChecking=yes \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            "${VPS_USER}@${VPS_HOST}" \
+            "bash -c \"\$(echo '${payload}' | base64 -d)\" _ '${DEPLOY_REF}'" | tee "${RUNNER_TEMP}/deploy-dev.log"
+          commit=$(grep -E '^KURUTTINA_DEV_COMMIT=[0-9a-f]{40}$' "${RUNNER_TEMP}/deploy-dev.log" | tail -n 1 | cut -d= -f2 || true)
+          if [ -z "${commit}" ]; then
+            echo "O desenvolvimento não confirmou o commit publicado."
+            exit 1
+          fi
+          {
+            echo "## Desenvolvimento"
+            echo
+            echo "Publicado \`${DEPLOY_REF}\` (\`${commit}\`) em kuruttina-dev."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Apagar chave SSH
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/ssh/id" "${HOME}/.ssh/known_hosts"

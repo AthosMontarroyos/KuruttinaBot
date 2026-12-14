@@ -8,6 +8,7 @@ import * as memberEvents from './member-events.js';
 import * as guildLogs from './guild-logs.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
+import * as siteSessions from './site-sessions.js';
 export { readDatabaseConfig } from './config.js';
 /** @typedef {'creator'|'dev'} StaffRole */
 /** @typedef {{devGuildIds: readonly string[], environment: 'development'|'production'}} BotSettings */
@@ -196,6 +197,15 @@ export function createDatabase(config, environment, onError = () => {}) {
       getSelect: (guildId, id) => connection((client) => customActionsConfig.getSelect(client, guildId, id), 'get_custom_select_config'),
       /** @param {{guildId: string, id: number, expectedVersion: number, keepSelection: boolean, options: readonly import('./custom-actions-config.js').SelectOptionConfig[], actorId: string}} input */
       saveSelect: (input) => connection((client) => customActionsConfig.saveSelect(client, input), 'save_custom_select_config'),
+    },
+    // Sessões de login do site (só o hash do token); sobrevivem a reinícios do contêiner. Só o site usa.
+    siteSessions: {
+      /** @param {number} limit */
+      loadActive: (limit) => connection((client) => siteSessions.loadActive(client, limit), 'load_site_sessions'),
+      /** @param {import('./site-sessions.js').SiteSession} session */
+      save: (session) => connection((client) => siteSessions.save(client, session), 'save_site_session'),
+      /** @param {string} tokenHash */
+      remove: (tokenHash) => connection((client) => siteSessions.remove(client, tokenHash), 'remove_site_session'),
     },
     // Fila de entrega de mensagens (etapa 1D); o bot consome sem filtro de servidor.
     deliveries: {

@@ -397,6 +397,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'message_deliveries',
       'message_template_folders',
       'message_templates',
+      'role_group_categories',
       'role_group_roles',
       'role_groups',
       'site_sessions',
@@ -430,6 +431,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       message_deliveries: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
       message_template_folders: { kuruttina_site: siteWrite },
       message_templates: { kuruttina_bot: siteWrite, kuruttina_site: siteWrite },
+      // Categorias dos grupos (20261214140000_role_group_categories.sql): só o site; o bot não recebe grant.
+      role_group_categories: { kuruttina_site: siteWrite },
       role_group_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
       role_groups: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
@@ -1041,6 +1044,142 @@ describe('ações personalizadas: botões e menus (site administra, bot só lê)
       .rejects.toMatchObject({ code: '42501' });
     await expect(bot.customActions.remove('selects', ids.guildId, id)).rejects.toMatchObject({ code: '42501' });
     expect(await site.customActions.list('selects', ids.guildId)).toHaveLength(1);
+  });
+});
+
+describe('categorias dos grupos de cargos (site administra, bot não lê)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const roleIds = ['223456789012345678', '323456789012345678'];
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.role_groups WHERE guild_id = ANY($1)', [[ids.guildId, otherGuild]]);
+    await admin.query('DELETE FROM bot_private.role_group_categories WHERE guild_id = ANY($1)', [[ids.guildId, otherGuild]]);
+  });
+  afterAll(dispose, 30_000);
+
+  async function names(guildId = ids.guildId) {
+    return (await site.roleGroupCategories.list(guildId)).map((category) => [category.name, category.position]);
+  }
+
+  it('cria no fim da ordem, renomeia e recusa nome repetido', async () => {
+    const first = await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'Cores' });
+    expect(first).toEqual({ ok: true, id: expect.any(Number) });
+    expect(await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'Jogos' })).toEqual({ ok: true, id: expect.any(Number) });
+    expect(await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'Cores' })).toEqual({ ok: false, code: 'duplicate' });
+    expect(await names()).toEqual([['Cores', 0], ['Jogos', 1]]);
+
+    const id = (first as { ok: true; id: number }).id;
+    expect(await site.roleGroupCategories.rename({ guildId: ids.guildId, id, name: 'Cores do nome' })).toEqual({ ok: true });
+    expect(await site.roleGroupCategories.rename({ guildId: ids.guildId, id, name: 'Jogos' })).toEqual({ ok: false, code: 'duplicate' });
+    expect(await site.roleGroupCategories.rename({ guildId: ids.guildId, id: id + 9999, name: 'x' })).toEqual({ ok: false, code: 'not_found' });
+    expect(await names()).toEqual([['Cores do nome', 0], ['Jogos', 1]]);
+  });
+
+  it('reordena só com o conjunto completo e atual de categorias', async () => {
+    const ids3: number[] = [];
+    for (const name of ['A', 'B', 'C']) {
+      ids3.push(((await site.roleGroupCategories.create({ guildId: ids.guildId, name })) as { ok: true; id: number }).id);
+    }
+    const [a, b, c] = ids3 as [number, number, number];
+    expect(await site.roleGroupCategories.reorder({ guildId: ids.guildId, ids: [c, a, b] })).toEqual({ ok: true });
+    expect(await names()).toEqual([['C', 0], ['A', 1], ['B', 2]]);
+
+    for (const bad of [[a, b], [a, b, c, c], [a, b, c + 9999], [a, a, b]]) {
+      expect(await site.roleGroupCategories.reorder({ guildId: ids.guildId, ids: bad })).toEqual({ ok: false, code: 'mismatch' });
+    }
+    expect(await names()).toEqual([['C', 0], ['A', 1], ['B', 2]]);
+  });
+
+  it('bloqueia a 26ª categoria (cota de 25 por servidor)', async () => {
+    for (let index = 0; index < 25; index++) {
+      expect(await site.roleGroupCategories.create({ guildId: ids.guildId, name: `cat-${index}` })).toEqual({ ok: true, id: expect.any(Number) });
+    }
+    expect(await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'excedente' })).toEqual({ ok: false, code: 'quota' });
+    expect(await site.roleGroupCategories.list(ids.guildId)).toHaveLength(25);
+    // A cota é por servidor: outro servidor continua livre.
+    expect(await site.roleGroupCategories.create({ guildId: otherGuild, name: 'cat-0' })).toEqual({ ok: true, id: expect.any(Number) });
+  }, 60_000);
+
+  it('apagar recompacta as posições e solta os grupos sem apagá-los', async () => {
+    const a = ((await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'A' })) as { ok: true; id: number }).id;
+    const b = ((await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'B' })) as { ok: true; id: number }).id;
+    await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'C' });
+    const group = await site.roleGroups.create({ guildId: ids.guildId, name: 'g', categoryId: a, roleIds, actorId: ids.creatorId });
+    expect(group).toEqual({ ok: true, id: expect.any(Number) });
+    expect((await site.roleGroups.list(ids.guildId))[0]).toMatchObject({ categoryId: a, roleIds });
+
+    expect(await site.roleGroupCategories.remove(ids.guildId, a)).toBe(true);
+    expect(await site.roleGroupCategories.remove(ids.guildId, a)).toBe(false);
+    expect(await names()).toEqual([['B', 0], ['C', 1]]);
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([expect.objectContaining({ name: 'g', categoryId: null, roleIds })]);
+    expect(b).toBeGreaterThan(0);
+  });
+
+  it('grupo aceita categoria do próprio servidor e a troca na edição; de outro servidor ou inexistente, não', async () => {
+    const mine = ((await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'Minha' })) as { ok: true; id: number }).id;
+    const foreign = ((await site.roleGroupCategories.create({ guildId: otherGuild, name: 'Alheia' })) as { ok: true; id: number }).id;
+
+    expect(await site.roleGroups.create({ guildId: ids.guildId, name: 'x', categoryId: foreign, roleIds, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'invalid_category' });
+    expect(await site.roleGroups.create({ guildId: ids.guildId, name: 'x', categoryId: foreign + 9999, roleIds, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'invalid_category' });
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([]);
+
+    const created = await site.roleGroups.create({ guildId: ids.guildId, name: 'ok', roleIds, actorId: ids.creatorId });
+    const id = (created as { ok: true; id: number }).id;
+    expect((await site.roleGroups.list(ids.guildId))[0]).toMatchObject({ categoryId: null });
+    expect(await site.roleGroups.update({ guildId: ids.guildId, id, expectedVersion: 1, name: 'ok', categoryId: mine, roleIds, actorId: ids.creatorId }))
+      .toEqual({ ok: true, version: 2 });
+    expect((await site.roleGroups.list(ids.guildId))[0]).toMatchObject({ categoryId: mine });
+    expect(await site.roleGroups.update({ guildId: ids.guildId, id, expectedVersion: 2, name: 'ok', categoryId: foreign, roleIds, actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'invalid_category' });
+    expect((await site.roleGroups.list(ids.guildId))[0]).toMatchObject({ categoryId: mine, version: 2 });
+  });
+
+  it('isola os servidores e nega todo acesso ao bot', async () => {
+    const created = await site.roleGroupCategories.create({ guildId: ids.guildId, name: 'Isolada' });
+    const id = (created as { ok: true; id: number }).id;
+    expect(await site.roleGroupCategories.list(otherGuild)).toEqual([]);
+    expect(await site.roleGroupCategories.rename({ guildId: otherGuild, id, name: 'Invadida' })).toEqual({ ok: false, code: 'not_found' });
+    expect(await site.roleGroupCategories.remove(otherGuild, id)).toBe(false);
+    expect(await names()).toEqual([['Isolada', 0]]);
+
+    await expect(bot.roleGroupCategories.list(ids.guildId)).rejects.toMatchObject({ code: '42501' });
+    await expect(bot.roleGroupCategories.create({ guildId: ids.guildId, name: 'do-bot' })).rejects.toMatchObject({ code: '42501' });
+    await expect(bot.roleGroupCategories.remove(ids.guildId, id)).rejects.toMatchObject({ code: '42501' });
   });
 });
 

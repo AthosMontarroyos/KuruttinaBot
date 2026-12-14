@@ -2,7 +2,7 @@
  * Cliente da API de grupos de cargos (`/api/guilds/:guildId/role-groups`). Mesmo formato de erro
  * de `templates-api.ts`: o código vem do servidor e desconhecido vira `unknown`.
  */
-export type RoleGroup = { id: number; name: string; version: number; roleIds: string[]; createdAt: string; updatedAt: string };
+export type RoleGroup = { id: number; name: string; version: number; categoryId: number | null; roleIds: string[]; createdAt: string; updatedAt: string };
 
 export type RoleGroupErrorCode =
   | 'unauthenticated'

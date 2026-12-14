@@ -352,6 +352,15 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (inCall && before.serverDeaf !== after.serverDeaf && channelId) {
       submit(base(after.serverDeaf ? 'voice.deafened' : 'voice.undeafened', guildId, { ...common, channelId, values: { member, channel: channelMention(channelId) } }));
     }
+    // Silêncio que o próprio membro escolhe: serve para tirar dúvida de "eu estava mutado". Desativar o áudio já
+    // silencia o microfone no cliente do Discord; o aviso do microfone na mesma mudança não vira um segundo log.
+    const selfDeafChanged = inCall && Boolean(before.selfDeaf) !== Boolean(after.selfDeaf);
+    if (selfDeafChanged && channelId) {
+      submit(base(after.selfDeaf ? 'voice.self_deafened' : 'voice.self_undeafened', guildId, { ...common, ...self, channelId, values: { member, channel: channelMention(channelId) } }));
+    }
+    if (inCall && !selfDeafChanged && Boolean(before.selfMute) !== Boolean(after.selfMute) && channelId) {
+      submit(base(after.selfMute ? 'voice.self_muted' : 'voice.self_unmuted', guildId, { ...common, ...self, channelId, values: { member, channel: channelMention(channelId) } }));
+    }
     if (Boolean(before.streaming) !== Boolean(after.streaming) && channelId) {
       submit(base(after.streaming ? 'voice.stream_start' : 'voice.stream_stop', guildId, { ...common, ...self, channelId, values: { member, channel: channelMention(channelId) } }));
     }

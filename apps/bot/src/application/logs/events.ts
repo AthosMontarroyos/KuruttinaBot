@@ -83,6 +83,10 @@ export const LOG_EVENTS = {
   'voice.unmuted': { category: 'voice', level: 'default', emojis: ['moderation', 'unmute'], title: 'Microfone liberado', phrase: '{member} teve o microfone liberado.', fields: [member, channel] },
   'voice.deafened': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Áudio desativado', phrase: '{member} teve o áudio desativado.', fields: [member, channel] },
   'voice.undeafened': { category: 'voice', level: 'default', emojis: ['moderation', 'voice'], title: 'Áudio liberado', phrase: '{member} teve o áudio liberado.', fields: [member, channel] },
+  'voice.self_muted': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'mute'], title: 'Microfone desligado pelo próprio usuário', phrase: '{member} desligou o próprio microfone (ação do próprio usuário).', fields: [member, channel] },
+  'voice.self_unmuted': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'unmute'], title: 'Microfone ligado pelo próprio usuário', phrase: '{member} ligou o próprio microfone (ação do próprio usuário).', fields: [member, channel] },
+  'voice.self_deafened': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Áudio desativado pelo próprio usuário', phrase: '{member} desativou o próprio áudio e deixou de ouvir a call (ação do próprio usuário).', fields: [member, channel] },
+  'voice.self_undeafened': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'voice'], title: 'Áudio reativado pelo próprio usuário', phrase: '{member} reativou o próprio áudio (ação do próprio usuário).', fields: [member, channel] },
   'voice.stream_start': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão aberta', phrase: '{member} abriu uma transmissão em {channel}.', fields: [member, channel] },
   'voice.stream_stop': { category: 'voice', level: 'default', emojis: ['ChannelBrowser', 'ShareScreen'], title: 'Transmissão encerrada', phrase: '{member} encerrou a transmissão em {channel}.', fields: [member, channel] },
 

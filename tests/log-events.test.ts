@@ -108,7 +108,7 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted[0]).toMatchObject({ key: 'message.edit', values: { before: 'a', after: 'b' } });
   });
 
-  it('voz: entrar, sair, mudar, silenciar por moderador e transmitir; silêncio do próprio membro não gera log', async () => {
+  it('voz: entrar, sair, mudar, silenciar por moderador e transmitir; o silêncio do próprio usuário é outro evento', async () => {
     const { submitted, emit } = setup();
     const guild = { id: guildId };
     const state = (channelId: string | null, extra: Record<string, unknown> = {}) => ({ id: userId, guild, channelId, channel: null, serverMute: false, serverDeaf: false, streaming: false, suppress: false, requestToSpeakTimestamp: null, ...extra });
@@ -118,8 +118,8 @@ describe('Gateway para candidatos de log', () => {
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { serverMute: true }));
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { streaming: true }));
     await emit(Events.VoiceStateUpdate, state('10'), state('10', { selfMute: true }));
-    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave', 'voice.move', 'voice.muted', 'voice.stream_start']);
-    expect(submitted[3]).toMatchObject({ values: { member: `<@${userId}>`, channel: '<#10>' } });
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.join', 'voice.leave', 'voice.move', 'voice.muted', 'voice.stream_start', 'voice.self_muted']);
+    expect(submitted[3]).toMatchObject({ key: 'voice.muted', values: { member: `<@${userId}>`, channel: '<#10>' } });
   });
 
   it('entrar ou sair da call não vira silêncio removido, mesmo com o estado anterior vazio', async () => {
@@ -133,6 +133,19 @@ describe('Gateway para candidatos de log', () => {
     expect(submitted.slice(2).map((candidate) => candidate.key)).toEqual(['voice.unmuted', 'voice.undeafened']);
     await emit(Events.VoiceStateUpdate, state('10', false), state('10', true));
     expect(submitted.slice(4).map((candidate) => candidate.key)).toEqual(['voice.muted', 'voice.deafened']);
+  });
+
+  it('silêncio escolhido pelo próprio usuário: microfone e áudio, sem log duplicado ao desativar o áudio', async () => {
+    const { submitted, emit } = setup();
+    const guild = { id: guildId };
+    const state = (selfMute: boolean, selfDeaf: boolean) => ({ id: userId, guild, channelId: '10', channel: null, serverMute: false, serverDeaf: false, selfMute, selfDeaf, streaming: false, suppress: false, requestToSpeakTimestamp: null });
+    await emit(Events.VoiceStateUpdate, state(false, false), state(true, false));
+    await emit(Events.VoiceStateUpdate, state(true, false), state(false, false));
+    // Desativar o áudio liga o silêncio do microfone junto: só um log.
+    await emit(Events.VoiceStateUpdate, state(false, false), state(true, true));
+    await emit(Events.VoiceStateUpdate, state(true, true), state(false, false));
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['voice.self_muted', 'voice.self_unmuted', 'voice.self_deafened', 'voice.self_undeafened']);
+    expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, values: { channel: '<#10>' } });
   });
 
   it('figurinha alterada lista nome, emoji relacionado e descrição que mudaram; sem mudança não gera log', async () => {

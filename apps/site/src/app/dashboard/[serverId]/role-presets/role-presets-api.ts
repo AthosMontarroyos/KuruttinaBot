@@ -36,6 +36,7 @@ export type RolePresetErrorCode =
   | 'invalid_category'
   | 'invalid_roles'
   | 'duplicate_role'
+  | 'repeated_role'
   | 'role_limit'
   | 'quota'
   | 'too_large'
@@ -46,7 +47,7 @@ export type RolePresetErrorCode =
 export type RolePresetResult<T> = { ok: true; data: T } | { ok: false; error: RolePresetErrorCode; free?: number };
 
 const knownErrors: RolePresetErrorCode[] = [
-  'unauthenticated', 'not_found', 'invalid_json', 'invalid_category', 'invalid_roles', 'duplicate_role',
+  'unauthenticated', 'not_found', 'invalid_json', 'invalid_category', 'invalid_roles', 'duplicate_role', 'repeated_role',
   'role_limit', 'quota', 'too_large', 'bot_not_in_guild', 'unavailable',
 ];
 
@@ -75,6 +76,11 @@ const base = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}/ro
 
 export function listRolePresetImports(guildId: string) {
   return request<{ items: RolePresetImport[] }>('GET', base(guildId));
+}
+
+/** Cargos do servidor que a importação reaproveita em vez de criar outro (nome e cor `#rrggbb`). */
+export function listReusableRoles(guildId: string) {
+  return request<{ items: { name: string; color: string }[] }>('GET', `${base(guildId)}/reusable-roles`);
 }
 
 export function getRolePresetImport(guildId: string, id: number) {

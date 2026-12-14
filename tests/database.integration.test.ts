@@ -400,6 +400,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'role_group_categories',
       'role_group_roles',
       'role_groups',
+      'role_preset_import_items',
+      'role_preset_imports',
       'site_sessions',
     ];
     expect(policies.rows).toEqual(appTables.map((relname) => ({ relname, relrowsecurity: true, relforcerowsecurity: true })));
@@ -435,6 +437,10 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       role_group_categories: { kuruttina_site: siteWrite },
       role_group_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
       role_groups: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
+      // Fila de importação de cargos pré-prontos (20261214150000_role_preset_imports.sql): o site pede, o bot só
+      // muda o andamento (UPDATE por coluna, que não aparece aqui) e não escreve nos grupos.
+      role_preset_import_items: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT'] },
+      role_preset_imports: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT'] },
       // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
       site_sessions: { kuruttina_site: siteWrite },
     };
@@ -1180,6 +1186,226 @@ describe('categorias dos grupos de cargos (site administra, bot não lê)', () =
     await expect(bot.roleGroupCategories.list(ids.guildId)).rejects.toMatchObject({ code: '42501' });
     await expect(bot.roleGroupCategories.create({ guildId: ids.guildId, name: 'do-bot' })).rejects.toMatchObject({ code: '42501' });
     await expect(bot.roleGroupCategories.remove(ids.guildId, id)).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('importação de cargos pré-prontos (site pede, bot cria, a função fecha)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let botSql: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), botSql?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    botSql = new pg.Client(cluster.runtimeConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+      await botSql.connect();
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await botSql.query('ROLLBACK').catch(() => {});
+    for (const table of ['role_preset_imports', 'role_groups', 'role_group_categories']) {
+      await admin.query(`DELETE FROM bot_private.${table} WHERE guild_id = ANY($1)`, [[ids.guildId, otherGuild]]);
+    }
+  });
+  afterAll(dispose, 30_000);
+
+  const item = (key: string, family: string, familyName: string, name: string, color: number) => ({ key, familyKey: family, familyName, name, color });
+  const items = [
+    item('vermelho-vinho', 'vermelho', 'Vermelho', 'Vinho', 0x722f37),
+    item('vermelho-tomate', 'vermelho', 'Vermelho', 'Tomate', 0xff6347),
+    item('azul-ciano', 'azul', 'Azul', 'Ciano', 0x00ffff),
+  ];
+  const request = (overrides: Partial<Parameters<typeof site.rolePresetImports.create>[0]> = {}) =>
+    site.rolePresetImports.create({ guildId: ids.guildId, categoryKey: 'cores', categoryName: 'Cores', requestedBy: ids.creatorId, items, ...overrides });
+  async function claimOne() {
+    const claimed = await bot.rolePresetImports.claimPending(1);
+    expect(claimed).toHaveLength(1);
+    return claimed[0]!;
+  }
+
+  it('o site pede e acompanha só o próprio servidor, com cota de 3 pedidos em aberto', async () => {
+    expect(await request({ items: [] })).toEqual({ ok: false, code: 'empty' });
+    const created = await request();
+    expect(created).toEqual({ ok: true, id: expect.any(Number) });
+    const id = (created as { ok: true; id: number }).id;
+    expect(await site.rolePresetImports.get(ids.guildId, id)).toMatchObject({
+      id, status: 'pending', categoryName: 'Cores', items: [
+        { key: 'vermelho-vinho', familyName: 'Vermelho', name: 'Vinho', color: 0x722f37, status: 'pending', roleId: null, grouped: false },
+        { key: 'vermelho-tomate', status: 'pending' },
+        { key: 'azul-ciano', familyName: 'Azul', status: 'pending' },
+      ],
+    });
+    expect(await site.rolePresetImports.get(otherGuild, id)).toBeNull();
+    expect(await site.rolePresetImports.listRecent(otherGuild)).toEqual([]);
+    expect((await site.rolePresetImports.listRecent(ids.guildId)).map((row) => row.id)).toEqual([id]);
+
+    await request();
+    await request();
+    expect(await request()).toEqual({ ok: false, code: 'quota' });
+    // A cota é por servidor.
+    expect(await request({ guildId: otherGuild })).toEqual({ ok: true, id: expect.any(Number) });
+  });
+
+  it('recusa dado inválido no banco (nome com menção, cor 0, cargo sem ID)', async () => {
+    await expect(request({ items: [item('x-um', 'x', 'X', '@everyone', 0x111111)] })).rejects.toMatchObject({ code: '23514' });
+    await expect(request({ items: [item('x-dois', 'x', 'X', 'Preto', 0)] })).rejects.toMatchObject({ code: '23514' });
+    expect(await site.rolePresetImports.listRecent(ids.guildId)).toEqual([]);
+    await request();
+    await expect(admin.query("UPDATE bot_private.role_preset_import_items SET status = 'created'")).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('o site não reivindica, não anota andamento e não fecha pedido', async () => {
+    await request();
+    await expect(site.rolePresetImports.claimPending()).rejects.toMatchObject({ code: '42501' });
+    await expect(site.rolePresetImports.markItemCreated(1, 'azul-ciano', '500000000000000001')).rejects.toMatchObject({ code: '42501' });
+    await expect(site.rolePresetImports.finish(1)).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('o bot muda só o andamento: nem escreve em grupos, nem troca nome, cor ou servidor', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    for (const sql of [
+      "UPDATE bot_private.role_preset_import_items SET name = 'Outro'",
+      'UPDATE bot_private.role_preset_import_items SET color = 1',
+      "UPDATE bot_private.role_preset_import_items SET guild_id = '123456789012345678'",
+      'UPDATE bot_private.role_preset_import_items SET grouped = true',
+      "UPDATE bot_private.role_preset_imports SET requested_by = '123456789012345678'",
+      "UPDATE bot_private.role_preset_imports SET guild_id = '123456789012345678'",
+      'DELETE FROM bot_private.role_preset_imports',
+      `INSERT INTO bot_private.role_preset_imports (guild_id, category_key, category_name, requested_by) VALUES ('${ids.guildId}', 'cores', 'Cores', '${ids.creatorId}')`,
+      `INSERT INTO bot_private.role_groups (guild_id, name, created_by, updated_by) VALUES ('${ids.guildId}', 'Direto', '${ids.creatorId}', '${ids.creatorId}')`,
+      `INSERT INTO bot_private.role_group_categories (guild_id, name, position) VALUES ('${ids.guildId}', 'Direta', 0)`,
+      `INSERT INTO bot_private.role_group_roles (group_id, guild_id, role_id, position) VALUES (1, '${ids.guildId}', '500000000000000001', 0)`,
+    ]) {
+      await expect(botSql.query(sql), sql).rejects.toMatchObject({ code: '42501' });
+      await botSql.query('ROLLBACK').catch(() => {});
+    }
+    expect((await site.rolePresetImports.get(ids.guildId, id))?.items.map((row) => row.name)).toEqual(['Vinho', 'Tomate', 'Ciano']);
+  });
+
+  it('fluxo completo: o bot cria os cargos, a função cria a categoria e os grupos na ordem do pedido', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    const claimed = await claimOne();
+    expect(claimed).toMatchObject({ id, guildId: ids.guildId, categoryName: 'Cores' });
+    expect(claimed.items.map((row) => row.key)).toEqual(['vermelho-vinho', 'vermelho-tomate', 'azul-ciano']);
+    // Reivindicado uma vez: não volta para outra reivindicação enquanto está recente.
+    expect(await bot.rolePresetImports.claimPending()).toEqual([]);
+
+    expect(await bot.rolePresetImports.markItemCreated(id, 'vermelho-tomate', '500000000000000002')).toBe(true);
+    expect(await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001')).toBe(true);
+    expect(await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000009')).toBe(false);
+    expect(await bot.rolePresetImports.markItemFailed(id, 'azul-ciano', 'role_limit')).toBe(true);
+
+    expect(await bot.rolePresetImports.finish(id)).toEqual({
+      ok: true,
+      summary: { status: 'partial', created: 2, failed: 1, grouped: 2, groupsCreated: 1, groupsUpdated: 0 },
+    });
+    const categories = await site.roleGroupCategories.list(ids.guildId);
+    expect(categories).toEqual([expect.objectContaining({ name: 'Cores', position: 0 })]);
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([
+      expect.objectContaining({ name: 'Vermelho', categoryId: categories[0]!.id, roleIds: ['500000000000000001', '500000000000000002'] }),
+    ]);
+    const result = await site.rolePresetImports.get(ids.guildId, id);
+    expect(result).toMatchObject({ status: 'partial', finishedAt: expect.any(Date) });
+    expect(result?.items.map((row) => [row.key, row.status, row.grouped, row.error])).toEqual([
+      ['vermelho-vinho', 'created', true, null], ['vermelho-tomate', 'created', true, null], ['azul-ciano', 'failed', false, 'role_limit'],
+    ]);
+    // Já fechado: não fecha de novo nem reivindica.
+    expect(await bot.rolePresetImports.finish(id)).toEqual({ ok: false, code: 'not_processing' });
+    expect(await bot.rolePresetImports.claimPending()).toEqual([]);
+  });
+
+  it('acrescenta ao grupo que já existe, sobe a versão e respeita o limite de 25 cargos', async () => {
+    const existing = await site.roleGroups.create({
+      guildId: ids.guildId, name: 'Vermelho', roleIds: Array.from({ length: 24 }, (_, index) => `6000000000000000${String(10 + index)}`), actorId: ids.creatorId,
+    });
+    const groupId = (existing as { ok: true; id: number }).id;
+    const { id } = (await request()) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-tomate', '500000000000000002');
+    await bot.rolePresetImports.markItemCreated(id, 'azul-ciano', '500000000000000003');
+
+    expect(await bot.rolePresetImports.finish(id)).toEqual({
+      ok: true,
+      summary: { status: 'done', created: 3, failed: 0, grouped: 2, groupsCreated: 1, groupsUpdated: 1 },
+    });
+    const groups = await site.roleGroups.list(ids.guildId);
+    const vermelho = groups.find((group) => group.id === groupId)!;
+    expect(vermelho.roleIds).toHaveLength(25);
+    expect(vermelho.roleIds.at(-1)).toBe('500000000000000001');
+    expect(vermelho.version).toBe(2);
+    expect(groups.find((group) => group.name === 'Azul')?.roleIds).toEqual(['500000000000000003']);
+    const result = await site.rolePresetImports.get(ids.guildId, id);
+    expect(result?.items.map((row) => [row.key, row.grouped])).toEqual([['vermelho-vinho', true], ['vermelho-tomate', false], ['azul-ciano', true]]);
+  });
+
+  it('servidor no limite de categorias ou de grupos mantém os cargos criados, sem categoria ou sem grupo', async () => {
+    for (let index = 0; index < 25; index++) await site.roleGroupCategories.create({ guildId: ids.guildId, name: `cat-${index}` });
+    const { id } = (await request({ items: [items[0]!, items[2]!] })) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    await bot.rolePresetImports.markItemCreated(id, 'azul-ciano', '500000000000000003');
+    expect(await bot.rolePresetImports.finish(id)).toMatchObject({ ok: true, summary: { status: 'done', grouped: 2, groupsCreated: 2 } });
+    expect((await site.roleGroups.list(ids.guildId)).map((group) => group.categoryId)).toEqual([null, null]);
+    await admin.query('DELETE FROM bot_private.role_groups WHERE guild_id = $1', [ids.guildId]);
+
+    for (let index = 0; index < 25; index++) await site.roleGroups.create({ guildId: ids.guildId, name: `g-${index}`, roleIds: [], actorId: ids.creatorId });
+    const next = (await request({ items: [items[2]!] })) as { ok: true; id: number };
+    await bot.rolePresetImports.claimPending(1);
+    await bot.rolePresetImports.markItemCreated(next.id, 'azul-ciano', '500000000000000004');
+    expect(await bot.rolePresetImports.finish(next.id)).toEqual({
+      ok: true,
+      summary: { status: 'done', created: 1, failed: 0, grouped: 0, groupsCreated: 0, groupsUpdated: 0 },
+    });
+  });
+
+  it('pedido interrompido volta para a fila e retoma só o que falta; o que ficou sem resposta falha ao fechar', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    await admin.query("UPDATE bot_private.role_preset_imports SET started_at = now() - interval '10 minutes' WHERE id = $1", [id]);
+    const again = await claimOne();
+    expect(again.items.map((row) => row.key)).toEqual(['vermelho-tomate', 'azul-ciano']);
+    expect(await bot.rolePresetImports.finish(id)).toMatchObject({ ok: true, summary: { status: 'partial', created: 1, failed: 2, grouped: 1 } });
+    const result = await site.rolePresetImports.get(ids.guildId, id);
+    expect(result?.items.map((row) => row.error)).toEqual([null, 'interrupted', 'interrupted']);
+  });
+
+  it('falha total (sem permissão) fecha como falho, sem grupos', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    await claimOne();
+    expect(await bot.rolePresetImports.markFailed(id, 'missing_permissions')).toBe(true);
+    expect(await bot.rolePresetImports.markFailed(id, 'missing_permissions')).toBe(false);
+    expect(await site.rolePresetImports.get(ids.guildId, id)).toMatchObject({ status: 'failed', error: 'missing_permissions' });
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([]);
+    expect(await bot.rolePresetImports.finish(id)).toEqual({ ok: false, code: 'not_processing' });
   });
 });
 

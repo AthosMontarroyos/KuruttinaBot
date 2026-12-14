@@ -20,6 +20,10 @@ Quem administra o servidor é quem passa na autorização do painel (dono, Admin
 - A migration foi aplicada no projeto Supabase de development em 30 de outubro de 2026. Na migração para a VPS, em 13 de dezembro de 2026, a conferência de migrations não mostrou diferença entre development e production.
 - A API está em `apps/site/server/role-groups.ts` e a aba **Cargos** do painel em `apps/site/src/app/dashboard/[serverId]/role-groups/`.
 
+## Exceção: importação de cargos pré-prontos
+
+Aprovada em 14 de dezembro de 2026 ([cargos pré-prontos](role-presets.md)): o bot não ganha escrita direta nas tabelas de grupos nem de categorias; a única exceção ao “bot só lê” é `bot_private.finish_role_preset_import(pedido)`, função `SECURITY DEFINER` de `kuruttina_owner`, que só opera sobre um pedido em processamento do próprio servidor.
+
 ## Categorias dos grupos
 
 Aprovadas pelo responsável em 14 de dezembro de 2026: uma categoria é só uma **pasta organizadora** do painel (`bot_private.role_group_categories`, migration `20261214140000_role_group_categories.sql`), no mesmo padrão das pastas de templates. Cada grupo fica em no máximo uma categoria (`role_groups.category_id`, do mesmo servidor, garantido por trigger `KT010`) ou sem categoria. Limite de 25 categorias por servidor (trigger `KT009`), ordem manual (`position`) e, ao apagar uma categoria, os grupos dela ficam sem categoria. Só o site administra; o bot não recebe grant na tabela. A API está em `apps/site/server/role-groups.ts` (`/api/guilds/:guildId/role-group-categories`). A interface está na aba **Cargos** (`role-groups/categories.tsx` e `view.tsx`), seguindo o design aprovado em 14 de dezembro de 2026.

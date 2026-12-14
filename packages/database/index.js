@@ -4,6 +4,7 @@ import * as templates from './templates.js';
 import * as deliveries from './deliveries.js';
 import * as folders from './folders.js';
 import * as roleGroupCategories from './role-group-categories.js';
+import * as rolePresetImports from './role-preset-imports.js';
 import * as roleGroups from './role-groups.js';
 import * as memberEvents from './member-events.js';
 import * as autoRoles from './auto-roles.js';
@@ -173,6 +174,25 @@ export function createDatabase(config, environment, onError = () => {}) {
       reorder: (input) => connection((client) => roleGroupCategories.reorder(client, input), 'reorder_role_group_categories'),
       /** @param {string} guildId @param {number} id */
       remove: (guildId, id) => connection((client) => roleGroupCategories.remove(client, guildId, id), 'remove_role_group_category'),
+    },
+    // Importação de cargos pré-prontos: o site pede (`create`, `get`, `listRecent`); o bot reivindica, anota e fecha.
+    rolePresetImports: {
+      /** @param {{guildId: string, categoryKey: string, categoryName: string, requestedBy: string, items: readonly rolePresetImports.ImportItemInput[]}} input */
+      create: (input) => connection((client) => rolePresetImports.create(client, input), 'create_role_preset_import'),
+      /** @param {string} guildId @param {number} id */
+      get: (guildId, id) => connection((client) => rolePresetImports.get(client, guildId, id), 'get_role_preset_import'),
+      /** @param {string} guildId @param {number} [limit] */
+      listRecent: (guildId, limit) => connection((client) => rolePresetImports.listRecent(client, guildId, limit), 'list_role_preset_imports'),
+      /** @param {number} [limit] */
+      claimPending: (limit) => connection((client) => rolePresetImports.claimPending(client, limit), 'claim_role_preset_imports'),
+      /** @param {number} importId @param {string} key @param {string} roleId */
+      markItemCreated: (importId, key, roleId) => connection((client) => rolePresetImports.markItemCreated(client, importId, key, roleId), 'mark_role_preset_item'),
+      /** @param {number} importId @param {string} key @param {string} errorCode */
+      markItemFailed: (importId, key, errorCode) => connection((client) => rolePresetImports.markItemFailed(client, importId, key, errorCode), 'mark_role_preset_item'),
+      /** @param {number} importId */
+      finish: (importId) => connection((client) => rolePresetImports.finish(client, importId), 'finish_role_preset_import'),
+      /** @param {number} importId @param {string} errorCode */
+      markFailed: (importId, errorCode) => connection((client) => rolePresetImports.markFailed(client, importId, errorCode), 'fail_role_preset_import'),
     },
     // Mensagens de entrada e saída de membros, uma por evento e servidor; o site grava e o bot só lê (RLS por servidor).
     memberEvents: {

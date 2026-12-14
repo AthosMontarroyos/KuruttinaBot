@@ -16,7 +16,7 @@ Aprovada pelo responsável em 14 de dezembro de 2026:
 
 ## Estado
 
-Implementado: a biblioteca e seus testes (`tests/role-presets.test.ts`: matiz, claridade ou escuridão coerentes com o nome da família, contraste mínimo por família nos chats escuro e claro, cores distintas, limites do Discord). Pendentes, sem data: tabela e migration da fila de importação e da função `finish_role_preset_import`, worker no bot, API do site e a tela de escolha, que depende de design aprovado.
+Implementado: a biblioteca e seus testes (`tests/role-presets.test.ts`: matiz, claridade ou escuridão coerentes com o nome da família, contraste mínimo por família nos chats escuro e claro, cores distintas, limites do Discord). A fila de importação no banco também está implementada (migration `20261214150000_role_preset_imports.sql`): `role_preset_imports` e `role_preset_import_items` (o site pede e acompanha; o bot só atualiza o andamento, por coluna), cota de 3 pedidos em aberto por servidor (`KT011`), pedido interrompido que volta para a fila após 5 minutos, e a função `finish_role_preset_import` (`KT012` quando o pedido não está em processamento), que cria a categoria e os grupos, ou acrescenta ao grupo de mesmo nome (subindo a versão dele), respeitando os limites de 25 categorias, 25 grupos e 25 cargos por grupo sem perder os cargos criados. O repository está em `packages/database/role-preset-imports.js`. Pedidos concluídos ficam no banco e ainda não há limpeza automática. Pendentes, sem data: worker no bot (criar os cargos no Discord, sem chamar o Discord dentro de transação), API do site e a tela de escolha, que depende de design aprovado.
 
 ## Condição de revisão
 

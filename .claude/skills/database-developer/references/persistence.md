@@ -96,7 +96,7 @@ Não use a role `postgres` (superusuário) nem a senha de owner como credencial 
 
 **Nível:** MUST
 
-**Regra:** Não presuma backup automático nem PITR no PostgreSQL da VPS sem procedimento configurado. Development pode ser recriado por migrations/seeds não sensíveis. Production deve ter backup lógico externo criptografado e restauração verificada em banco descartável antes de armazenar dado irrecuperável ou executar mudança destrutiva. Dumps nunca entram no Git nem ficam junto das credenciais.
+**Regra:** Não presuma PITR no PostgreSQL da VPS: ele não existe. Há backup lógico diário na VPS, com cópia num bucket R2 privado e restauração testada em 13 de dezembro de 2026; confira a idade do último backup antes de mudança destrutiva. Development pode ser recriado por migrations/seeds não sensíveis. Production deve ter backup lógico externo criptografado e restauração verificada em banco descartável antes de armazenar dado irrecuperável ou executar mudança destrutiva. Dumps nunca entram no Git nem ficam junto das credenciais.
 
 ### Regra: transações e concorrência
 

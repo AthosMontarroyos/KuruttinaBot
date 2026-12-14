@@ -36,7 +36,7 @@ doppler run -- docker compose -f compose.dev.yaml up --build -d
 doppler run -- docker compose -f compose.dev.yaml down
 ```
 
-Depois de alterar o código, rode de novo o `up --build`. O ambiente foi construído e iniciado no Docker Desktop, com bot pronto e Home respondendo na porta 3667. A publicação na VPS não foi confirmada.
+Depois de alterar o código, rode de novo o `up --build`. O mesmo projeto `kuruttina-dev` também roda na VPS, ligado ao banco `kuruttina-db-dev`; a rede do banco é configurada lá, fora do repositório. Na VPS a Home de dev fica só no loopback (`127.0.0.1:3667`), desligada por padrão e sem domínio público.
 
 ## Comandos
 
@@ -68,7 +68,7 @@ Os testes de banco criam um cluster isolado no diretório temporário do sistema
 
 O bot exige **Message Content Intent** no Developer Portal para os comandos de prefixo `k!`/`K!`, e **Server Members Intent** para as mensagens de entrada e saída de membros (eventos `GuildMemberAdd` e `GuildMemberRemove`). Todo startup do bot compara os conjuntos de commands com o Discord, antes do Gateway, e publica só se algum foi adicionado, editado ou removido; não há variável para desligar. Migrations usam credenciais de release próprias e não fazem parte do startup. O comando manual `deploy:commands` está na referência de deployment.
 
-Produção no repositório é o `compose.yaml`. Os segredos do config Doppler `prd` entram pelo `doppler run` do usuário `deploy`, e cada serviço declara só as suas variáveis. As unidades em `ops/systemd/` são o runtime anterior e ainda citam a conta `kuruttina` e `/etc/kuruttina/`; essa citação não é pré-requisito do Docker. PostgreSQL continua no Supabase. A publicação depois que a qualidade passa em `main` está em [Publicação](deploy.md). A máquina não foi verificada nesta atualização. O [replanejamento](replanning.md) registra o histórico dessa escolha.
+Produção no repositório é o `compose.yaml`. Os segredos do config Doppler `prd` entram pelo `doppler run` do usuário `deploy`, e cada serviço declara só as suas variáveis. As unidades em `ops/systemd/` são o runtime anterior e ainda citam a conta `kuruttina` e `/etc/kuruttina/`; essa citação não é pré-requisito do Docker. PostgreSQL roda em contêineres na VPS, um por ambiente. A publicação de produção acontece ao publicar uma GitHub Release `vX.Y.Z`, como em [Publicação](deploy.md). O [replanejamento](replanning.md) registra o histórico dessa escolha.
 
 ## Operações de desenvolvimento
 

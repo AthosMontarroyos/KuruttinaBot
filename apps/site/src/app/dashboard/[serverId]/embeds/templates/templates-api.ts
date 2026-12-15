@@ -5,8 +5,6 @@ type TemplateDetail = {
   buttonCount: number;
   menuCount: number;
   version: number;
-  createdBy: string;
-  updatedBy: string;
   createdAt: string;
   updatedAt: string;
   folderId: number | null;

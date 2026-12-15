@@ -164,6 +164,9 @@ function toEmojis(raw: unknown): GuildEmoji[] {
 /** ADMINISTRATOR (0x8) ou MANAGE_ROLES (bit 28): quem pode criar e editar cargos no servidor. */
 const manageRolesBits = 0x8n | 0x10000000n;
 
+/** ADMINISTRATOR (0x8) ou MANAGE_GUILD (0x20): quem entra no painel de um servidor. */
+const manageGuildBits = 0x8n | 0x20n;
+
 export type ManageRolesResult = { ok: true; allowed: boolean } | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' };
 
 function permissionBits(value: unknown): bigint {
@@ -249,11 +252,10 @@ export function createDiscordBot(config: SiteConfig) {
   }
 
   /**
-   * Se a pessoa pode gerenciar cargos no servidor agora: dona, ou com Administrador ou Gerenciar cargos em algum
-   * cargo dela (o @everyone conta). Lê pelo bot, não pela sessão, para valer a permissão atual.
-   * Quem não está mais no servidor não pode.
+   * Se a pessoa tem agora, no servidor, alguma das permissões em `bits`: dona, ou com uma delas em algum cargo dela
+   * (o @everyone conta). Lê pelo bot, não pela sessão, para valer a permissão atual. Quem não está mais no servidor não tem.
    */
-  async function canManageRoles(guildId: string, userId: string): Promise<ManageRolesResult> {
+  async function memberHasPermission(guildId: string, userId: string, bits: bigint): Promise<ManageRolesResult> {
     if (!isDiscordSnowflake(userId)) return { ok: true, allowed: false };
     const guild = await read(guildId, `/guilds/${guildId}`);
     if (!guild.ok) return guild;
@@ -265,15 +267,18 @@ export function createDiscordBot(config: SiteConfig) {
     if (!member.ok) return member.reason === 'bot_not_in_guild' ? { ok: true, allowed: false } : member;
     const memberRoles = (member.json as { roles?: unknown } | null)?.roles;
     const held = new Set([guildId, ...(Array.isArray(memberRoles) ? memberRoles.filter((id): id is string => typeof id === 'string') : [])]);
-    let bits = 0n;
+    let granted = 0n;
     for (const entry of Array.isArray(roles.json) ? (roles.json as RawRole[]) : []) {
-      if (typeof entry?.id === 'string' && held.has(entry.id)) bits |= permissionBits(entry.permissions);
+      if (typeof entry?.id === 'string' && held.has(entry.id)) granted |= permissionBits(entry.permissions);
     }
-    return { ok: true, allowed: (bits & manageRolesBits) !== 0n };
+    return { ok: true, allowed: (granted & bits) !== 0n };
   }
 
   return {
-    canManageRoles,
+    /** Quem pode criar e editar cargos no servidor. */
+    canManageRoles: (guildId: string, userId: string) => memberHasPermission(guildId, userId, manageRolesBits),
+    /** Quem pode administrar o servidor no painel: a mesma regra do login (Administrador ou Gerenciar servidor). */
+    canManageGuild: (guildId: string, userId: string) => memberHasPermission(guildId, userId, manageGuildBits),
     listChannels: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toChannels),
     // Categorias e canais (de texto ou de voz) vêm da mesma chamada ao Discord, que o cache compartilha.
     listCategories: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toCategories),

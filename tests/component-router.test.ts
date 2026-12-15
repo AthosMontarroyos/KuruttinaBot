@@ -261,6 +261,18 @@ describe('component router', () => {
     );
     expect(busyReplies.length).toBeGreaterThan(0);
   });
+
+  it('does not reject when the busy reply fails', async () => {
+    const port = makePort({
+      findComponent: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return null;
+      }),
+    });
+    const interactions = Array.from({ length: 65 }, () => makeButtonInteraction({ reply: vi.fn().mockRejectedValue(new Error('Unknown interaction')) }));
+
+    await expect(Promise.all(interactions.map((interaction) => handleComponentInteraction(interaction as never, port, emoji)))).resolves.toBeDefined();
+  });
 });
 
 describe('component router com Component de botão', () => {

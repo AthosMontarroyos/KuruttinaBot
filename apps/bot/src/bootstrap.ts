@@ -114,6 +114,8 @@ export async function startBot(correlationId: string): Promise<void> {
     await deploymentsHandler.run({ config, applicationId, correlationId });
 
     client.once(Events.ClientReady, (readyClient) => handleClientReady(readyClient, config.target, correlationId));
+    // Erro do cliente do Discord sem listener derrubaria o processo; registra só o nome.
+    client.on(Events.Error, (error) => log('error', 'discord_client_error', { correlationId, errorName: error.name }));
     client.on(Events.InteractionCreate, (interaction) => { void handleInteractionCreate(interaction, commandsHandler, componentPort); });
     client.on(Events.MessageCreate, (message) => { void handleMessageCreate(message, commandsHandler); });
     client.on(Events.GuildMemberAdd, (member) => { void handleMemberEvent('join', member, database); });

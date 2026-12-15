@@ -432,7 +432,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       message_components: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       message_deliveries: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
       message_template_folders: { kuruttina_site: siteWrite },
-      message_templates: { kuruttina_bot: siteWrite, kuruttina_site: siteWrite },
+      // O bot só lê templates desde 20261215020000_message_templates_bot_read_only.sql.
+      message_templates: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       // Categorias dos grupos (20261214140000_role_group_categories.sql): só o site; o bot não recebe grant.
       role_group_categories: { kuruttina_site: siteWrite },
       role_group_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
@@ -848,6 +849,22 @@ describe('message template persistence (etapa 1C)', () => {
       expect(await site.templates.findComponent(otherGuild, 'kt:btn:isolado')).toBeNull();
     } finally {
       await site.templates.remove(ids.guildId, 'isolado-componente');
+    }
+  });
+
+  it('nega ao bot criar e apagar templates (só o site escreve)', async () => {
+    await expect(bot.templates.create({
+      guildId: ids.guildId, name: 'escrita-bot', content: { title: 'oi' }, buttonCount: 0, menuCount: 0, actorId: ids.creatorId, components: [],
+    })).rejects.toMatchObject({ code: '42501' });
+
+    expect(await site.templates.create({
+      guildId: ids.guildId, name: 'apagar-bot', content: { title: 'oi' }, buttonCount: 0, menuCount: 0, actorId: ids.creatorId, components: [],
+    })).toEqual({ ok: true });
+    try {
+      await expect(bot.templates.remove(ids.guildId, 'apagar-bot')).rejects.toMatchObject({ code: '42501' });
+      expect(await bot.templates.getContent(ids.guildId, 'apagar-bot')).toEqual({ content: { title: 'oi' } });
+    } finally {
+      await site.templates.remove(ids.guildId, 'apagar-bot');
     }
   });
 

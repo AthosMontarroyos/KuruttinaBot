@@ -6,7 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { DiscordBot, DiscordListResult } from './discord.js';
-import { rejectUnlessGuildAuthorized, sendJson } from './http-utils.js';
+import { rejectUnlessGuildAuthorized, sendJson, sendUnavailable } from './http-utils.js';
 
 type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Lists = 'channels' | 'categories' | 'roles' | 'voice-channels' | 'emojis';
@@ -34,7 +34,7 @@ export function createGuildApi(auth: Auth, discord: DiscordBot) {
     const match = listPath.exec(path);
     if (!match) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
-    void respond(req, res, match[1] ?? '', match[2] as Lists).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+    void respond(req, res, match[1] ?? '', match[2] as Lists).catch((error: unknown) => { sendUnavailable(res, error); });
     return true;
   };
 

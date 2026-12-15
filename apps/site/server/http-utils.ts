@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDiscordId } from '@kuruttina/database';
+import { errorNameOf, siteLog } from './log.js';
 
 const dashboardServerPath = /^\/dashboard\/([1-9][0-9]{16,19})$/u;
 
@@ -63,4 +65,33 @@ export async function readJsonBody(req: IncomingMessage, maxBytes: number): Prom
   }
   const text = Buffer.concat(chunks).toString('utf8');
   return text.trim() === '' ? undefined : JSON.parse(text);
+}
+
+/** ID e rota de cada pedido, para ligar o log ao erro que o usuário vê. */
+const requestContexts = new WeakMap<ServerResponse, { readonly requestId: string; readonly route: string }>();
+
+/** Trecho fixo da rota: segmentos que não são palavras curtas (IDs, nomes de template) viram `:param`. */
+export function routeOf(method: string | undefined, path: string): string {
+  const segments = path.split('/').map((segment) => (segment === '' || /^[a-z][a-z-]{0,30}$/u.test(segment) ? segment : ':param'));
+  return `${method ?? 'GET'} ${segments.join('/')}`;
+}
+
+/** Marca o pedido com um ID (também no cabeçalho `X-Request-Id`) e devolve esse ID. */
+export function beginRequest(res: ServerResponse, method: string | undefined, path: string): string {
+  const requestId = randomUUID();
+  requestContexts.set(res, { requestId, route: routeOf(method, path) });
+  res.setHeader('X-Request-Id', requestId);
+  return requestId;
+}
+
+export function requestIdOf(res: ServerResponse): string | undefined {
+  return requestContexts.get(res)?.requestId;
+}
+
+/** Falha inesperada: registra requestId, rota e nome do erro e responde 503 com o requestId. */
+export function sendUnavailable(res: ServerResponse, error: unknown): void {
+  const context = requestContexts.get(res);
+  siteLog('error', 'site_request_failed', { requestId: context?.requestId ?? null, route: context?.route ?? null, errorName: errorNameOf(error) });
+  if (res.headersSent) return;
+  sendJson(res, 503, context ? { error: 'unavailable', requestId: context.requestId } : { error: 'unavailable' });
 }

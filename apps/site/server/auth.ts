@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { readSiteConfig } from './config.js';
-import { isDiscordSnowflake, requireSameOrigin, sendJson } from './http-utils.js';
+import { isDiscordSnowflake, requestIdOf, requireSameOrigin, sendJson } from './http-utils.js';
+import { errorNameOf, siteLog } from './log.js';
 import { absoluteTtlSeconds, idleTtlSeconds, maxGuilds, maxSessions, memorySessionStore, type Session, type SessionGuild, type SessionStore, type SessionUser } from './session-store.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
@@ -307,7 +308,8 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
         'Set-Cookie': [await openSession({ id: profile.id, label: name.slice(0, 64), avatarUrl: avatar ? `https://cdn.discordapp.com/avatars/${profile.id}/${avatar}.png?size=64` : null }, guilds), clearOauth],
         'Cache-Control': 'no-store',
       }).end();
-    } catch {
+    } catch (error: unknown) {
+      siteLog('warn', 'site_oauth_failed', { requestId: requestIdOf(res) ?? null, errorName: errorNameOf(error) });
       fail();
     }
   }

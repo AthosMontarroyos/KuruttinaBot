@@ -14,7 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -199,7 +199,7 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     const run = (work: (discordId: string) => Promise<void>) => {
       const authorization = authorize(req, res, guildId);
       if (authorization === undefined) return;
-      void work(authorization.discordId).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
     };
     const requireOrigin = (): boolean => requireSameOrigin(req, res, config.siteUrl);
 

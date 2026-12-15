@@ -352,6 +352,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       const text = after.partial ? 'Conteúdo indisponível' : after.content === '' ? 'Sem texto' : after.content;
       submit(base(after.pinned ? 'message.pin' : 'message.unpin', after.guildId, {
         channelId: after.channelId,
+        // O audit log de fixar traz o autor da mensagem como alvo: a regra casa por canal e autor.
+        ...(after.author ? { meta: { authorId: after.author.id } } : {}),
         values: { ...(after.author ? { author: mention(after.author.id) } : {}), channel: channelMention(after.channelId), content: text, link: `[Ir para a mensagem](${after.url})` },
         footer: `ID da mensagem: ${after.id}`,
       }));

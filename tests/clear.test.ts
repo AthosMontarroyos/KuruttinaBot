@@ -1,5 +1,6 @@
 import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runCommand } from './helpers/run-command.js';
 import { command as clearCommand, parsePrefixArgs } from '../apps/bot/src/commands/mod/clear.js';
 import { createEmojiResolver } from '../apps/bot/src/infrastructure/discord/commands/commandContext.js';
 import type { CommandContext, BulkDeletePort } from '../apps/bot/src/command-system/types.js';
@@ -129,14 +130,14 @@ describe('clear command', () => {
         rawArgs: '20',
         emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.bulkDelete).toHaveBeenCalledOnce();
       expect(ctx.sendMessage).toHaveBeenCalledWith('🧹 Pronto. Apaguei 1 mensagem em <#channel-123>.');
     });
 
     it('replies in Portuguese when no text channel', async () => {
       const ctx = mockContext({ textChannel: undefined });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ChannelBrowser:ChannelBrowser-id> A limpeza só pode ser feita em um canal de texto de servidor.');
     });
 
@@ -144,7 +145,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         memberPermissions: permsWithFlags(permission), rawArgs: '1',
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.textChannel!.fetchMessages).toHaveBeenCalledOnce();
     });
 
@@ -152,7 +153,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         memberPermissions: permsWithFlags(0n),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith(
         '<:Disappointed:Disappointed-id> Você precisa da permissão **Gerenciar mensagens** neste canal.',
       );
@@ -163,7 +164,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         memberPermissions: undefined,
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ops:ops-id> Não consegui conferir suas permissões. Tente de novo.');
       expect(ctx.textChannel!.fetchMessages).not.toHaveBeenCalled();
     });
@@ -175,7 +176,7 @@ describe('clear command', () => {
           (1n << 10n) | (1n << 16n) | (1n << 13n) | (1n << 11n),
         ),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.textChannel!.fetchMessages).toHaveBeenCalledOnce();
     });
 
@@ -184,7 +185,7 @@ describe('clear command', () => {
         rawArgs: '1',
         appPermissions: permsWithFlags(1n << 3n),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.textChannel!.fetchMessages).toHaveBeenCalledOnce();
     });
 
@@ -192,7 +193,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         appPermissions: undefined,
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith(
         '<:ops:ops-id> Não consegui conferir minhas permissões neste canal. Tente de novo.',
       );
@@ -203,7 +204,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         appPermissions: permsWithFlags(0n),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       const replyArg = (ctx.reply as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
       expect(replyArg).toContain('<:Angry:Angry-id>');
       expect(replyArg).toContain('Preciso destas permissões para fazer a limpeza');
@@ -219,14 +220,14 @@ describe('clear command', () => {
         rawArgs: '1', textChannel: mockBulkDeletePort({ isThread }),
         appPermissions: permsWithFlags(...base, isThread ? SendMessages : SendMessagesInThreads),
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.textChannel!.fetchMessages).not.toHaveBeenCalled();
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Enviar mensagens'));
       const allowed = mockContext({
         rawArgs: '1', textChannel: mockBulkDeletePort({ isThread }),
         appPermissions: permsWithFlags(...base, isThread ? SendMessagesInThreads : SendMessages),
       });
-      await clearCommand.execute(allowed);
+      await runCommand(clearCommand, allowed);
       expect(allowed.textChannel!.fetchMessages).toHaveBeenCalledOnce();
     });
 
@@ -242,7 +243,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 2 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.bulkDelete).toHaveBeenCalledOnce();
       expect(ctx.sendMessage).toHaveBeenCalledWith('<:cleaning:cleaning-id> Pronto. Apaguei 2 mensagens em <#channel-123>. <:slap:slap-id>');
       expect(ctx.deleteReply).toHaveBeenCalledOnce();
@@ -260,7 +261,7 @@ describe('clear command', () => {
         rawArgs: '1',
         commandMessageId: 'msg-cmd',
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.bulkDelete).toHaveBeenCalledWith([expect.objectContaining({ id: 'msg-1' })]);
       expect(port.deleteMessage).toHaveBeenCalledWith('msg-cmd');
       expect(ctx.sendMessage).toHaveBeenCalledWith('<:cleaning:cleaning-id> Pronto. Apaguei 1 mensagem em <#channel-123>. <:slap:slap-id>');
@@ -280,7 +281,7 @@ describe('clear command', () => {
         rawArgs: '2',
         commandMessageId: 'msg-cmd',
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.fetchMessages).toHaveBeenCalledWith(
         expect.objectContaining({ before: 'msg-cmd' }),
       );
@@ -300,7 +301,7 @@ describe('clear command', () => {
         options: [{ name: 'quantidade', value: 1 }],
         commandMessageId: undefined,
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.fetchMessages).toHaveBeenCalledWith(
         expect.objectContaining({ before: undefined }),
       );
@@ -317,7 +318,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 5 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.sendMessage).toHaveBeenCalledWith('<:cleaning:cleaning-id> Pronto. Apaguei 0 mensagens em <#channel-123>. <:slap:slap-id>');
     });
 
@@ -329,7 +330,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 10 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:search:search-id> Não encontrei mensagens para apagar. Só consigo limpar mensagens enviadas há menos de 14 dias.');
       expect(port.bulkDelete).not.toHaveBeenCalled();
     });
@@ -342,7 +343,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 10 }, { name: 'usuario', value: '123456789012345678' }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith(
         '<:search:search-id> Não encontrei mensagens de <@123456789012345678> para apagar. Só consigo limpar mensagens enviadas há menos de 14 dias.',
       );
@@ -353,7 +354,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         options: [{ name: 'quantidade', value: 0 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:question:question-id> Diga quantas mensagens apagar: um número de **1 a 200**.');
     });
 
@@ -361,7 +362,7 @@ describe('clear command', () => {
       const ctx = mockContext({
         rawArgs: '0',
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:question:question-id> Diga quantas mensagens apagar: um número de **1 a 200**.');
     });
 
@@ -372,7 +373,7 @@ describe('clear command', () => {
           { name: 'usuario', value: 'not-a-user' },
         ],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ID:ID-id> Não consegui identificar esse usuário. Selecione um usuário válido para a limpeza.');
     });
 
@@ -382,15 +383,15 @@ describe('clear command', () => {
       const pending = new Promise<void>((resolve) => { release = resolve; });
       const fetching = new Promise<void>((resolve) => { started = resolve; });
       const port = mockBulkDeletePort({ fetchMessages: vi.fn(async () => { started(); await pending; return []; }) });
-      const first = clearCommand.execute(mockContext({ textChannel: port, rawArgs: '1' }));
+      const first = runCommand(clearCommand, mockContext({ textChannel: port, rawArgs: '1' }));
       try {
         await fetching;
         const second = mockContext({ rawArgs: '1' });
-        await clearCommand.execute(second);
+        await runCommand(clearCommand, second);
         expect(second.reply).toHaveBeenCalledWith('<:loading:loading-id> Já estou limpando este canal. Espere eu terminar para começar outra limpeza.');
         expect(second.textChannel!.fetchMessages).not.toHaveBeenCalled();
         const other = mockContext({ rawArgs: '1', channelId: 'other-channel' });
-        await clearCommand.execute(other);
+        await runCommand(clearCommand, other);
         expect(other.textChannel!.fetchMessages).toHaveBeenCalledOnce();
       } finally {
         release();
@@ -408,7 +409,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 10 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ops:ops-id> Não consegui buscar as mensagens. Tente de novo daqui a pouco.');
 
       const port2 = mockBulkDeletePort({
@@ -418,13 +419,13 @@ describe('clear command', () => {
         textChannel: port2,
         options: [{ name: 'quantidade', value: 5 }],
       });
-      await clearCommand.execute(ctx2);
+      await runCommand(clearCommand, ctx2);
       expect(ctx2.reply).toHaveBeenCalledWith('<:search:search-id> Não encontrei mensagens para apagar. Só consigo limpar mensagens enviadas há menos de 14 dias.');
     });
 
     it('calls acknowledge before any work', async () => {
       const ctx = mockContext();
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.acknowledge).toHaveBeenCalledOnce();
       const acknowledgeOrder = (ctx.acknowledge as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
       const replyOrder = (ctx.reply as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
@@ -447,7 +448,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 10 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.bulkDelete).toHaveBeenCalledOnce();
       expect(port.bulkDelete).toHaveBeenCalledWith(
         expect.arrayContaining([
@@ -474,7 +475,7 @@ describe('clear command', () => {
         deleteReply,
         options: [{ name: 'quantidade', value: 1 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(sendMessage).toHaveBeenCalledWith('<:cleaning:cleaning-id> Pronto. Apaguei 1 mensagem em <#channel-123>. <:slap:slap-id>');
       expect(deleteReply).toHaveBeenCalledOnce();
       expect(ctx.reply).not.toHaveBeenCalled();
@@ -490,7 +491,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 10 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ops:ops-id> Não consegui buscar as mensagens. Tente de novo daqui a pouco.');
       const replyArg = (ctx.reply as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
       expect(replyArg).not.toContain('secret internal detail');
@@ -510,7 +511,7 @@ describe('clear command', () => {
         options: [{ name: 'quantidade', value: 10 }],
         reply,
       });
-      await expect(clearCommand.execute(ctx)).resolves.toBeUndefined();
+      await expect(runCommand(clearCommand, ctx)).resolves.toBeUndefined();
     });
 
     it('reports delete failure separately from fetch', async () => {
@@ -525,7 +526,7 @@ describe('clear command', () => {
         textChannel: port,
         options: [{ name: 'quantidade', value: 2 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(port.bulkDelete).toHaveBeenCalledOnce();
       expect(ctx.reply).toHaveBeenCalledWith('<:ops:ops-id> Não consegui concluir a limpeza. Confira o histórico antes de tentar de novo.');
       expect(ctx.sendMessage).not.toHaveBeenCalled();
@@ -548,7 +549,7 @@ describe('clear command', () => {
         deleteReply,
         options: [{ name: 'quantidade', value: 1 }],
       });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       // Deletion already succeeded: only the ephemeral indicator is discarded, with no extra reply.
       expect(sendMessage).toHaveBeenCalledOnce();
       expect(reply).not.toHaveBeenCalled();
@@ -557,7 +558,7 @@ describe('clear command', () => {
 
     it.each(['50 invalid', '50 <@123>', '50 123456789012345678 extra'])('rejects an invalid prefix filter: %s', async (rawArgs) => {
       const ctx = mockContext({ rawArgs });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledOnce();
       expect(ctx.textChannel!.fetchMessages).not.toHaveBeenCalled();
       expect(ctx.textChannel!.bulkDelete).not.toHaveBeenCalled();
@@ -565,7 +566,7 @@ describe('clear command', () => {
 
     it.each(['', null, 123])('rejects malformed slash user filters: %s', async (value) => {
       const ctx = mockContext({ options: [{ name: 'quantidade', value: 1 }, { name: 'usuario', value }] });
-      await clearCommand.execute(ctx);
+      await runCommand(clearCommand, ctx);
       expect(ctx.reply).toHaveBeenCalledWith('<:ID:ID-id> Não consegui identificar esse usuário. Selecione um usuário válido para a limpeza.');
       expect(ctx.textChannel!.fetchMessages).not.toHaveBeenCalled();
     });

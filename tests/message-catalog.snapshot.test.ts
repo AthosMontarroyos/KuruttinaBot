@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { runCommand } from './helpers/run-command.js';
 import { command as pingCommand } from '../apps/bot/src/commands/public/ping.js';
 import { command as banCommand } from '../apps/bot/src/commands/mod/ban.js';
 import { command as kickCommand } from '../apps/bot/src/commands/mod/kick.js';
@@ -6,6 +7,7 @@ import { command as timeoutCommand } from '../apps/bot/src/commands/mod/timeout.
 import { command as untimeoutCommand } from '../apps/bot/src/commands/mod/untimeout.js';
 import { command as unbanCommand } from '../apps/bot/src/commands/mod/unban.js';
 import type {
+  ChatInputCommand,
   CommandContext,
   EmojiInfoLookup,
   GuildMemberProfile,
@@ -98,7 +100,7 @@ function published(ctx: CommandContext) {
 
 interface ModCase {
   readonly name: string;
-  readonly command: { readonly execute: (context: CommandContext) => Promise<void> };
+  readonly command: ChatInputCommand;
   /** Argumentos depois da menção do alvo. */
   readonly rest: string;
   readonly targetIsBanned?: boolean;
@@ -121,7 +123,7 @@ async function runModeration(
     memberModeration: moderation(options.targetName ?? 'Alvo', options.actorName ?? 'Mod', entry.targetIsBanned),
     rawArgs: `<@${TARGET}> ${options.rest ?? entry.rest}`.trimEnd(),
   });
-  await entry.command.execute(ctx);
+  await runCommand(entry.command, ctx);
   return published(ctx);
 }
 
@@ -310,7 +312,7 @@ async function runScenario(entry: ModCase, scenario: Scenario, mode: EmojiMode, 
       ],
     })
     : context({ ...base, rawArgs });
-  await entry.command.execute(ctx);
+  await runCommand(entry.command, ctx);
   return published(ctx);
 }
 
@@ -374,7 +376,7 @@ describe('snapshot estendido: timeout com duração inválida', () => {
         memberModeration: moderation('Alvo', 'Mod'),
         rawArgs: `<@${TARGET}> ${duration}`.trimEnd(),
       });
-      await timeoutCommand.execute(ctx);
+      await runCommand(timeoutCommand, ctx);
       return published(ctx);
     };
     expect({ resolved: await run('resolved'), unicode: await run('unicode'), empty: await run('empty') }).toMatchSnapshot();
@@ -385,7 +387,7 @@ describe('snapshot estendido: timeout com duração inválida', () => {
       memberModeration: moderation('Alvo', 'Mod'),
       options: [{ name: 'membro', value: TARGET }, { name: 'duracao', value: '0s' }],
     });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(published(ctx)).toMatchSnapshot();
   });
 });

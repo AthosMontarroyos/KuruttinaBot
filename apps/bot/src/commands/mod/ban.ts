@@ -1,5 +1,4 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { validateCommandAccess } from '#bot/command-system/access.js';
 import type { MessageKey } from '#bot/application/messages/catalog.js';
 import type {
   ChatInputCommand,
@@ -114,9 +113,6 @@ async function resolveBanTarget(
 
 async function execute(context: CommandContext): Promise<void> {
   await context.acknowledge();
-
-  const accessError = await validateCommandAccess(access, context);
-  if (accessError) { await context.reply(accessError); return; }
 
   const args = context.options ? parseSlashTarget(context.options) : parseBanPrefixArgs(context.rawArgs ?? '');
   if (!args.ok) {

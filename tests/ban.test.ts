@@ -1,5 +1,6 @@
 import { PermissionFlagsBits, type Guild } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
+import { runCommand } from './helpers/run-command.js';
 import { command as banCommand, parseBanPrefixArgs } from '../apps/bot/src/commands/mod/ban.js';
 import { command as unbanCommand, parseUnbanPrefixArgs } from '../apps/bot/src/commands/mod/unban.js';
 import type {
@@ -122,7 +123,7 @@ describe('ban command', () => {
   it('bans a member and publishes the confirmation embed', async () => {
     const guild = moderation();
     const ctx = context({ memberModeration: guild });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
 
     expect(guild.ban).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: motivo claro`);
     expect(guild.fetchBan).not.toHaveBeenCalled();
@@ -148,7 +149,7 @@ describe('ban command', () => {
       rawArgs: `<@${TARGET}>`,
       emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
     });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     const message = sentMessage(ctx);
     expect(message).toMatchObject({
       content: 'Pronto. `Alvo` foi banido deste servidor. ☕',
@@ -169,7 +170,7 @@ describe('ban command', () => {
       options: [{ name: 'membro', value: TARGET }, { name: 'motivo', value: '  aviso  ' }],
       memberModeration: guild,
     });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(guild.ban).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: aviso`);
   });
 
@@ -179,7 +180,7 @@ describe('ban command', () => {
       fetchUser: vi.fn(async () => user(TARGET, 'Fora')),
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
 
     expect(guild.fetchBan).toHaveBeenCalledWith(TARGET);
     expect(guild.ban).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}`);
@@ -195,14 +196,14 @@ describe('ban command', () => {
       fetchBan: vi.fn(async () => user(TARGET, 'Fora')),
     });
     const bannedCtx = context({ memberModeration: banned, rawArgs: TARGET });
-    await banCommand.execute(bannedCtx);
+    await runCommand(banCommand, bannedCtx);
     expect(replyText(bannedCtx.reply)).toBe('<:search:search-id> Esse usuário já está banido.');
     expect(banned.ban).not.toHaveBeenCalled();
     expect(banned.fetchUser).not.toHaveBeenCalled();
 
     const unknown = moderation({ members: { [TARGET]: null } });
     const unknownCtx = context({ memberModeration: unknown, rawArgs: TARGET });
-    await banCommand.execute(unknownCtx);
+    await runCommand(banCommand, unknownCtx);
     expect(replyText(unknownCtx.reply)).toBe('<:search:search-id> Não encontrei esse usuário.');
     expect(unknown.ban).not.toHaveBeenCalled();
   });
@@ -221,7 +222,7 @@ describe('ban command', () => {
       return targetReads === 1 ? null : joined;
     };
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
 
     expect(replyText(ctx.reply)).toBe('<:Disappointed:Disappointed-id> Ei! O cargo desse membro está acima do seu ou no mesmo nível. Você não pode simplesmente bani-lo.');
     expect(guild.ban).not.toHaveBeenCalled();
@@ -234,7 +235,7 @@ describe('ban command', () => {
   ])('rejects prefix input %j before any ban', async (rawArgs, emoji, text) => {
     const guild = moderation();
     const ctx = context({ rawArgs, memberModeration: guild });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(replyText(ctx.reply)).toBe(`<:${emoji}:${emoji}-id> ${text}`);
     expect(guild.ban).not.toHaveBeenCalled();
   });
@@ -258,7 +259,7 @@ describe('ban command', () => {
     for (const entry of cases) {
       const guild = moderation({ ...(entry.members ? { members: entry.members } : {}) });
       const ctx = context({ rawArgs: entry.rawArgs, memberModeration: guild });
-      await banCommand.execute(ctx);
+      await runCommand(banCommand, ctx);
       expect(replyText(ctx.reply)).toBe(entry.text);
       expect(guild.ban).not.toHaveBeenCalled();
     }
@@ -274,14 +275,14 @@ describe('ban command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(guild.ban).toHaveBeenCalledOnce();
   });
 
   it('reports an account Discord no longer recognizes', async () => {
     const guild = moderation({ ban: vi.fn(async () => 'unknown-user' as const) });
     const ctx = context({ memberModeration: guild });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Não encontrei esse usuário.');
     expect(ctx.sendMessage).not.toHaveBeenCalled();
   });
@@ -291,7 +292,7 @@ describe('ban command', () => {
       ban: vi.fn(async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); }),
     });
     const ctx = context({ memberModeration: guild });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:ops:ops-id> Não consegui banir esse usuário. Tente de novo daqui a pouco.');
     expect(replyText(ctx.reply)).not.toContain('50013');
   });
@@ -302,7 +303,7 @@ describe('ban command', () => {
       memberModeration: guild,
       memberPermissions: { has: (permission) => permission !== PermissionFlagsBits.BanMembers },
     });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:Disappointed:Disappointed-id> Você precisa da permissão **Banir membros** neste servidor.');
     expect(guild.ban).not.toHaveBeenCalled();
   });
@@ -315,7 +316,7 @@ describe('ban command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}> moti\`vo` });
-    await banCommand.execute(ctx);
+    await runCommand(banCommand, ctx);
     const message = sentMessage(ctx) as Exclude<CommandReply, string>;
     expect(message.content).toContain('`Alvo`');
     expect(message.embeds[0]?.fields?.[2]?.value).toBe('`motivo`');
@@ -341,7 +342,7 @@ describe('unban command', () => {
   it('revokes an active ban and publishes the confirmation', async () => {
     const guild = moderation({ fetchBan: vi.fn(async () => user(TARGET, 'Fora')) });
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}> motivo claro` });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
 
     expect(guild.unban).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: motivo claro`);
     expect(guild.ban).not.toHaveBeenCalled();
@@ -366,7 +367,7 @@ describe('unban command', () => {
       memberModeration: moderation({ fetchBan: vi.fn(async () => user(TARGET, 'Fora')) }),
       emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
     });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     const message = sentMessage(ctx);
     expect(message).toMatchObject({
       content: '✅ Pronto. O banimento de `Fora` foi revogado.',
@@ -387,7 +388,7 @@ describe('unban command', () => {
       options: [{ name: 'membro', value: TARGET }, { name: 'motivo', value: '  aviso  ' }],
       memberModeration: guild,
     });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     expect(guild.unban).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: aviso`);
   });
 
@@ -398,7 +399,7 @@ describe('unban command', () => {
   ])('rejects prefix input %j before any unban', async (rawArgs, emoji, text) => {
     const guild = moderation({ fetchBan: vi.fn(async () => user(TARGET, 'Fora')) });
     const ctx = context({ rawArgs, memberModeration: guild });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     expect(replyText(ctx.reply)).toBe(`<:${emoji}:${emoji}-id> ${text}`);
     expect(guild.unban).not.toHaveBeenCalled();
   });
@@ -406,17 +407,17 @@ describe('unban command', () => {
   it('refuses to revoke the author or the bot, and skips a user who is not banned', async () => {
     const self = moderation();
     const selfCtx = context({ memberModeration: self, rawArgs: `<@${ACTOR}>` });
-    await unbanCommand.execute(selfCtx);
+    await runCommand(unbanCommand, selfCtx);
     expect(replyText(selfCtx.reply)).toBe('<:Disappointed:Disappointed-id> Como você estaria tentando revogar o seu próprio banimento?');
 
     const bot = moderation();
     const botCtx = context({ memberModeration: bot, rawArgs: `<@${BOT}>` });
-    await unbanCommand.execute(botCtx);
+    await runCommand(unbanCommand, botCtx);
     expect(replyText(botCtx.reply)).toBe('<:Disappointed:Disappointed-id> Ei! Eu nem estou banida, então como você estaria tentando revogar o meu banimento?');
 
     const clear = moderation();
     const clearCtx = context({ memberModeration: clear, rawArgs: TARGET });
-    await unbanCommand.execute(clearCtx);
+    await runCommand(unbanCommand, clearCtx);
     expect(replyText(clearCtx.reply)).toBe('<:search:search-id> Ei! Esse usuário não está nem sequer banido.');
     expect(clear.unban).not.toHaveBeenCalled();
     expect(self.unban).not.toHaveBeenCalled();
@@ -429,7 +430,7 @@ describe('unban command', () => {
       unban: vi.fn(async () => 'not-banned' as const),
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Ei! Esse usuário não está nem sequer banido.');
     expect(ctx.sendMessage).not.toHaveBeenCalled();
   });
@@ -440,7 +441,7 @@ describe('unban command', () => {
       unban: vi.fn(async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); }),
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:ops:ops-id> Não consegui revogar o banimento desse usuário. Tente de novo daqui a pouco.');
     expect(replyText(ctx.reply)).not.toContain('50013');
   });
@@ -451,7 +452,7 @@ describe('unban command', () => {
       memberModeration: guild,
       memberPermissions: { has: (permission) => permission !== PermissionFlagsBits.BanMembers },
     });
-    await unbanCommand.execute(ctx);
+    await runCommand(unbanCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:Disappointed:Disappointed-id> Você precisa da permissão **Banir membros** neste servidor.');
     expect(guild.unban).not.toHaveBeenCalled();
   });

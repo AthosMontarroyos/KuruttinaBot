@@ -1,5 +1,6 @@
 import { PermissionFlagsBits, type Guild } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
+import { runCommand } from './helpers/run-command.js';
 import { command as timeoutCommand, formatTimeoutDuration, parseTimeoutPrefixArgs } from '../apps/bot/src/commands/mod/timeout.js';
 import { command as untimeoutCommand, parseUntimeoutPrefixArgs } from '../apps/bot/src/commands/mod/untimeout.js';
 import type { CommandContext, CommandReply, GuildMemberProfile, MemberModerationPort } from '../apps/bot/src/command-system/types.js';
@@ -154,7 +155,7 @@ describe('timeout command', () => {
   it('times the member out and publishes the confirmation embed', async () => {
     const guild = moderation();
     const ctx = context({ memberModeration: guild });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
 
     expect(guild.timeout).toHaveBeenCalledWith(TARGET, TEN_MINUTES, `Moderador ${ACTOR} por 10 minutos: motivo claro`);
     const message = sentMessage(ctx);
@@ -179,7 +180,7 @@ describe('timeout command', () => {
       rawArgs: `<@${TARGET}> 90m`,
       emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
     });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     const message = sentMessage(ctx);
     expect(message).toMatchObject({
       content: '✅ Pronto. `Alvo` foi castigado por **1 hora e 30 minutos**.',
@@ -205,7 +206,7 @@ describe('timeout command', () => {
       ],
       memberModeration: guild,
     });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(guild.timeout).toHaveBeenCalledWith(TARGET, 2 * 60 * 60 * 1000, `Moderador ${ACTOR} por 2 horas: aviso`);
   });
 
@@ -216,7 +217,7 @@ describe('timeout command', () => {
       options: [{ name: 'membro', value: TARGET }, { name: 'duracao', value: '10m motivo' }],
       memberModeration: guild,
     });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:warning:warning-id> Não entendi essa duração. Use **10m**, **2h**, **1d** ou **1 semana**.');
     expect(guild.timeout).not.toHaveBeenCalled();
   });
@@ -232,7 +233,7 @@ describe('timeout command', () => {
   ])('rejects prefix input %j before any timeout', async (rawArgs, emoji, text) => {
     const guild = moderation();
     const ctx = context({ rawArgs, memberModeration: guild });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe(`<:${emoji}:${emoji}-id> ${text}`);
     expect(guild.timeout).not.toHaveBeenCalled();
   });
@@ -261,7 +262,7 @@ describe('timeout command', () => {
     for (const entry of cases) {
       const guild = moderation({ ...(entry.members ? { members: entry.members } : {}) });
       const ctx = context({ rawArgs: entry.rawArgs, memberModeration: guild });
-      await timeoutCommand.execute(ctx);
+      await runCommand(timeoutCommand, ctx);
       expect(replyText(ctx.reply)).toBe(entry.text);
       expect(guild.timeout).not.toHaveBeenCalled();
     }
@@ -276,7 +277,7 @@ describe('timeout command', () => {
         members: { [TARGET]: profile(TARGET, 'Alvo', 2, { administrator: true }) },
       }),
     });
-    await timeoutCommand.execute(admin);
+    await runCommand(timeoutCommand, admin);
     expect(replyText(admin.reply)).toBe('😢 Não consigo castigar um membro com a permissão **Administrador**.');
 
     const lowBot = context({
@@ -284,7 +285,7 @@ describe('timeout command', () => {
       emoji,
       memberModeration: moderation({ members: { [BOT]: profile(BOT, 'Kuruttina', 2) } }),
     });
-    await timeoutCommand.execute(lowBot);
+    await runCommand(timeoutCommand, lowBot);
     expect(replyText(lowBot.reply)).toBe('😠 Ei! Meu cargo está abaixo do cargo desse membro ou no mesmo nível. Não consigo castigá-lo. 😢');
   });
 
@@ -298,7 +299,7 @@ describe('timeout command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `${TARGET} 1h` });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(guild.timeout).toHaveBeenCalledOnce();
   });
 
@@ -307,14 +308,14 @@ describe('timeout command', () => {
       members: { [TARGET]: profile(TARGET, 'Alvo', 2, { timedOutUntil: Date.now() + 60_000 }) },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `${TARGET} 1d` });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(guild.timeout).toHaveBeenCalledWith(TARGET, 24 * 60 * 60 * 1000, `Moderador ${ACTOR} por 1 dia`);
   });
 
   it('reports a member who is not in the server', async () => {
     const guild = moderation({ members: { [TARGET]: null } });
     const ctx = context({ memberModeration: guild });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Não encontrei esse membro neste servidor.');
     expect(guild.timeout).not.toHaveBeenCalled();
   });
@@ -322,7 +323,7 @@ describe('timeout command', () => {
   it('reports a member who leaves before the timeout completes', async () => {
     const guild = moderation({ timeout: vi.fn(async () => 'missing' as const) });
     const ctx = context({ memberModeration: guild });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Não encontrei esse membro neste servidor.');
     expect(ctx.sendMessage).not.toHaveBeenCalled();
   });
@@ -332,7 +333,7 @@ describe('timeout command', () => {
       timeout: vi.fn(async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); }),
     });
     const ctx = context({ memberModeration: guild });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:ops:ops-id> Não consegui castigar esse membro. Tente de novo daqui a pouco.');
     expect(replyText(ctx.reply)).not.toContain('50013');
   });
@@ -343,7 +344,7 @@ describe('timeout command', () => {
       memberModeration: guild,
       memberPermissions: { has: (permission) => permission !== PermissionFlagsBits.ModerateMembers },
     });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:Disappointed:Disappointed-id> Você precisa da permissão **Castigar membros** neste servidor.');
     expect(guild.timeout).not.toHaveBeenCalled();
   });
@@ -356,7 +357,7 @@ describe('timeout command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}> 10m moti\`vo` });
-    await timeoutCommand.execute(ctx);
+    await runCommand(timeoutCommand, ctx);
     const message = sentMessage(ctx) as Exclude<CommandReply, string>;
     expect(message.content).toContain('`Alvo`');
     expect(message.embeds[0]?.fields?.[3]?.value).toBe('`motivo`');
@@ -386,7 +387,7 @@ describe('untimeout command', () => {
       members: { [TARGET]: profile(TARGET, 'Alvo', 2, { timedOutUntil: Date.now() + 60_000 }) },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}> motivo claro` });
-    await untimeoutCommand.execute(ctx);
+    await runCommand(untimeoutCommand, ctx);
 
     expect(guild.clearTimeout).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: motivo claro`);
     expect(guild.timeout).not.toHaveBeenCalled();
@@ -413,7 +414,7 @@ describe('untimeout command', () => {
       }),
       emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
     });
-    await untimeoutCommand.execute(ctx);
+    await runCommand(untimeoutCommand, ctx);
     const message = sentMessage(ctx);
     expect(message).toMatchObject({
       content: '✅ Pronto. O castigo de `Alvo` foi removido.',
@@ -430,7 +431,7 @@ describe('untimeout command', () => {
   it('does nothing when the member is not timed out', async () => {
     const guild = moderation();
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}>` });
-    await untimeoutCommand.execute(ctx);
+    await runCommand(untimeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Esse membro não está castigado.');
     expect(guild.clearTimeout).not.toHaveBeenCalled();
   });
@@ -467,7 +468,7 @@ describe('untimeout command', () => {
     for (const entry of cases) {
       const guild = moderation({ ...(entry.members ? { members: entry.members } : {}) });
       const ctx = context({ rawArgs: entry.rawArgs, memberModeration: guild });
-      await untimeoutCommand.execute(ctx);
+      await runCommand(untimeoutCommand, ctx);
       expect(replyText(ctx.reply)).toBe(entry.text);
       expect(guild.clearTimeout).not.toHaveBeenCalled();
     }
@@ -483,7 +484,7 @@ describe('untimeout command', () => {
         members: { [TARGET]: profile(TARGET, 'Alvo', 2, { ...active, administrator: true }) },
       }),
     });
-    await untimeoutCommand.execute(admin);
+    await runCommand(untimeoutCommand, admin);
     expect(replyText(admin.reply)).toBe('😢 Ei! Não consigo alterar o castigo de um membro com a permissão **Administrador**.');
 
     const lowBot = context({
@@ -496,7 +497,7 @@ describe('untimeout command', () => {
         },
       }),
     });
-    await untimeoutCommand.execute(lowBot);
+    await runCommand(untimeoutCommand, lowBot);
     expect(replyText(lowBot.reply)).toBe('😢 Ei! Meu cargo está abaixo do cargo desse membro ou no mesmo nível. Não consigo remover o castigo dele.');
   });
 
@@ -506,7 +507,7 @@ describe('untimeout command', () => {
       clearTimeout: vi.fn(async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); }),
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await untimeoutCommand.execute(ctx);
+    await runCommand(untimeoutCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:ops:ops-id> Não consegui remover o castigo desse membro. Tente de novo daqui a pouco.');
     expect(replyText(ctx.reply)).not.toContain('50013');
   });

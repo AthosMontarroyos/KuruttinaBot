@@ -194,7 +194,9 @@ export function createDeliveryPoller(
   // O ciclo em andamento, para o desligamento esperar ele terminar antes de fechar o banco.
   let current: Promise<void> | undefined;
   function tick(): Promise<void> {
-    if (stopped || cycleRunning) return Promise.resolve();
+    // Antes do READY (ou do login) os canais e servidores não estão em cache e o trabalho falharia à toa;
+    // o próximo tick tenta de novo.
+    if (stopped || cycleRunning || !client.isReady()) return Promise.resolve();
     current = cycle().finally(() => { current = undefined; });
     return current;
   }

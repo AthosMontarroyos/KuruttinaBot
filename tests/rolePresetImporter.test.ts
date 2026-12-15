@@ -52,7 +52,7 @@ function makeGuild(options: { existing?: FakeRole[]; manageRoles?: boolean; crea
 }
 
 function makeClient(guild: unknown) {
-  return { guilds: { cache: { get: () => guild }, fetch: vi.fn().mockRejectedValue(new Error('unknown guild')) } } as never;
+  return { isReady: () => true, guilds: { cache: { get: () => guild }, fetch: vi.fn().mockRejectedValue(new Error('unknown guild')) } } as never;
 }
 
 async function runOnce(client: never, database: RolePresetImportPort, until: () => void): Promise<void> {

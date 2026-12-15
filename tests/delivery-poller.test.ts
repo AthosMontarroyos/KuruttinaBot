@@ -465,6 +465,7 @@ describe('delivery poller', () => {
         channel,
         expect.objectContaining({ content: 'Olá!', allowedMentions: { parse: [] } }),
         { name: 'Lua', avatarUrl: 'https://exemplo.com/a.png' },
+        REQUESTER_ID,
       );
       expect(database.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(20);
     });

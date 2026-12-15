@@ -15,7 +15,7 @@ function makeHost(overrides: Record<string, unknown> = {}) {
     id: 'host-1',
     type: ChannelType.GuildText,
     isThread: () => false,
-    guild: { members: { me: {} } },
+    guild: { id: 'guild-1', members: { me: {} } },
     permissionsFor: vi.fn().mockReturnValue({ has: () => true }),
     fetchWebhooks: vi.fn().mockResolvedValue(new Collection()),
     createWebhook: vi.fn().mockResolvedValue(created),
@@ -51,6 +51,28 @@ describe('webhook sender', () => {
     expect(host.createWebhook).not.toHaveBeenCalled();
     expect(own.send).toHaveBeenCalledWith({ ...payload, username: 'Lua' });
     expect(foreign.send).not.toHaveBeenCalled();
+  });
+
+  it('notes who asked for the send before creating the webhook, so the log credits them and not the bot', async () => {
+    const { host } = makeHost();
+    const note = vi.fn();
+    const recorderFor = vi.fn().mockReturnValue({ note });
+    const sender = createWebhookSender(client, { recorderFor });
+
+    await sender.send(host as never, payload, identity, '555555555555555555');
+
+    expect(recorderFor).toHaveBeenCalledExactlyOnceWith('guild-1', '555555555555555555');
+    expect(note).toHaveBeenCalledExactlyOnceWith('webhook_create', 'host-1');
+    expect(note.mock.invocationCallOrder[0]).toBeLessThan(host.createWebhook.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('notes nothing when it reuses a webhook or nobody is named', async () => {
+    const recorderFor = vi.fn().mockReturnValue({ note: vi.fn() });
+    const { host: withOwn } = makeHost({ fetchWebhooks: vi.fn().mockResolvedValue(new Collection([['2', makeWebhook()]])) });
+    await createWebhookSender(client, { recorderFor }).send(withOwn as never, payload, identity, '555555555555555555');
+    const { host } = makeHost();
+    await createWebhookSender(client, { recorderFor }).send(host as never, payload, identity);
+    expect(recorderFor).not.toHaveBeenCalled();
   });
 
   it('fails with webhook_missing_permission before touching the API when the bot lacks Manage Webhooks', async () => {

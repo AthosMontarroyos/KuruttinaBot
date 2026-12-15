@@ -1,4 +1,5 @@
-export type OwnActionKind = 'ban' | 'unban' | 'kick' | 'timeout' | 'untimeout' | 'clear';
+/** `webhook_create` usa o ID do canal como alvo: o ID do webhook só existe depois de criado. */
+export type OwnActionKind = 'ban' | 'unban' | 'kick' | 'timeout' | 'untimeout' | 'clear' | 'webhook_create';
 
 export interface OwnActionRecorder {
   /** Avisa que o bot vai executar a ação a pedido de quem rodou o comando. */

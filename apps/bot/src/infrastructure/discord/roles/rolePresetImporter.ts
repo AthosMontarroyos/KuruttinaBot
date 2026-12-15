@@ -71,7 +71,7 @@ function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<strin
  * encerra o restante do pedido com um código estável. Um pedido que caiu no meio volta para a fila e reaproveita os
  * cargos já criados, sem duplicar.
  */
-export function createRolePresetImporter(client: Client, database: RolePresetImportPort, intervalMs = 5000): { stop(): void } {
+export function createRolePresetImporter(client: Client, database: RolePresetImportPort, intervalMs = 5000): { stop(): Promise<void> } {
   const queue = database.rolePresetImports;
   let stopped = false;
   let cycleRunning = false;
@@ -141,8 +141,15 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
     if (!result.ok) log('warn', 'role_preset_finish_skipped', { importId: job.id, guildId: job.guildId });
   }
 
-  async function tick(): Promise<void> {
-    if (stopped || cycleRunning) return;
+  // O ciclo em andamento, para o desligamento esperar ele terminar antes de fechar o banco.
+  let current: Promise<void> | undefined;
+  function tick(): Promise<void> {
+    if (stopped || cycleRunning) return Promise.resolve();
+    current = cycle().finally(() => { current = undefined; });
+    return current;
+  }
+
+  async function cycle(): Promise<void> {
     cycleRunning = true;
     try {
       // Um pedido por ciclo: criar dezenas de cargos leva tempo, e o próximo ciclo não começa antes de este acabar.
@@ -165,9 +172,10 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
   const timer = setInterval(() => { void tick(); }, intervalMs);
 
   return {
-    stop(): void {
+    async stop(): Promise<void> {
       stopped = true;
       clearInterval(timer);
+      await current;
     },
   };
 }

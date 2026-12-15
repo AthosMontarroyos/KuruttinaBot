@@ -129,7 +129,7 @@ export async function startBot(correlationId: string): Promise<void> {
       onSuppressed: (key, reason) => log('info', 'log_suppressed', { correlationId, eventKey: key, reason }),
     });
     const attachmentCopier = createAttachmentCopier();
-    registerLogEvents(client, logResolver, logConfig, attachmentCopier);
+    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier);
     log('info', 'events_loaded', {
       count: 6,
       events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove, Events.GuildMemberUpdate].join(', '),
@@ -149,8 +149,9 @@ export async function startBot(correlationId: string): Promise<void> {
       void (async () => {
         try {
           // Stop admission first, let accepted commands finish while Discord remains connected.
-          deliveryPoller.stop();
-          rolePresetImporter.stop();
+          // Para de pegar trabalho novo e espera o ciclo em andamento (envio ou criação de cargos) antes de fechar o banco.
+          logEvents.stop();
+          await Promise.all([deliveryPoller.stop(), rolePresetImporter.stop()]);
           logResolver.stop();
           logSender.stop();
           await commandsHandler.stop();

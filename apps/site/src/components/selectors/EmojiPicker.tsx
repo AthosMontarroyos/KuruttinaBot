@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { useGuild } from '../../lib/guild-context';
 import { EmojiGlyph } from './EmojiGlyph';
 import { EmojiPanel, type EmojiValue } from './EmojiPanel';
+import { useDismiss } from '../../lib/dismiss';
 
 export type { EmojiValue } from './EmojiPanel';
 
@@ -64,18 +65,7 @@ export function EmojiPicker({ guildId, value, onChange, disabled = false, open, 
     onOpenChange?.(next);
   }, [controlled, onOpenChange]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const root = rootRef.current;
-      if (root === null || !(event.target instanceof Node) || root.contains(event.target)) return;
-      const focusInside = root.contains(document.activeElement);
-      setOpen(false);
-      if (focusInside) triggerRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [isOpen, setOpen]);
+  useDismiss(isOpen, rootRef, () => setOpen(false), { returnFocusTo: triggerRef });
 
   const apply = (next: EmojiValue | null) => {
     onChange(next);

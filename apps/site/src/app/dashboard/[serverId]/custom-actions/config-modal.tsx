@@ -15,6 +15,7 @@ import {
 } from './custom-actions-api';
 import { defaultFunctionConfig, FunctionConfigEditor, functionTypeMeta, readRoleIds, rolesOnlyFieldKey } from './function-config';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
+import { useDismiss } from '../../../../lib/dismiss';
 
 export const compactPrimaryButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border-0 bg-button px-3 text-sm font-semibold text-button-text hover:bg-secondary';
 export const compactOutlineButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface';
@@ -234,14 +235,7 @@ export function FunctionList({ guildId, functions, onChange, disabled = false }:
   }, [autoOpenIndex]);
 
   // Clique fora fecha a lista de tipos.
-  useEffect(() => {
-    if (!typesOpen) return;
-    function onPointerDown(event: MouseEvent) {
-      if (event.target instanceof Node && rootRef.current && !rootRef.current.contains(event.target)) setTypesOpen(false);
-    }
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [typesOpen]);
+  useDismiss(typesOpen, rootRef, () => setTypesOpen(false));
 
   function removeAt(index: number) {
     setRolesPicker(null);

@@ -5,6 +5,7 @@ import { getSelectConfig, listCustomActions, type CustomAction } from '../../app
 import { useGuildId } from '../../lib/guild-context';
 import { EmojiPicker, type EmojiValue } from '../selectors/EmojiPicker';
 import { LIMITS, newOptionValue, record, text } from './message-model';
+import { useDismiss } from '../../lib/dismiss';
 
 type Row = Record<string, unknown>;
 type Option = Record<string, unknown>;
@@ -135,15 +136,12 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
     });
   }, [open, guildId, component]);
 
-  useEffect(() => {
-    if (openKey === null) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const holder = event.target instanceof Element ? event.target.closest('[data-popover-key]') : null;
-      if (holder?.getAttribute('data-popover-key') !== openKey) setOpen(null);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [openKey]);
+  // Dentro é o popover aberto (marcado por `data-popover-key`); clicar no de outra opção também fecha este.
+  useDismiss(
+    openKey !== null,
+    (target) => (target instanceof Element ? target.closest('[data-popover-key]') : null)?.getAttribute('data-popover-key') === openKey,
+    () => setOpen(null),
+  );
 
   const setMenu = (next: Row) => onChange({ ...record(row), menu: next });
   const setOptions = (next: unknown[]) => setMenu({ ...menu, options: next });

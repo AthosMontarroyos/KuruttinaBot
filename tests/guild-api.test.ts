@@ -196,6 +196,48 @@ describe('discord bot reads', () => {
     expect(await createDiscordBot(readSiteConfig(environment)).listRoles(guildId)).toEqual({ ok: false, reason: 'bot_not_in_guild' });
   });
 
+  it('keeps a 403 or 404 in cache for a minute, so repeated calls do not spend the bot token', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      fetchMock.mockResolvedValue(jsonResponse(404, { code: 10004 }));
+      const discord = createDiscordBot(readSiteConfig(environment));
+      expect(await discord.listRoles(guildId)).toEqual({ ok: false, reason: 'bot_not_in_guild' });
+      expect(await discord.listRoles(guildId)).toEqual({ ok: false, reason: 'bot_not_in_guild' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(61_000);
+      await discord.listRoles(guildId);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits the Retry-After of a 429 before asking Discord again, for the path or for everything when global', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const limited = (headers: Record<string, string>) => new Response('{}', { status: 429, headers: { 'Content-Type': 'application/json', ...headers } });
+      const discord = createDiscordBot(readSiteConfig(environment));
+      fetchMock.mockResolvedValueOnce(limited({ 'Retry-After': '2' }));
+      expect(await discord.listChannels(guildId)).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await discord.listChannels(guildId)).toEqual({ ok: false, reason: 'unavailable' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fetchMock.mockImplementation(async (url: string) => jsonResponse(200, url.endsWith('/roles') ? discordRoles : discordChannels));
+      // Outro caminho segue livre quando o limite não é global.
+      expect((await discord.listRoles(guildId)).ok).toBe(true);
+      vi.advanceTimersByTime(2_100);
+      expect((await discord.listChannels(guildId)).ok).toBe(true);
+
+      const other = createDiscordBot(readSiteConfig(environment));
+      fetchMock.mockResolvedValueOnce(limited({ 'Retry-After': '5', 'X-RateLimit-Global': 'true' }));
+      await other.listChannels(guildId);
+      const calls = fetchMock.mock.calls.length;
+      expect(await other.listRoles(guildId)).toEqual({ ok: false, reason: 'unavailable' });
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([[429], [500]])('reports unavailable for Discord status %i, and when the network fails', async (status) => {
     fetchMock.mockResolvedValueOnce(jsonResponse(status, {}));
     expect(await createDiscordBot(readSiteConfig(environment)).listChannels(guildId)).toEqual({ ok: false, reason: 'unavailable' });

@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import type { GuildListError, GuildListResult } from '../../lib/guild-api';
+import type { GuildListError } from '../../lib/guild-api';
 import { sessionExpired } from '../../lib/error-messages';
 
-type ResourceSelectProps<Item> = {
+/** Resultado da leitura da lista; o tipo do erro é livre (canais e cargos usam `GuildListError`). */
+type ResourceList<Item, E> = { ok: true; items: Item[] } | { ok: false; error: E };
+
+type ResourceSelectProps<Item, E = GuildListError> = {
   guildId: string;
   /** ID escolhido; vazio quando nenhum. */
   value: string;
@@ -12,7 +15,7 @@ type ResourceSelectProps<Item> = {
   label: string;
   disabled?: boolean;
   /** Leitura da lista. Precisa ser uma função estável (declarada fora do componente), senão a lista recarrega a cada render. */
-  load: (guildId: string) => Promise<GuildListResult<Item>>;
+  load: (guildId: string) => Promise<ResourceList<Item, E>>;
   /** As `<option>`/`<optgroup>` da lista carregada. */
   renderOptions: (items: Item[]) => ReactNode;
   /** Estilo do campo fechado para o item escolhido (cargo colorido); sem ele o campo usa o visual padrão. */
@@ -21,9 +24,13 @@ type ResourceSelectProps<Item> = {
   placeholder: string;
   /** Texto quando o servidor não tem nenhum item. */
   emptyMessage: string;
-  /** Placeholder do campo de ID usado se a lista não carregar. */
-  manualPlaceholder: string;
+  /** Placeholder do campo de ID usado se a lista não carregar. Sem ele, a falha mostra só o motivo e "Tentar de novo". */
+  manualPlaceholder?: string;
   loadingLabel: string;
+  /** Frase do erro de leitura; padrão: os textos de `GuildListError`. */
+  describeError?: (error: E) => string;
+  /** Rótulo da opção extra para um valor guardado que não está mais na lista (`"x (não existe mais)"`); `null` quando está. */
+  missingLabel?: (items: Item[], value: string) => string | null;
 };
 
 const control = 'min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60';
@@ -41,9 +48,24 @@ function problem(error: GuildListError): string {
  * Base dos seletores (canal, cargo, categoria): carrega a lista sozinha; se ela não puder ser carregada,
  * mostra o motivo, deixa tentar de novo e aceita o ID digitado, para o fluxo não travar.
  */
-function ResourceSelect<Item>({ guildId, value, onChange, label, disabled = false, load, renderOptions, valueStyle, placeholder, emptyMessage, manualPlaceholder, loadingLabel }: ResourceSelectProps<Item>) {
+function ResourceSelect<Item, E = GuildListError>({
+  guildId,
+  value,
+  onChange,
+  label,
+  disabled = false,
+  load,
+  renderOptions,
+  valueStyle,
+  placeholder,
+  emptyMessage,
+  manualPlaceholder,
+  loadingLabel,
+  describeError,
+  missingLabel,
+}: ResourceSelectProps<Item, E>) {
   const id = useId();
-  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: Item[] } | { status: 'failed'; error: GuildListError }>({ status: 'loading' });
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: Item[] } | { status: 'failed'; error: E }>({ status: 'loading' });
 
   const reload = useCallback(async () => {
     setState({ status: 'loading' });
@@ -52,6 +74,16 @@ function ResourceSelect<Item>({ guildId, value, onChange, label, disabled = fals
   }, [guildId, load]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  function missingOption(items: Item[]) {
+    if (value === '' || missingLabel === undefined) return null;
+    const text = missingLabel(items, value);
+    return text === null ? null : <option className="bg-surface text-text" value={value}>{text}</option>;
+  }
+
+  const retryButton = (
+    <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent px-4 text-sm font-medium text-text hover:bg-surface" onClick={() => void reload()}>Tentar de novo</button>
+  );
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -65,26 +97,31 @@ function ResourceSelect<Item>({ guildId, value, onChange, label, disabled = fals
         ) : (
           <select id={id} className={control} style={valueStyle?.(state.items, value)} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
             <option className="bg-surface text-text" value="">{placeholder}</option>
+            {missingOption(state.items)}
             {renderOptions(state.items)}
           </select>
         )
       ) : null}
       {state.status === 'failed' ? (
         <>
-          <p role="alert" className="text-sm text-red-600">{problem(state.error)}</p>
-          <div className="flex gap-2">
-            <input
-              id={id}
-              className={control}
-              type="text"
-              inputMode="numeric"
-              placeholder={manualPlaceholder}
-              value={value}
-              disabled={disabled}
-              onChange={(event) => onChange(event.target.value.trim())}
-            />
-            <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent px-4 text-sm font-medium text-text hover:bg-surface" onClick={() => void reload()}>Tentar de novo</button>
-          </div>
+          <p role="alert" className="text-sm text-red-600">{describeError ? describeError(state.error) : problem(state.error as GuildListError)}</p>
+          {manualPlaceholder === undefined ? (
+            <div>{retryButton}</div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                id={id}
+                className={control}
+                type="text"
+                inputMode="numeric"
+                placeholder={manualPlaceholder}
+                value={value}
+                disabled={disabled}
+                onChange={(event) => onChange(event.target.value.trim())}
+              />
+              {retryButton}
+            </div>
+          )}
         </>
       ) : null}
     </div>
@@ -92,4 +129,4 @@ function ResourceSelect<Item>({ guildId, value, onChange, label, disabled = fals
 }
 
 export { ResourceSelect, problem as guildListProblem };
-export type { ResourceSelectProps };
+export type { ResourceList, ResourceSelectProps };

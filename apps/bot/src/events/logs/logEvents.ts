@@ -78,37 +78,52 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   // `at` só vem de fora quando o log sai depois de esperas (entrada de membro): o horário é o do evento, não o do envio.
   const base = (key: LogCandidate['key'], guildId: string, extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'> & { at?: number }): LogCandidate => ({ key, guildId, at: Date.now(), ...extra });
 
-  // O Discord não avisa quando um castigo termina sozinho: o bot marca o fim de cada castigo que vê e avisa na hora.
-  const timeoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  // O Discord não avisa quando um castigo termina sozinho: o bot guarda o fim de cada castigo que vê e avisa na hora.
+  // Um só timer para todos, armado no fim mais próximo, em vez de um timer por membro.
+  const timeoutEnds = new Map<string, { guildId: string; memberId: string; until: number }>();
   const expiredAt = new Map<string, number>();
   const timeoutKey = (guildId: string, memberId: string): string => `${guildId}:${memberId}`;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+  let timeoutTimerAt = Number.POSITIVE_INFINITY;
 
+  function armTimeoutTimer(at: number): void {
+    if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+    timeoutTimer = undefined;
+    timeoutTimerAt = at;
+    if (stopped || at === Number.POSITIVE_INFINITY) return;
+    // setTimeout aceita no máximo ~24,8 dias; o castigo vai até 28, então espera em etapas.
+    timeoutTimer = setTimeout(expireTimeouts, Math.min(Math.max(at - Date.now(), 0) + 500, 2_147_000_000));
+    timeoutTimer.unref();
+  }
+
+  function expireTimeouts(): void {
+    timeoutTimer = undefined;
+    timeoutTimerAt = Number.POSITIVE_INFINITY;
+    const now = Date.now();
+    let next = Number.POSITIVE_INFINITY;
+    for (const [key, { guildId, memberId, until }] of timeoutEnds) {
+      if (now < until) { next = Math.min(next, until); continue; }
+      timeoutEnds.delete(key);
+      // O castigo foi trocado ou removido sem o bot ver: outro registro (ou nenhum) já cuida disso.
+      const current = client.guilds.cache.get(guildId)?.members.cache.get(memberId)?.communicationDisabledUntilTimestamp;
+      if (current !== undefined && current !== until) continue;
+      expiredAt.set(key, now);
+      submit(base('moderation.timeout_expired', guildId, { subjectId: memberId, actor: user(memberId), values: { member: mention(memberId) }, footer: `ID do membro: ${memberId}` }));
+    }
+    for (const [id, at] of expiredAt) if (now - at > 60_000) expiredAt.delete(id);
+    armTimeoutTimer(next);
+  }
+
+  // Tirar um registro não mexe no timer: se ele acordar sem nada vencido, só se arma de novo no próximo fim.
   function unwatchTimeout(guildId: string, memberId: string): void {
-    const key = timeoutKey(guildId, memberId);
-    const timer = timeoutTimers.get(key);
-    if (timer !== undefined) clearTimeout(timer);
-    timeoutTimers.delete(key);
+    timeoutEnds.delete(timeoutKey(guildId, memberId));
   }
 
   function watchTimeout(guildId: string, memberId: string, until: number): void {
     unwatchTimeout(guildId, memberId);
-    if (stopped) return;
-    const key = timeoutKey(guildId, memberId);
-    const wait = until - Date.now();
-    if (wait <= 0) return;
-    const timer = setTimeout(() => {
-      timeoutTimers.delete(key);
-      if (Date.now() < until) { watchTimeout(guildId, memberId, until); return; }
-      // O castigo foi trocado ou removido sem o bot ver: outro agendamento (ou nenhum) já cuida disso.
-      const current = client.guilds.cache.get(guildId)?.members.cache.get(memberId)?.communicationDisabledUntilTimestamp;
-      if (current !== undefined && current !== until) return;
-      expiredAt.set(key, Date.now());
-      for (const [id, at] of expiredAt) if (Date.now() - at > 60_000) expiredAt.delete(id);
-      submit(base('moderation.timeout_expired', guildId, { subjectId: memberId, actor: user(memberId), values: { member: mention(memberId) }, footer: `ID do membro: ${memberId}` }));
-    // setTimeout aceita no máximo ~24,8 dias; o castigo vai até 28, então espera em etapas.
-    }, Math.min(wait + 500, 2_147_000_000));
-    timer.unref();
-    timeoutTimers.set(key, timer);
+    if (stopped || until <= Date.now()) return;
+    timeoutEnds.set(timeoutKey(guildId, memberId), { guildId, memberId, until });
+    if (until < timeoutTimerAt) armTimeoutTimer(until);
   }
 
   // Convites: o evento de exclusão não traz prazo nem limite de usos, então o bot guarda os dos convites que conhece.
@@ -832,8 +847,9 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   return {
     stop(): void {
       stopped = true;
-      for (const timer of timeoutTimers.values()) clearTimeout(timer);
-      timeoutTimers.clear();
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+      timeoutTimer = undefined;
+      timeoutEnds.clear();
       if (templateStart !== undefined) clearTimeout(templateStart);
       if (templateTimer !== undefined) clearInterval(templateTimer);
     },

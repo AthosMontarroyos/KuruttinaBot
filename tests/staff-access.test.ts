@@ -126,6 +126,16 @@ describe('staff authorization in both transports', () => {
     await handler.execute('restricted', context());
     expect(cmd.execute).not.toHaveBeenCalled();
   });
+  it('answers a command that arrives after shutdown instead of dropping it', async () => {
+    const cmd = command();
+    const handler = new CommandsHandler([cmd]);
+    await handler.stop();
+    const ctx = context();
+    await handler.execute('restricted', ctx);
+    expect(cmd.execute).not.toHaveBeenCalled();
+    expect(ctx.acknowledge).toHaveBeenCalledOnce();
+    expect(ctx.reply).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Estou reiniciando agora.'));
+  });
   it('rejects malformed staff policies in the loader', async () => {
     await expect(loadCommands(new URL('./fixtures/invalid-staff/', import.meta.url))).rejects.toMatchObject({ name: 'CommandLoadError' });
   });

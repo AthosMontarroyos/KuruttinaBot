@@ -73,6 +73,11 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
       .map((role) => ({ key: role.id, familyKey: family.id, familyName: family.name, name: role.name, color: presetColorToInt(role.color), hex: role.color })));
     if (items.length !== chosen.size) { sendJson(res, 422, { error: 'invalid_roles' }); return; }
 
+    // Gerenciar servidor dá acesso ao painel, mas criar cargos é de quem pode gerenciar cargos (item N11 da revisão).
+    const permission = await discord.canManageRoles(guildId, actorId);
+    if (!permission.ok) { sendJson(res, permission.reason === 'bot_not_in_guild' ? 409 : 503, { error: permission.reason }); return; }
+    if (!permission.allowed) { sendJson(res, 403, { error: 'missing_manage_roles' }); return; }
+
     // O Discord aceita 250 cargos por servidor. Cargo igual já existente é reaproveitado pelo bot, não conta.
     const listed = await discord.listRoles(guildId);
     if (!listed.ok) { sendJson(res, listed.reason === 'bot_not_in_guild' ? 409 : 503, { error: listed.reason }); return; }

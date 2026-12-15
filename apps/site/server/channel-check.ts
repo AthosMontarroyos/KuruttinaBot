@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import type { DiscordBot } from './discord.js';
-import { sendJson } from './http-utils.js';
+import { sendDiscordFailure, sendJson } from './http-utils.js';
 
 /**
  * Confere que o canal existe no servidor, na mesma lista do seletor do painel.
@@ -13,7 +13,7 @@ export async function respondUnlessChannelInGuild(
   channelId: string,
 ): Promise<boolean> {
   const result = await discord.listChannels(guildId);
-  if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return false; }
+  if (!result.ok) { sendDiscordFailure(res, result.reason); return false; }
   if (!result.items.some((channel) => channel.id === channelId)) { sendJson(res, 422, { error: 'invalid_channel' }); return false; }
   return true;
 }

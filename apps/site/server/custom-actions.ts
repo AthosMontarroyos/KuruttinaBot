@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot, DiscordListResult } from './discord.js';
-import { readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -87,15 +87,11 @@ async function readConfigBody(req: IncomingMessage, res: ServerResponse): Promis
 }
 
 export function createCustomActionsApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
-
   /** Lista do Discord, só quando há algo a conferir. Falha responde 409 (bot fora do servidor) ou 503 e devolve `undefined`. */
   async function discordItems<T>(res: ServerResponse, read: () => Promise<DiscordListResult<T>>): Promise<T[] | undefined> {
     const result = await read();
     if (result.ok) return result.items;
-    sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason });
+    sendDiscordFailure(res, result.reason);
     return undefined;
   }
 
@@ -236,11 +232,7 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
     if (!match) return false;
     const [, guildId = '', segment = '', id] = match;
     const kind: CustomActionKind = segment === 'custom-buttons' ? 'buttons' : 'selects';
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = authorize(req, res, guildId);
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
     const requireOrigin = (): boolean => requireSameOrigin(req, res, config.siteUrl);
 
     if (id === undefined) {

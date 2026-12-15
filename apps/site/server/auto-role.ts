@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -40,15 +40,11 @@ function parseEnvelope(body: unknown): { ok: true; value: Envelope } | { ok: fal
 }
 
 export function createAutoRoleApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
-
   /** Confere cada cargo na lista do Discord. Responde o erro e devolve `false` se algum não serve. */
   async function assertDeliverableRoles(res: ServerResponse, guildId: string, roleIds: readonly string[]): Promise<boolean> {
     if (roleIds.length === 0) return true;
     const result = await discord.listRoles(guildId);
-    if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return false; }
+    if (!result.ok) { sendDiscordFailure(res, result.reason); return false; }
     const byId = new Map(result.items.map((role) => [role.id, role]));
     const roles = roleIds.map((roleId) => byId.get(roleId));
     if (roles.some((role) => role === undefined || role.managed)) { sendJson(res, 422, { error: 'invalid_roles' }); return false; }
@@ -71,12 +67,9 @@ export function createAutoRoleApi(config: SiteConfig, auth: Auth, database: Data
   }
 
   async function handleUpdate(req: IncomingMessage, res: ServerResponse, guildId: string, target: Target, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 4_000); } catch (error: unknown) {
-      if (error instanceof Error && error.message === 'body_too_large') sendJson(res, 413, { error: 'too_large' });
-      else sendJson(res, 422, { error: 'invalid_json' });
-      return;
-    }
+    const read = await readJsonBodyOrRespond(req, res, 4_000);
+    if (!read) return;
+    const body = read.body;
     const parsed = parseEnvelope(body);
     if (!parsed.ok) { sendJson(res, 422, { error: parsed.error }); return; }
     const { expectedVersion, enabled, roleIds, waitForRules } = parsed.value;
@@ -100,11 +93,7 @@ export function createAutoRoleApi(config: SiteConfig, auth: Auth, database: Data
     const match = autoRolePath.exec(path);
     if (!match) return false;
     const [, guildId = '', target] = match;
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = authorize(req, res, guildId);
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
 
     if (target === undefined) {
       if (req.method === 'GET' || req.method === 'HEAD') { run(() => handleList(res, guildId)); return true; }

@@ -15,7 +15,7 @@ import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import { respondUnlessChannelInGuild } from './channel-check.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -89,22 +89,15 @@ function hasTemplateShape(value: unknown): value is MessageTemplate {
 }
 
 export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
-
   function sendValidation(res: ServerResponse, details: Detail[]): void {
     sendJson(res, 422, { error: 'validation', details: details.slice(0, 5) });
   }
 
   /** Lê o corpo JSON e confere os tipos com `parse`. Responde o erro e devolve `undefined` se o corpo não serve. */
   async function readEnvelope<T>(req: IncomingMessage, res: ServerResponse, parse: (body: unknown) => T | undefined): Promise<T | undefined> {
-    let body: unknown;
-    try { body = await readJsonBody(req, MAX_BODY_BYTES); } catch (error: unknown) {
-      if (error instanceof Error && error.message === 'body_too_large') sendJson(res, 413, { error: 'too_large' });
-      else sendJson(res, 422, { error: 'invalid_json' });
-      return undefined;
-    }
+    const read = await readJsonBodyOrRespond(req, res, MAX_BODY_BYTES);
+    if (!read) return undefined;
+    const body = read.body;
     const envelope = parse(body);
     if (envelope === undefined) { sendJson(res, 422, { error: 'invalid_json' }); return undefined; }
     return envelope;
@@ -124,10 +117,6 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     }
     if (parsed.components.length > 0) { sendValidation(res, [COMPONENTS_NOT_ALLOWED_DETAIL]); return undefined; }
     return parsed;
-  }
-
-  async function assertChannelExists(res: ServerResponse, guildId: string, channelId: string): Promise<boolean> {
-    return respondUnlessChannelInGuild(res, discord, guildId, channelId);
   }
 
   async function handleList(res: ServerResponse, guildId: string): Promise<void> {
@@ -155,7 +144,7 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     if (envelope.enabled && envelope.channelId === null) { sendJson(res, 422, { error: 'channel_required' }); return; }
     if (envelope.channelId !== null) {
       if (!isDiscordSnowflake(envelope.channelId)) { sendJson(res, 422, { error: 'invalid_channel' }); return; }
-      if (!(await assertChannelExists(res, guildId, envelope.channelId))) return;
+      if (!(await respondUnlessChannelInGuild(res, discord, guildId, envelope.channelId))) return;
     }
 
     const result = await database.memberEvents.save({
@@ -180,7 +169,7 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     const content = validateContent(res, envelope.contentJson);
     if (content === undefined) return;
     if (!isDiscordSnowflake(envelope.channelId)) { sendJson(res, 422, { error: 'invalid_channel' }); return; }
-    if (!(await assertChannelExists(res, guildId, envelope.channelId))) return;
+    if (!(await respondUnlessChannelInGuild(res, discord, guildId, envelope.channelId))) return;
 
     const result = await database.deliveries.create({ guildId, channelId: envelope.channelId, content, requestedBy: actorId });
     // Sem cota para mais uma entrega: nenhuma mensagem de teste é enviada.
@@ -193,11 +182,7 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     const match = memberEventPath.exec(path);
     if (!match) return false;
     const [, guildId = '', event, testSuffix] = match;
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = authorize(req, res, guildId);
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
     const requireOrigin = (): boolean => requireSameOrigin(req, res, config.siteUrl);
 
     if (event === undefined) {

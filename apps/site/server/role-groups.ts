@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -45,10 +45,6 @@ function parseBody(body: unknown): { ok: true; value: ValidBody } | { ok: false;
 }
 
 export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
-
   /**
    * Confere que todos os cargos existem no servidor e podem ser dados à mão, sem permissão de administração ou
    * moderação (mesma lista do auto role). Responde o erro e devolve `false` se não.
@@ -56,7 +52,7 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
   async function assertAssignableRoles(res: ServerResponse, guildId: string, roleIds: readonly string[]): Promise<boolean> {
     if (roleIds.length === 0) return true;
     const result = await discord.listRoles(guildId);
-    if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return false; }
+    if (!result.ok) { sendDiscordFailure(res, result.reason); return false; }
     const byId = new Map(result.items.map((role) => [role.id, role]));
     const roles = roleIds.map((roleId) => byId.get(roleId));
     if (roles.some((role) => role === undefined || role.managed)) { sendJson(res, 422, { error: 'invalid_roles' }); return false; }
@@ -186,10 +182,7 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
     const match = categoryPath.exec(path);
     if (!match) return false;
     const [, guildId = '', id] = match;
-    const run = (work: () => Promise<void>) => {
-      if (authorize(req, res, guildId) === undefined) return;
-      void work().catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: () => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), () => work());
     const requireOrigin = (): boolean => requireSameOrigin(req, res, config.siteUrl);
 
     if (id === undefined) {
@@ -213,11 +206,7 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
     const match = groupPath.exec(path);
     if (!match) return false;
     const [, guildId = '', id] = match;
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = authorize(req, res, guildId);
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
     const requireOrigin = (): boolean => requireSameOrigin(req, res, config.siteUrl);
 
     if (id === undefined) {

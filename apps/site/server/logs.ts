@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 import { isLogEventKey } from './log-events.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
@@ -56,12 +56,9 @@ export function createLogsApi(config: SiteConfig, auth: Auth, database: Database
   }
 
   async function handleUpdate(req: IncomingMessage, res: ServerResponse, guildId: string, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, MAX_BODY_BYTES); } catch (error: unknown) {
-      if (error instanceof Error && error.message === 'body_too_large') sendJson(res, 413, { error: 'too_large' });
-      else sendJson(res, 422, { error: 'invalid_json' });
-      return;
-    }
+    const read = await readJsonBodyOrRespond(req, res, MAX_BODY_BYTES);
+    if (!read) return;
+    const body = read.body;
     const changes = parseChanges(body);
     if (changes === undefined) { sendJson(res, 422, { error: 'invalid_json' }); return; }
 
@@ -76,7 +73,7 @@ export function createLogsApi(config: SiteConfig, auth: Auth, database: Database
     const channelIds = new Set(changes.flatMap((change) => (change.channelId === null ? [] : [change.channelId])));
     if (channelIds.size > 0) {
       const result = await discord.listChannels(guildId);
-      if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return; }
+      if (!result.ok) { sendDiscordFailure(res, result.reason); return; }
       const known = new Set(result.items.map((channel) => channel.id));
       if ([...channelIds].some((id) => !known.has(id))) { sendJson(res, 422, { error: 'invalid_channel' }); return; }
     }
@@ -98,11 +95,7 @@ export function createLogsApi(config: SiteConfig, auth: Auth, database: Database
     const match = logsPath.exec(path);
     if (!match) return false;
     const guildId = match[1] ?? '';
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
     if (req.method === 'GET' || req.method === 'HEAD') { run(() => handleList(res, guildId)); return true; }
     if (req.method === 'PUT') {
       if (requireSameOrigin(req, res, config.siteUrl)) run((discordId) => handleUpdate(req, res, guildId, discordId));

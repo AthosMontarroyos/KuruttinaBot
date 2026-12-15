@@ -12,7 +12,7 @@ import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import { respondUnlessChannelInGuild } from './channel-check.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendDiscordFailure, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -161,7 +161,7 @@ async function findUnknownEmojis(res: ServerResponse, discord: DiscordBot, guild
   const refs = collectEmojiRefs(contentJson);
   if (refs.length === 0) return [];
   const result = await discord.listEmojis(guildId);
-  if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return undefined; }
+  if (!result.ok) { sendDiscordFailure(res, result.reason); return undefined; }
   const known = new Set(result.items.map((emoji) => emoji.id));
   return refs
     .filter((ref) => !known.has(ref.id))
@@ -215,10 +215,6 @@ function adminErrorResponse(error: TemplateAdminError): { status: number; body: 
 
 export function createTemplatesApi(config: SiteConfig, auth: Auth, database: ReturnType<typeof createDatabase>, discord: DiscordBot) {
   const service = createTemplateAdminService(createTemplateRepository(database.templates, database.folders));
-
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
 
   async function handleList(req: IncomingMessage, res: ServerResponse, guildId: string, search: string): Promise<void> {
     const after = new URLSearchParams(search).get('after') ?? undefined;
@@ -392,7 +388,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
       const [, guildId = '', id] = folderMatch;
 
       void (async () => {
-        const authorized = authorize(req, res, guildId);
+        const authorized = rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
         if (!authorized) return;
 
         try {
@@ -431,7 +427,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     const [, guildId = '', name, subresource] = match;
 
     void (async () => {
-      const authorized = authorize(req, res, guildId);
+      const authorized = rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
       if (!authorized) return;
 
       try {

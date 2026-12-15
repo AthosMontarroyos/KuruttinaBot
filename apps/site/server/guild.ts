@@ -6,7 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { DiscordBot, DiscordListResult } from './discord.js';
-import { rejectUnlessGuildAuthorized, sendJson, sendUnavailable } from './http-utils.js';
+import { runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 
 type Auth = Awaited<ReturnType<typeof createAuth>>;
 type Lists = 'channels' | 'categories' | 'roles' | 'voice-channels' | 'emojis';
@@ -22,11 +22,10 @@ export function createGuildApi(auth: Auth, discord: DiscordBot) {
     emojis: (guildId) => discord.listEmojis(guildId),
   };
 
-  async function respond(req: IncomingMessage, res: ServerResponse, guildId: string, list: Lists): Promise<void> {
-    if (!rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId))) return;
+  async function respond(res: ServerResponse, guildId: string, list: Lists): Promise<void> {
     const result = await readers[list](guildId);
     if (result.ok) { sendJson(res, 200, { items: result.items }); return; }
-    sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason });
+    sendDiscordFailure(res, result.reason);
   }
 
   // Devolve true quando a rota é de uma dessas listas e já foi (ou será) respondida.
@@ -34,7 +33,8 @@ export function createGuildApi(auth: Auth, discord: DiscordBot) {
     const match = listPath.exec(path);
     if (!match) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
-    void respond(req, res, match[1] ?? '', match[2] as Lists).catch((error: unknown) => { sendUnavailable(res, error); });
+    const guildId = match[1] ?? '';
+    runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), () => respond(res, guildId, match[2] as Lists));
     return true;
   };
 

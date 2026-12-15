@@ -43,6 +43,9 @@ export async function startBot(correlationId: string): Promise<void> {
   const database = createDatabase(config.database, config.target, (diagnostic) => log('error', 'database_connection_failed', { correlationId, ...diagnostic }));
   let client: Client | undefined;
   let shutdownListener: ((signal: string) => void) | undefined;
+  // Trabalho de fundo já iniciado; se o startup falhar (login recusado, por exemplo), para tudo antes de fechar
+  // o banco, senão os timers mantêm o processo vivo e o contêiner nunca reinicia.
+  const stopOnFailure: Array<() => unknown> = [];
   try {
     await database.getSettings();
     const commands = await loadCommands(undefined, correlationId);
@@ -139,6 +142,7 @@ export async function startBot(correlationId: string): Promise<void> {
       : undefined;
     const attachmentCopier = createAttachmentCopier(undefined, attachmentStore);
     const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier);
+    stopOnFailure.push(() => logEvents.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
     log('info', 'events_loaded', {
       count: 6,
       events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove, Events.GuildMemberUpdate].join(', '),
@@ -148,6 +152,7 @@ export async function startBot(correlationId: string): Promise<void> {
     const deliveryPoller = createDeliveryPoller(client, deliveryDatabasePort);
     // Importação de cargos pré-prontos: cria no servidor os cargos pedidos pelo painel e fecha o pedido no banco.
     const rolePresetImporter = createRolePresetImporter(client, database);
+    stopOnFailure.push(() => deliveryPoller.stop(), () => rolePresetImporter.stop());
 
     let stopping = false;
     shutdownListener = (signal: string): void => {
@@ -184,6 +189,7 @@ export async function startBot(correlationId: string): Promise<void> {
       process.off('SIGTERM', shutdownListener);
       process.off('SIGINT', shutdownListener);
     }
+    await Promise.allSettled(stopOnFailure.map(async (stop) => stop()));
     try { await client?.destroy(); } finally { await database.close(); }
     throw error;
   }

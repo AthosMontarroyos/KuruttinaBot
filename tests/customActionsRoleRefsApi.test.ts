@@ -82,6 +82,16 @@ describe('custom actions: grupos e categorias de cargos referenciados', () => {
     expect(database.customActionsConfig.saveButton).not.toHaveBeenCalled();
   });
 
+  it('recusa cargo com permissão de administração ou moderação em dar, tirar ou trocar cargos', async () => {
+    const adminRole = '400000000000000009';
+    discord.listRoles.mockResolvedValue({ ok: true, items: [{ id: adminRole, name: 'Admin', color: null, managed: false, iconUrl: null, unicodeEmoji: null, dangerous: true }] });
+    for (const type of ['add_roles', 'remove_roles', 'toggle_roles', 'set_roles']) {
+      const response = await put(button, buttonBody({ type, config: { roleIds: [adminRole] } }));
+      expect([response.status, await response.json()], type).toEqual([422, { error: 'dangerous_role' }]);
+    }
+    expect(database.customActionsConfig.saveButton).not.toHaveBeenCalled();
+  });
+
   it('recusa id mal formado antes de consultar o banco', async () => {
     for (const config of [{ groupId: '3' }, { groupId: 0 }, { groupId: 1.5 }, {}, { categoryId: 3 }]) {
       const response = await put(button, buttonBody({ type: 'add_role_group', config }));

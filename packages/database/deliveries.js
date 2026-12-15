@@ -32,14 +32,28 @@ export async function create(client, { guildId, channelId, templateName, content
   }
 }
 
+/** Tempo depois do qual um pedido reivindicado e não concluído é dado como de resultado desconhecido. */
+const STALE_CLAIM = '5 minutes';
+
 /** Reivindica os próximos pedidos pendentes, de todos os servidores (o poller
- * é um processo único e confiável; sem filtro por servidor).
+ * é um processo único e confiável; sem filtro por servidor). A reivindicação muda o status para `sending`
+ * na mesma operação, então um pedido só é entregue uma vez, mesmo que o markSent falhe ou o bot reinicie.
+ * Antes, um `sending` mais antigo que STALE_CLAIM vira falha `unknown_outcome`: pode ter saído, e por isso
+ * não é reenviado.
  * @param {import('pg').PoolClient} client @param {number} [limit] @returns {Promise<PendingDelivery[]>} */
 export async function claimPending(client, limit = 10) {
   return withTransaction(client, async (tx) => {
+    await tx.query(
+      `UPDATE bot_private.message_deliveries SET status = 'failed', delivered_at = now(), error = 'unknown_outcome'
+         WHERE status = 'sending' AND claimed_at < now() - $1::interval`,
+      [STALE_CLAIM],
+    );
     const result = await tx.query(
-      `SELECT id, guild_id, channel_id, template_name, content, requested_by, webhook_name, webhook_avatar_url FROM bot_private.message_deliveries
-         WHERE status = 'pending' ORDER BY id LIMIT $1`,
+      `UPDATE bot_private.message_deliveries SET status = 'sending', claimed_at = now()
+         WHERE id IN (
+           SELECT id FROM bot_private.message_deliveries WHERE status = 'pending' ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED
+         )
+         RETURNING id, guild_id, channel_id, template_name, content, requested_by, webhook_name, webhook_avatar_url`,
       [limit],
     );
     return result.rows.map((row) => ({
@@ -48,7 +62,7 @@ export async function claimPending(client, limit = 10) {
       id: Number(row.id), guildId: row.guild_id, channelId: row.channel_id, templateName: row.template_name,
       content: row.content, requestedBy: row.requested_by,
       webhook: row.webhook_name === null ? null : { name: row.webhook_name, avatarUrl: row.webhook_avatar_url },
-    }));
+    })).sort((a, b) => a.id - b.id);
   });
 }
 
@@ -56,7 +70,7 @@ export async function claimPending(client, limit = 10) {
 export async function markSent(client, id) {
   return withTransaction(client, async (tx) => {
     const result = await tx.query(
-      "UPDATE bot_private.message_deliveries SET status = 'sent', delivered_at = now() WHERE id = $1 AND status = 'pending'",
+      "UPDATE bot_private.message_deliveries SET status = 'sent', delivered_at = now() WHERE id = $1 AND status = 'sending'",
       [id],
     );
     return (result.rowCount ?? 0) > 0;
@@ -68,7 +82,7 @@ export async function markSent(client, id) {
 export async function markFailed(client, id, errorCode) {
   return withTransaction(client, async (tx) => {
     const result = await tx.query(
-      "UPDATE bot_private.message_deliveries SET status = 'failed', delivered_at = now(), error = $2 WHERE id = $1 AND status = 'pending'",
+      "UPDATE bot_private.message_deliveries SET status = 'failed', delivered_at = now(), error = $2 WHERE id = $1 AND status = 'sending'",
       [id, errorCode],
     );
     return (result.rowCount ?? 0) > 0;

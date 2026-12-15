@@ -21,6 +21,10 @@ RUN chmod -R a+rX,go-w /app
 USER node
 
 FROM runtime AS bot
+# Pasta dos anexos guardados para o log de mensagem apagada (volume próprio, só o usuário do bot, sem execução).
+USER root
+RUN mkdir -p /var/lib/kuruttina/log-files && chown node:node /var/lib/kuruttina/log-files && chmod 700 /var/lib/kuruttina/log-files
+USER node
 CMD ["node", "dist/apps/bot/src/index.js"]
 
 FROM runtime AS site

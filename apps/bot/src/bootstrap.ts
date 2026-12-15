@@ -13,6 +13,7 @@ import { createGuildDeployment } from '#bot/deployments/guild.js';
 import { handleClientReady } from '#bot/events/client/clientReady.js';
 import { handleInteractionCreate } from '#bot/events/interactions/interactionCreate.js';
 import { createAttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
+import { createAttachmentStore } from '#bot/infrastructure/discord/logs/attachmentStore.js';
 import { registerLogEvents } from '#bot/events/logs/logEvents.js';
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
 import { handleAutoRoleJoin, handleAutoRoleRules } from '#bot/events/members/autoRole.js';
@@ -128,8 +129,16 @@ export async function startBot(correlationId: string): Promise<void> {
       onRuleError: (key, error) => log('error', 'log_rule_failed', { correlationId, eventKey: key, errorName: error instanceof Error ? error.name : 'UnknownError' }),
       onSuppressed: (key, reason) => log('info', 'log_suppressed', { correlationId, eventKey: key, reason }),
     });
-    const attachmentCopier = createAttachmentCopier();
-    registerLogEvents(client, logResolver, logConfig, attachmentCopier);
+    // Com LOG_FILES_DIR, os anexos são guardados ao chegar (24 h, até 2 GB) para o log de mensagem apagada reenviar.
+    const attachmentStore = config.logFilesDir
+      ? await createAttachmentStore({ dir: config.logFilesDir, onError: (error) => log('error', 'log_files_failed', { correlationId, errorName: error instanceof Error ? error.name : 'UnknownError' }) })
+        .catch((error: unknown) => {
+          log('error', 'log_files_unavailable', { correlationId, errorName: error instanceof Error ? error.name : 'UnknownError' });
+          return undefined;
+        })
+      : undefined;
+    const attachmentCopier = createAttachmentCopier(undefined, attachmentStore);
+    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier);
     log('info', 'events_loaded', {
       count: 6,
       events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove, Events.GuildMemberUpdate].join(', '),
@@ -149,8 +158,10 @@ export async function startBot(correlationId: string): Promise<void> {
       void (async () => {
         try {
           // Stop admission first, let accepted commands finish while Discord remains connected.
-          deliveryPoller.stop();
-          rolePresetImporter.stop();
+          // Para de pegar trabalho novo e espera o ciclo em andamento (envio ou criação de cargos) antes de fechar o banco.
+          logEvents.stop();
+          await Promise.all([deliveryPoller.stop(), rolePresetImporter.stop()]);
+          attachmentStore?.stop();
           logResolver.stop();
           logSender.stop();
           await commandsHandler.stop();

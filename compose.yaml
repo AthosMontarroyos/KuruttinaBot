@@ -17,6 +17,10 @@ services:
       DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
+      LOG_FILES_DIR: /var/lib/kuruttina/log-files
+    # Anexos guardados por 24 h para o log de mensagem apagada. Só o bot monta este volume; o site não.
+    volumes:
+      - log-files:/var/lib/kuruttina/log-files
 
   site:
     build:
@@ -60,3 +64,6 @@ services:
       DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
     command: ["node", "packages/database/cli.js", "migrate", "production"]
+
+volumes:
+  log-files:

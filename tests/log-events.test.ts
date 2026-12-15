@@ -398,6 +398,17 @@ describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
     expect(submitted[1]?.values['changes']).toBe('Nome: ideias → ideias 2\nArquivado: não → sim');
   });
 
+  it('nomes escritos por membros entram como texto, sem link mascarado nem formatação (N7)', async () => {
+    const { submitted, emit } = setup();
+    const name = '[Abrir ticket](https://golpe.example) **urgente**';
+    const thread = (extra: object = {}) => ({ id: '71', guildId, parentId: '3', ownerId: userId, name, archived: false, locked: false, autoArchiveDuration: 1440, rateLimitPerUser: 0, ...extra });
+    await emit(Events.ThreadCreate, thread(), true);
+    await emit(Events.ThreadUpdate, thread({ name: 'ideias' }), thread());
+    const escaped = '\\[Abrir ticket](https://golpe.example) \\*\\*urgente\\*\\*';
+    expect(submitted[0]?.values['name']).toBe(escaped);
+    expect(submitted[1]?.values['changes']).toBe(`Nome: ideias → ${escaped}`);
+  });
+
   it('mensagem fixada e desafixada; sem o estado anterior não há como saber', async () => {
     const { submitted, emit } = setup();
     const message = (pinned: boolean | null) => ({ id: '9', guildId, channelId: '3', pinned, partial: false, content: 'regras', author: { id: userId, bot: false }, url: 'https://discord.com/channels/1/3/9' });

@@ -1,18 +1,15 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import type { MessageKey } from '#bot/application/messages/catalog.js';
 import type {
   ChatInputCommand,
   CommandAccess,
   CommandContext,
-  CommandReply,
   GuildMemberProfile,
   ModeratedUserProfile,
 } from '#bot/command-system/types.js';
-import { log } from '#bot/infrastructure/logging/logger.js';
 import {
   MAX_REASON_LENGTH,
   auditReason,
-  errorDetails,
+  moderationReplies,
   parsePrefixTarget,
   parseSlashTarget,
   publishConfirmation,
@@ -39,33 +36,7 @@ export function parseUnbanPrefixArgs(rawArgs: string): UnbanArgs {
   return parsePrefixTarget(rawArgs);
 }
 
-async function say(context: CommandContext, key: MessageKey): Promise<void> {
-  await context.reply(await context.render(key));
-}
-
-async function sayUnbanFailed(context: CommandContext): Promise<void> {
-  await say(context, 'unban.failed');
-}
-
-async function reportUnbanFailure(context: CommandContext, targetId: string, error: unknown): Promise<void> {
-  log('error', 'unban_failed', { guildId: context.guildId, targetId, ...errorDetails(error) });
-  await sayUnbanFailed(context);
-}
-
-async function confirmation(
-  context: CommandContext,
-  target: ModeratedUserProfile,
-  moderator: ModeratedUserProfile,
-  reason: string | undefined,
-): Promise<CommandReply> {
-  return context.render(reason === undefined ? 'unban.success_no_reason' : 'unban.success', {
-    target: target.displayName,
-    'target.id': target.id,
-    moderator: moderator.displayName,
-    'moderator.id': moderator.id,
-    ...(reason === undefined ? {} : { reason }),
-  });
-}
+const { say, sayFailed, reportFailure, confirmation } = moderationReplies('unban');
 
 
 async function execute(context: CommandContext): Promise<void> {
@@ -88,7 +59,7 @@ async function execute(context: CommandContext): Promise<void> {
   const guild = context.memberModeration;
   const actorId = context.userId;
   if (guild === undefined || actorId === undefined) {
-    await sayUnbanFailed(context);
+    await sayFailed(context);
     return;
   }
   if (args.userId === actorId) {
@@ -106,7 +77,7 @@ async function execute(context: CommandContext): Promise<void> {
     banned = await guild.fetchBan(args.userId);
     moderator = banned === null ? null : await guild.fetchMember(actorId);
   } catch (error: unknown) {
-    await reportUnbanFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (banned === null) {
@@ -114,7 +85,7 @@ async function execute(context: CommandContext): Promise<void> {
     return;
   }
   if (moderator === null) {
-    await sayUnbanFailed(context);
+    await sayFailed(context);
     return;
   }
 
@@ -122,7 +93,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     outcome = await guild.unban(args.userId, auditReason(actorId, args.reason));
   } catch (error: unknown) {
-    await reportUnbanFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (outcome === 'not-banned') {

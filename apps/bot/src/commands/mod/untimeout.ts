@@ -3,16 +3,13 @@ import type {
   ChatInputCommand,
   CommandAccess,
   CommandContext,
-  CommandReply,
   GuildMemberProfile,
 } from '#bot/command-system/types.js';
-import type { MessageKey } from '#bot/application/messages/catalog.js';
-import { log } from '#bot/infrastructure/logging/logger.js';
 import {
   MAX_REASON_LENGTH,
   auditReason,
   authorizeMemberTarget,
-  errorDetails,
+  moderationReplies,
   parsePrefixTarget,
   parseSlashTarget,
   publishConfirmation,
@@ -39,33 +36,7 @@ export function parseUntimeoutPrefixArgs(rawArgs: string): UntimeoutArgs {
   return parsePrefixTarget(rawArgs);
 }
 
-async function say(context: CommandContext, key: MessageKey): Promise<void> {
-  await context.reply(await context.render(key));
-}
-
-async function sayClearFailed(context: CommandContext): Promise<void> {
-  await say(context, 'untimeout.failed');
-}
-
-async function reportClearFailure(context: CommandContext, targetId: string, error: unknown): Promise<void> {
-  log('error', 'untimeout_failed', { guildId: context.guildId, targetId, ...errorDetails(error) });
-  await sayClearFailed(context);
-}
-
-async function confirmation(
-  context: CommandContext,
-  target: GuildMemberProfile,
-  moderator: GuildMemberProfile,
-  reason: string | undefined,
-): Promise<CommandReply> {
-  return context.render(reason === undefined ? 'untimeout.success_no_reason' : 'untimeout.success', {
-    target: target.displayName,
-    'target.id': target.id,
-    moderator: moderator.displayName,
-    'moderator.id': moderator.id,
-    ...(reason === undefined ? {} : { reason }),
-  });
-}
+const { say, sayFailed, reportFailure, confirmation } = moderationReplies('untimeout');
 
 
 async function execute(context: CommandContext): Promise<void> {
@@ -88,7 +59,7 @@ async function execute(context: CommandContext): Promise<void> {
   const guild = context.memberModeration;
   const actorId = context.userId;
   if (guild === undefined || actorId === undefined) {
-    await sayClearFailed(context);
+    await sayFailed(context);
     return;
   }
   if (args.userId === actorId) {
@@ -104,7 +75,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     target = await guild.fetchMember(args.userId);
   } catch (error: unknown) {
-    await reportClearFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (target === null) {
@@ -123,7 +94,7 @@ async function execute(context: CommandContext): Promise<void> {
       administrator: 'untimeout.administrator',
     });
   } catch (error: unknown) {
-    await reportClearFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (moderator === undefined) return;
@@ -136,7 +107,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     outcome = await guild.clearTimeout(args.userId, auditReason(actorId, args.reason));
   } catch (error: unknown) {
-    await reportClearFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (outcome === 'missing') {

@@ -3,18 +3,15 @@ import type {
   ChatInputCommand,
   CommandAccess,
   CommandContext,
-  CommandReply,
   GuildMemberProfile,
 } from '#bot/command-system/types.js';
-import type { MessageKey } from '#bot/application/messages/catalog.js';
-import { log } from '#bot/infrastructure/logging/logger.js';
 import {
   MAX_REASON_LENGTH,
   auditReason,
   authorizeMemberTarget,
   isSnowflake,
-  errorDetails,
   mentionOrSnowflake,
+  moderationReplies,
   publishConfirmation,
 } from '#bot/infrastructure/discord/moderation/modUtils.js';
 
@@ -186,35 +183,7 @@ export function formatTimeoutDuration(ms: number): string {
   return `${parts.slice(0, -1).join(', ')} e ${last}`;
 }
 
-async function say(context: CommandContext, key: MessageKey): Promise<void> {
-  await context.reply(await context.render(key));
-}
-
-async function sayTimeoutFailed(context: CommandContext): Promise<void> {
-  await say(context, 'timeout.failed');
-}
-
-async function reportTimeoutFailure(context: CommandContext, targetId: string, error: unknown): Promise<void> {
-  log('error', 'timeout_failed', { guildId: context.guildId, targetId, ...errorDetails(error) });
-  await sayTimeoutFailed(context);
-}
-
-async function confirmation(
-  context: CommandContext,
-  target: GuildMemberProfile,
-  moderator: GuildMemberProfile,
-  durationMs: number,
-  reason: string | undefined,
-): Promise<CommandReply> {
-  return context.render(reason === undefined ? 'timeout.success_no_reason' : 'timeout.success', {
-    target: target.displayName,
-    'target.id': target.id,
-    moderator: moderator.displayName,
-    'moderator.id': moderator.id,
-    length: formatTimeoutDuration(durationMs),
-    ...(reason === undefined ? {} : { reason }),
-  });
-}
+const { say, sayFailed, reportFailure, confirmation } = moderationReplies('timeout');
 
 async function rejectTimeoutArgs(context: CommandContext, reason: Exclude<TimeoutArgs, { ok: true }>['reason']): Promise<void> {
   if (reason === 'missing') {
@@ -256,7 +225,7 @@ async function execute(context: CommandContext): Promise<void> {
   const guild = context.memberModeration;
   const actorId = context.userId;
   if (guild === undefined || actorId === undefined) {
-    await sayTimeoutFailed(context);
+    await sayFailed(context);
     return;
   }
   if (args.userId === actorId) {
@@ -272,7 +241,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     target = await guild.fetchMember(args.userId);
   } catch (error: unknown) {
-    await reportTimeoutFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (target === null) {
@@ -291,7 +260,7 @@ async function execute(context: CommandContext): Promise<void> {
       administrator: 'timeout.administrator',
     });
   } catch (error: unknown) {
-    await reportTimeoutFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (moderator === undefined) return;
@@ -300,7 +269,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     outcome = await guild.timeout(args.userId, args.durationMs, auditReason(actorId, args.reason, `por ${formatTimeoutDuration(args.durationMs)}`));
   } catch (error: unknown) {
-    await reportTimeoutFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (outcome === 'missing') {
@@ -308,7 +277,7 @@ async function execute(context: CommandContext): Promise<void> {
     return;
   }
 
-  await publishConfirmation(context, await confirmation(context, target, moderator, args.durationMs, args.reason), 'timeout_confirm_failed');
+  await publishConfirmation(context, await confirmation(context, target, moderator, args.reason, { length: formatTimeoutDuration(args.durationMs) }), 'timeout_confirm_failed');
 }
 
 export const command = {

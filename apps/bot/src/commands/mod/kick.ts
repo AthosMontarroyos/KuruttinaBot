@@ -3,16 +3,13 @@ import type {
   ChatInputCommand,
   CommandAccess,
   CommandContext,
-  CommandReply,
   GuildMemberProfile,
 } from '#bot/command-system/types.js';
-import type { MessageKey } from '#bot/application/messages/catalog.js';
-import { log } from '#bot/infrastructure/logging/logger.js';
 import {
   MAX_REASON_LENGTH,
   auditReason,
   authorizeMemberTarget,
-  errorDetails,
+  moderationReplies,
   parsePrefixTarget,
   parseSlashTarget,
   publishConfirmation,
@@ -39,35 +36,7 @@ export function parseKickPrefixArgs(rawArgs: string): KickArgs {
   return parsePrefixTarget(rawArgs);
 }
 
-async function say(context: CommandContext, key: MessageKey): Promise<void> {
-  await context.reply(await context.render(key));
-}
-
-async function sayKickFailed(context: CommandContext): Promise<void> {
-  await say(context, 'kick.failed');
-}
-
-async function reportKickFailure(context: CommandContext, targetId: string, error: unknown): Promise<void> {
-  log('error', 'kick_failed', { guildId: context.guildId, targetId, ...errorDetails(error) });
-  await sayKickFailed(context);
-}
-
-async function confirmation(
-  context: CommandContext,
-  target: GuildMemberProfile,
-  moderator: GuildMemberProfile,
-  reason: string | undefined,
-): Promise<CommandReply> {
-  const values = {
-    target: target.displayName,
-    'target.id': target.id,
-    moderator: moderator.displayName,
-    'moderator.id': moderator.id,
-  };
-  return reason === undefined
-    ? context.render('kick.success_no_reason', values)
-    : context.render('kick.success', { ...values, reason });
-}
+const { say, sayFailed, reportFailure, confirmation } = moderationReplies('kick');
 
 async function execute(context: CommandContext): Promise<void> {
   await context.acknowledge();
@@ -89,7 +58,7 @@ async function execute(context: CommandContext): Promise<void> {
   const guild = context.memberModeration;
   const actorId = context.userId;
   if (guild === undefined || actorId === undefined) {
-    await sayKickFailed(context);
+    await sayFailed(context);
     return;
   }
   if (args.userId === actorId) {
@@ -105,7 +74,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     target = await guild.fetchMember(args.userId);
   } catch (error: unknown) {
-    await reportKickFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (target === null) {
@@ -123,7 +92,7 @@ async function execute(context: CommandContext): Promise<void> {
       botRoleBelow: 'kick.bot_role_below',
     });
   } catch (error: unknown) {
-    await reportKickFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (moderator === undefined) return;
@@ -132,7 +101,7 @@ async function execute(context: CommandContext): Promise<void> {
   try {
     outcome = await guild.kick(args.userId, auditReason(actorId, args.reason));
   } catch (error: unknown) {
-    await reportKickFailure(context, args.userId, error);
+    await reportFailure(context, args.userId, error);
     return;
   }
   if (outcome === 'missing') {

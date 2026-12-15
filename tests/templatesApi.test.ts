@@ -4,13 +4,14 @@ import {
   createTemplate,
   deleteTemplate,
   getTemplate,
+  listAllTemplates,
   listFolders,
   listTemplates,
   removeFolder,
   renameFolder,
   requestDelivery,
   updateTemplate,
-} from '../apps/site/src/app/dashboard/[serverId]/embeds/templates/templates-api.js';
+} from '../apps/site/src/lib/templates-api.js';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -33,6 +34,31 @@ describe('templatesApi', () => {
     const result = await listTemplates('guild-1', 'cursor-0');
     expect(fetchMock).toHaveBeenCalledWith('/api/guilds/guild-1/templates?after=cursor-0', expect.objectContaining({ method: 'GET', credentials: 'same-origin' }));
     expect(result).toEqual({ ok: true, data: { items: [{ name: 'boas-vindas', buttonCount: 1, menuCount: 0, version: 1, updatedAt: '2026-01-01T00:00:00Z' }], nextCursor: 'cursor-1' } });
+  });
+
+  it('reads every page of templates until the cursor ends', async () => {
+    const item = (name: string) => ({ name, buttonCount: 0, menuCount: 0, version: 1, updatedAt: '2026-01-01T00:00:00Z' });
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { items: [item('a')], nextCursor: 'c1' }))
+      .mockResolvedValueOnce(jsonResponse(200, { items: [item('b')], nextCursor: null }));
+    const result = await listAllTemplates('guild-1');
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/guilds/guild-1/templates?after=c1', expect.anything());
+    expect(result).toEqual({ ok: true, data: [item('a'), item('b')] });
+  });
+
+  it('stops reading templates when the cursor repeats', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, { items: [], nextCursor: 'same' }));
+    const result = await listAllTemplates('guild-1');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ ok: true, data: [] });
+  });
+
+  it('returns the error of the page that failed while reading all templates', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { items: [], nextCursor: 'c1' }))
+      .mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated' }));
+    const result = await listAllTemplates('guild-1');
+    expect(result).toMatchObject({ ok: false, error: 'unauthenticated' });
   });
 
   it('gets a template detail', async () => {

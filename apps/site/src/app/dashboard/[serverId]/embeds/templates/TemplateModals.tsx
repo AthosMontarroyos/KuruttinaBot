@@ -9,7 +9,7 @@ import { ChannelSelect } from '../../../../../components/selectors/ChannelSelect
 import { SwitchField } from '../../../../../components/Switch';
 import { errorText } from '../../../../../lib/error-messages';
 import { card, outlineButton, SaveButton } from '../../../ui';
-import { requestDelivery, type TemplateErrorCode } from './templates-api';
+import { requestDelivery, type TemplateErrorCode } from '../../../../../lib/templates-api';
 
 type FolderForm = { name: string; error: string | null; submitting: boolean };
 

@@ -506,3 +506,21 @@ describe('delivery poller', () => {
     });
   });
 });
+
+describe('delivery poller shutdown', () => {
+  it('stop waits for the cycle in progress before resolving', async () => {
+    let release: (value: never[]) => void = () => undefined;
+    const claimPending = vi.fn(() => new Promise<never[]>((resolve) => { release = resolve; }));
+    const database = makeDatabase({ deliveries: { claimPending, markSent: vi.fn(), markFailed: vi.fn() } } as Partial<DeliveryDatabasePort>);
+    const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000);
+    await vi.waitFor(() => expect(claimPending).toHaveBeenCalledTimes(1));
+    let stopped = false;
+    const stopping = poller.stop().then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    release([]);
+    await stopping;
+    expect(stopped).toBe(true);
+    expect(claimPending).toHaveBeenCalledTimes(1);
+  });
+});

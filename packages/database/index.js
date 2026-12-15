@@ -35,7 +35,7 @@ function readDevGuildIds(value) {
 }
 /** @param {import('pg').PoolConfig} config @param {'development'|'production'} environment @param {(diagnostic: import('./diagnostics.js').DatabaseDiagnostic) => void} [onError] */
 export function createDatabase(config, environment, onError = () => {}) {
-  const pool = new pg.Pool({ ...config, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  const pool = new pg.Pool({ ...config, password: config.password, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
   pool.on('error', (error) => onError(databaseDiagnostic(error, 'pool', 'idle')));
   let closing = false;
   // Bound admitted work as well as connections, so an outage cannot grow the queue indefinitely.

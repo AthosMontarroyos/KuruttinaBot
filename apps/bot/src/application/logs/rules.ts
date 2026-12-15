@@ -110,6 +110,14 @@ function byAudit(options: AuditRuleOptions): LogRule {
   };
 }
 
+/** Mudança só de "Arquivado" sem entrada no audit log é o arquivamento automático do Discord: não vira log. */
+const threadUpdate: LogRule = async (candidate, context) => {
+  const archiveOnly = candidate.meta?.['archiveOnly'] === true;
+  const found = await lookup(candidate, context, 'thread_update', { target: candidate.subjectId, ...(archiveOnly ? { changed: ['archived'] } : {}) });
+  if (archiveOnly && found.state !== 'found') return { kind: 'suppress', reason: 'tópico arquivado ou desarquivado pelo próprio Discord' };
+  return entryWith(candidate, actorOf(candidate, context, found));
+};
+
 const memberLeave: LogRule = async (candidate, context) => {
   const subject = candidate.subjectId;
   if (subject !== undefined) {
@@ -324,7 +332,7 @@ export const LOG_RULES: LogRules = {
   'server.description_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['description'], consume: false }),
   'thread.create': byAudit({ kinds: 'thread_create' }),
   'thread.delete': byAudit({ kinds: 'thread_delete' }),
-  'thread.update': byAudit({ kinds: 'thread_update' }),
+  'thread.update': threadUpdate,
   'message.pin': pinChange('message_pin'),
   'message.unpin': pinChange('message_unpin'),
   'scheduled_event.create': byAudit({ kinds: 'scheduled_event_create' }),

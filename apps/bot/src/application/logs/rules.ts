@@ -110,6 +110,14 @@ function byAudit(options: AuditRuleOptions): LogRule {
   };
 }
 
+/** Mudança só de "Arquivado" sem entrada no audit log é o arquivamento automático do Discord: não vira log. */
+const threadUpdate: LogRule = async (candidate, context) => {
+  const archiveOnly = candidate.meta?.['archiveOnly'] === true;
+  const found = await lookup(candidate, context, 'thread_update', { target: candidate.subjectId, ...(archiveOnly ? { changed: ['archived'] } : {}) });
+  if (archiveOnly && found.state !== 'found') return { kind: 'suppress', reason: 'tópico arquivado ou desarquivado pelo próprio Discord' };
+  return entryWith(candidate, actorOf(candidate, context, found));
+};
+
 const memberLeave: LogRule = async (candidate, context) => {
   const subject = candidate.subjectId;
   if (subject !== undefined) {
@@ -210,23 +218,39 @@ const inviteDelete: LogRule = async (candidate, context) => {
 };
 
 /**
- * O Gateway só avisa que os webhooks de um canal mudaram. O audit log diz o que foi: a entrada mais recente entre
- * criar, alterar e apagar decide o log (e o autor). Sem entrada, ou com o audit log indisponível, fica o aviso
- * genérico de webhooks alterados, sem afirmar o que aconteceu.
+ * O Gateway só avisa que os webhooks de um canal mudaram. O audit log diz o que foi: a entrada mais recente do
+ * mesmo canal entre criar, alterar e apagar decide o log (e o autor). Entrada de outro canal não conta, nem uma sem
+ * canal conhecido. Sem entrada, ou com o audit log indisponível, fica o aviso genérico de webhooks alterados, sem
+ * afirmar o que aconteceu.
  */
 const webhookChange: LogRule = async (candidate, context) => {
+  if (candidate.channelId === undefined) return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
+  const channel = candidate.channelId;
   const kinds = [['webhook_create', 'webhook.create'], ['webhook_delete', 'webhook.delete'], ['webhook_update', 'webhook.update']] as const;
   let best: { kind: (typeof kinds)[number]; record: AuditRecord } | undefined;
   for (const kind of kinds) {
-    const found = await lookup(candidate, context, kind[0], { consume: false });
+    const found = await lookup(candidate, context, kind[0], { channel, consume: false });
     if (found.state === 'found' && (best === undefined || found.record.createdAt > best.record.createdAt)) best = { kind, record: found.record };
   }
   if (!best) return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
-  const consumed = await lookup(candidate, context, best.kind[0]);
+  const consumed = await lookup(candidate, context, best.kind[0], { channel });
   // Webhook que o bot criou para um envio do painel: o log credita quem pediu o envio, não o bot.
-  const own = best.kind[0] === 'webhook_create' && candidate.channelId !== undefined ? { kind: 'webhook_create' as const, targetId: candidate.channelId } : undefined;
+  const own = best.kind[0] === 'webhook_create' ? { kind: 'webhook_create' as const, targetId: channel } : undefined;
   return entryWith(candidate, actorOf(candidate, context, consumed, own), { key: best.kind[1] });
 };
+
+/**
+ * Fixar e desafixar: a entrada do audit log traz o canal e, como alvo, o autor da mensagem. Só vale a entrada do
+ * mesmo canal e do mesmo autor; sem canal no candidato, nenhuma entrada prova quem foi.
+ */
+function pinChange(kind: 'message_pin' | 'message_unpin'): LogRule {
+  return async (candidate, context) => {
+    if (candidate.channelId === undefined) return entryWith(candidate, candidate.actor ?? { kind: 'unknown' });
+    const authorId = typeof candidate.meta?.['authorId'] === 'string' ? candidate.meta['authorId'] : undefined;
+    const found = await lookup(candidate, context, kind, { channel: candidate.channelId, ...(authorId === undefined ? {} : { target: authorId }) });
+    return entryWith(candidate, actorOf(candidate, context, found));
+  };
+}
 
 const appAdd: LogRule = async (candidate, context) => {
   // O Discord cria o cargo do aplicativo junto: ele entra neste log em vez de virar um "cargo criado".
@@ -310,9 +334,9 @@ export const LOG_RULES: LogRules = {
   'server.description_update': byAudit({ kinds: 'guild_update', target: 'none', changed: ['description'], consume: false }),
   'thread.create': byAudit({ kinds: 'thread_create' }),
   'thread.delete': byAudit({ kinds: 'thread_delete' }),
-  'thread.update': byAudit({ kinds: 'thread_update' }),
-  'message.pin': byAudit({ kinds: 'message_pin', target: 'none' }),
-  'message.unpin': byAudit({ kinds: 'message_unpin', target: 'none' }),
+  'thread.update': threadUpdate,
+  'message.pin': pinChange('message_pin'),
+  'message.unpin': pinChange('message_unpin'),
   'scheduled_event.create': byAudit({ kinds: 'scheduled_event_create' }),
   'scheduled_event.update': byAudit({ kinds: 'scheduled_event_update' }),
   'scheduled_event.delete': byAudit({ kinds: 'scheduled_event_delete' }),

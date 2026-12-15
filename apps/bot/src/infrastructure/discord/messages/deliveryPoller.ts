@@ -1,4 +1,4 @@
-import type { Channel, Client, GuildTextBasedChannel, User } from 'discord.js';
+import { PermissionFlagsBits, type Channel, type Client, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { ACTION_VARIABLES, renderTemplate, validateWebhookIdentity, type MessageTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
@@ -39,6 +39,7 @@ const MISSING_PERMISSION = 'missing_permission';
 const SEND_FAILED = 'send_failed';
 const RENDER_FAILED = 'render_failed';
 const REQUESTER_NOT_FOUND = 'requester_not_found';
+const REQUESTER_MISSING_PERMISSION = 'requester_missing_permission';
 const INVALID_WEBHOOK = 'invalid_webhook';
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
@@ -51,6 +52,16 @@ function missingPermissionCode(error: unknown): boolean {
     'code' in error &&
     MISSING_PERMISSION_API_CODES.has((error as { code: unknown }).code as number)
   );
+}
+
+/**
+ * Quem pediu precisa ver o canal e poder falar nele: o bot não posta (nem por webhook,
+ * com nome e foto de outra pessoa) onde o próprio pedinte não poderia escrever.
+ */
+function requesterCanSend(channel: GuildTextBasedChannel, member: GuildMember): boolean {
+  const permissions = channel.permissionsFor(member);
+  const send = channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+  return permissions?.has([PermissionFlagsBits.ViewChannel, send]) ?? false;
 }
 
 /** Canal de servidor com `send`: exclui DM e grupo de DM, que não pertencem a nenhum servidor. */
@@ -68,7 +79,7 @@ export function createDeliveryPoller(
   database: DeliveryDatabasePort,
   intervalMs = 5000,
   webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send'> = createWebhookSender(client),
-): { stop(): void } {
+): { stop(): Promise<void> } {
   let stopped = false;
   let cycleRunning = false;
 
@@ -101,6 +112,19 @@ export function createDeliveryPoller(
       return;
     }
 
+    // O site só confere a permissão de painel no login; o acesso ao canal é conferido aqui, na hora do envio.
+    let member: GuildMember;
+    try {
+      member = await channel.guild.members.fetch(delivery.requestedBy);
+    } catch {
+      await fail(delivery, REQUESTER_NOT_FOUND);
+      return;
+    }
+    if (!requesterCanSend(channel, member)) {
+      await fail(delivery, REQUESTER_MISSING_PERMISSION);
+      return;
+    }
+
     // A fila é entrada não confiável: o nome e a foto do webhook são validados de novo aqui.
     const checked = delivery.webhook == null ? null : validateWebhookIdentity(delivery.webhook);
     if (checked !== null && !checked.ok) {
@@ -110,15 +134,8 @@ export function createDeliveryPoller(
     const identity = checked?.ok ? checked.value : null;
 
     let template: MessageTemplate;
-    let requester: User | undefined;
     if (delivery.content !== null) {
       // Entrega avulsa do painel: o conteúdo pedido é o template e as variáveis são do membro que pediu.
-      try {
-        requester = (await channel.guild.members.fetch(delivery.requestedBy)).user;
-      } catch {
-        await fail(delivery, REQUESTER_NOT_FOUND);
-        return;
-      }
       template = delivery.content as MessageTemplate;
     } else {
       if (delivery.templateName === null) {
@@ -136,7 +153,8 @@ export function createDeliveryPoller(
     let reply;
     try {
       // Sem usuário disparando, o bot faz esse papel, como no preview do site.
-      const values = 'guild' in channel ? actionValuesFor(channel.guild, requester ?? client.user ?? undefined) : {};
+      const requester = delivery.content !== null ? member.user : client.user ?? undefined;
+      const values = 'guild' in channel ? actionValuesFor(channel.guild, requester) : {};
       reply = toCommandReply(renderTemplate(template, ACTION_VARIABLES, values));
     } catch (error) {
       log('error', 'delivery_render_failed', {
@@ -173,8 +191,15 @@ export function createDeliveryPoller(
     }
   }
 
-  async function tick(): Promise<void> {
-    if (stopped || cycleRunning) return;
+  // O ciclo em andamento, para o desligamento esperar ele terminar antes de fechar o banco.
+  let current: Promise<void> | undefined;
+  function tick(): Promise<void> {
+    if (stopped || cycleRunning) return Promise.resolve();
+    current = cycle().finally(() => { current = undefined; });
+    return current;
+  }
+
+  async function cycle(): Promise<void> {
     cycleRunning = true;
     try {
       const pending = await database.deliveries.claimPending(10);
@@ -201,9 +226,10 @@ export function createDeliveryPoller(
   const timer = setInterval(() => { void tick(); }, intervalMs);
 
   return {
-    stop(): void {
+    async stop(): Promise<void> {
       stopped = true;
       clearInterval(timer);
+      await current;
     },
   };
 }

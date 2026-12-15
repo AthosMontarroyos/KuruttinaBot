@@ -438,9 +438,10 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       role_group_roles: { kuruttina_bot: ['SELECT'], kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
       role_groups: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       // Fila de importação de cargos pré-prontos (20261214150000_role_preset_imports.sql): o site pede, o bot só
-      // muda o andamento (UPDATE por coluna, que não aparece aqui) e não escreve nos grupos.
-      role_preset_import_items: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT'] },
-      role_preset_imports: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT'] },
+      // muda o andamento (UPDATE por coluna, que não aparece aqui) e não escreve nos grupos. Desde
+      // 20261214160000_role_preset_imports_hardening.sql o INSERT do site também é por coluna (teste próprio).
+      role_preset_import_items: { kuruttina_bot: ['SELECT'], kuruttina_site: ['SELECT'] },
+      role_preset_imports: { kuruttina_bot: ['SELECT'], kuruttina_site: ['SELECT'] },
       // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
       site_sessions: { kuruttina_site: siteWrite },
     };
@@ -1237,6 +1238,7 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
   let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
   let admin: pg.Client;
   let botSql: pg.Client;
+  let siteSql: pg.Client;
   let site: ReturnType<typeof createDatabase>;
   let bot: ReturnType<typeof createDatabase>;
   const otherGuild = '123456789012345678';
@@ -1248,7 +1250,7 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
     process.removeListener('SIGTERM', stopOnTerminate);
     const currentCluster = cluster;
     cluster = undefined;
-    await Promise.allSettled([admin?.end(), botSql?.end(), site?.close(), bot?.close()]);
+    await Promise.allSettled([admin?.end(), botSql?.end(), siteSql?.end(), site?.close(), bot?.close()]);
     await currentCluster?.stop();
   }
 
@@ -1258,6 +1260,7 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
     process.once('SIGTERM', stopOnTerminate);
     admin = new pg.Client(cluster.adminConfig);
     botSql = new pg.Client(cluster.runtimeConfig);
+    siteSql = new pg.Client(cluster.siteConfig);
     site = createDatabase(cluster.siteConfig, 'development');
     bot = createDatabase(cluster.runtimeConfig, 'development');
     try {
@@ -1267,6 +1270,7 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
       await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
       await initializeAccess(admin, 'development', ids);
       await botSql.connect();
+      await siteSql.connect();
     } catch (error) {
       await dispose();
       throw error;
@@ -1274,6 +1278,7 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
   }, 120_000);
   afterEach(async () => {
     await botSql.query('ROLLBACK').catch(() => {});
+    await siteSql.query('ROLLBACK').catch(() => {});
     for (const table of ['role_preset_imports', 'role_groups', 'role_group_categories']) {
       await admin.query(`DELETE FROM bot_private.${table} WHERE guild_id = ANY($1)`, [[ids.guildId, otherGuild]]);
     }
@@ -1440,6 +1445,111 @@ describe('importação de cargos pré-prontos (site pede, bot cria, a função f
     expect(await bot.rolePresetImports.finish(id)).toMatchObject({ ok: true, summary: { status: 'partial', created: 1, failed: 2, grouped: 1 } });
     const result = await site.rolePresetImports.get(ids.guildId, id);
     expect(result?.items.map((row) => row.error)).toEqual([null, 'interrupted', 'interrupted']);
+  });
+
+  const stale = (id: number) =>
+    admin.query("UPDATE bot_private.role_preset_imports SET started_at = now() - interval '10 minutes' WHERE id = $1", [id]);
+
+  it('o site insere só as colunas do pedido, nunca andamento, ID de cargo ou grupo', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    const denied = { code: '42501', message: expect.stringContaining('permission denied') };
+    for (const sql of [
+      `INSERT INTO bot_private.role_preset_imports (guild_id, category_key, category_name, requested_by, status)
+         VALUES ('${ids.guildId}', 'cores', 'Cores', '${ids.creatorId}', 'done')`,
+      `INSERT INTO bot_private.role_preset_imports (guild_id, category_key, category_name, requested_by, attempts)
+         VALUES ('${ids.guildId}', 'cores', 'Cores', '${ids.creatorId}', 99)`,
+      `INSERT INTO bot_private.role_preset_import_items (import_id, guild_id, position, role_key, family_key, family_name, name, color, status, discord_role_id)
+         VALUES (${id}, '${ids.guildId}', 5, 'azul-anil', 'azul', 'Azul', 'Anil', 4915330, 'created', '500000000000000007')`,
+      `INSERT INTO bot_private.role_preset_import_items (import_id, guild_id, position, role_key, family_key, family_name, name, color, grouped)
+         VALUES (${id}, '${ids.guildId}', 5, 'azul-anil', 'azul', 'Azul', 'Anil', 4915330, true)`,
+    ]) {
+      // Com app.guild_id certo, a RLS deixaria passar: a recusa vem do grant por coluna.
+      await siteSql.query('BEGIN');
+      await siteSql.query("SELECT set_config('app.guild_id', $1, true)", [ids.guildId]);
+      await expect(siteSql.query(sql), sql).rejects.toMatchObject(denied);
+      await siteSql.query('ROLLBACK');
+    }
+    const columns = await admin.query(`
+      SELECT table_name, column_name FROM information_schema.column_privileges
+       WHERE grantee = 'kuruttina_site' AND privilege_type = 'INSERT' AND table_schema = 'bot_private'
+         AND table_name IN ('role_preset_imports', 'role_preset_import_items')
+       ORDER BY table_name, column_name`);
+    expect(columns.rows).toEqual([
+      ...['color', 'family_key', 'family_name', 'guild_id', 'import_id', 'name', 'position', 'role_key']
+        .map((column_name) => ({ table_name: 'role_preset_import_items', column_name })),
+      ...['category_key', 'category_name', 'guild_id', 'requested_by']
+        .map((column_name) => ({ table_name: 'role_preset_imports', column_name })),
+    ]);
+  });
+
+  it('um pedido que para 3 vezes fecha com retry_exhausted, e os cargos já criados entram no grupo', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    for (let attempt = 2; attempt <= 3; attempt++) {
+      await stale(id);
+      await claimOne();
+    }
+    expect((await admin.query('SELECT attempts FROM bot_private.role_preset_imports WHERE id = $1', [id])).rows).toEqual([{ attempts: 3 }]);
+    await stale(id);
+    expect(await bot.rolePresetImports.claimPending()).toEqual([]);
+
+    const result = await site.rolePresetImports.get(ids.guildId, id);
+    expect(result).toMatchObject({ status: 'partial', error: 'retry_exhausted', finishedAt: expect.any(Date) });
+    expect(result?.items.map((row) => [row.key, row.status, row.grouped, row.error])).toEqual([
+      ['vermelho-vinho', 'created', true, null], ['vermelho-tomate', 'failed', false, 'retry_exhausted'], ['azul-ciano', 'failed', false, 'retry_exhausted'],
+    ]);
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([
+      expect.objectContaining({ name: 'Vermelho', roleIds: ['500000000000000001'] }),
+    ]);
+
+    // Sem nenhum cargo criado, fecha como falho e sem grupo.
+    const empty = (await request({ items: [items[2]!] })) as { ok: true; id: number };
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await claimOne();
+      await stale(empty.id);
+    }
+    expect(await bot.rolePresetImports.claimPending()).toEqual([]);
+    expect(await site.rolePresetImports.get(ids.guildId, empty.id)).toMatchObject({ status: 'failed', error: 'retry_exhausted' });
+    expect((await site.roleGroups.list(ids.guildId)).map((group) => group.name)).toEqual(['Vermelho']);
+  });
+
+  it('perder a permissão numa nova tentativa ainda põe no grupo os cargos já criados', async () => {
+    const { id } = (await request()) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    expect(await bot.rolePresetImports.markFailed(id, 'missing_permissions')).toBe(true);
+    expect(await bot.rolePresetImports.markFailed(id, 'missing_permissions')).toBe(false);
+    const result = await site.rolePresetImports.get(ids.guildId, id);
+    expect(result).toMatchObject({ status: 'partial', error: 'missing_permissions' });
+    expect(result?.items.map((row) => [row.key, row.status, row.grouped, row.error])).toEqual([
+      ['vermelho-vinho', 'created', true, null], ['vermelho-tomate', 'failed', false, 'missing_permissions'], ['azul-ciano', 'failed', false, 'missing_permissions'],
+    ]);
+    expect(await site.roleGroups.list(ids.guildId)).toEqual([
+      expect.objectContaining({ name: 'Vermelho', roleIds: ['500000000000000001'] }),
+    ]);
+  });
+
+  it('acrescenta nas posições livres do grupo, sem colidir com buracos na numeração', async () => {
+    const existing = await site.roleGroups.create({
+      guildId: ids.guildId, name: 'Vermelho', roleIds: ['600000000000000010', '600000000000000011', '600000000000000012'], actorId: ids.creatorId,
+    });
+    const groupId = (existing as { ok: true; id: number }).id;
+    // Buraco na posição 1: com a contagem antiga (2), o segundo cargo iria para a posição 2, já ocupada.
+    await admin.query("DELETE FROM bot_private.role_group_roles WHERE group_id = $1 AND role_id = '600000000000000011'", [groupId]);
+    const { id } = (await request({ items: [items[0]!, items[1]!] })) as { ok: true; id: number };
+    await claimOne();
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-vinho', '500000000000000001');
+    await bot.rolePresetImports.markItemCreated(id, 'vermelho-tomate', '500000000000000002');
+
+    expect(await bot.rolePresetImports.finish(id)).toMatchObject({ ok: true, summary: { status: 'done', grouped: 2, groupsUpdated: 1 } });
+    const positions = await admin.query('SELECT role_id, position FROM bot_private.role_group_roles WHERE group_id = $1 ORDER BY position', [groupId]);
+    expect(positions.rows).toEqual([
+      { role_id: '600000000000000010', position: 0 },
+      { role_id: '500000000000000001', position: 1 },
+      { role_id: '600000000000000012', position: 2 },
+      { role_id: '500000000000000002', position: 3 },
+    ]);
   });
 
   it('falha total (sem permissão) fecha como falho, sem grupos', async () => {
@@ -1879,6 +1989,28 @@ describe('configuração dos logs do servidor (site grava, bot só lê)', () => 
     await site.guildLogs.save({ guildId: otherGuild, eventKey: 'member.leave', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
     expect((await bot.guildLogs.list(ids.guildId)).map((row) => row.eventKey)).toEqual(['member.join', 'voice.leave']);
     expect(await bot.guildLogs.get(ids.guildId, 'member.leave')).toBeNull();
+  });
+
+  it('lista numa consulta os servidores com algum evento pedido ligado e com canal, sem dar o resto ao bot', async () => {
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'server.template_update', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    await site.guildLogs.save({ guildId: otherGuild, eventKey: 'server.template_delete', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    expect(await bot.guildLogs.enabledGuilds(['server.template_create', 'server.template_update', 'server.template_delete']))
+      .toEqual([ids.guildId, otherGuild].sort());
+    expect(await bot.guildLogs.enabledGuilds(['server.template_update'])).toEqual([ids.guildId]);
+    expect(await bot.guildLogs.enabledGuilds(['member.join'])).toEqual([]);
+    await site.guildLogs.save({ guildId: otherGuild, eventKey: 'server.template_delete', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId });
+    expect(await bot.guildLogs.enabledGuilds(['server.template_delete'])).toEqual([]);
+    await expect(site.guildLogs.enabledGuilds(['server.template_update'])).rejects.toMatchObject({ code: '42501' });
+    const definition = await admin.query(`
+      SELECT p.prosecdef AS security_definer, p.proconfig, owner.rolname AS owner
+      FROM pg_proc AS p
+      JOIN pg_namespace AS namespace ON namespace.oid = p.pronamespace
+      JOIN pg_roles AS owner ON owner.oid = p.proowner
+      WHERE namespace.nspname = 'bot_private' AND p.proname = 'guilds_with_log_events'
+    `);
+    expect(definition.rows).toEqual([{ security_definer: true, proconfig: ['search_path=pg_catalog'], owner: 'kuruttina_owner' }]);
+    const publicAccess = await admin.query("SELECT has_function_privilege('public', 'bot_private.guilds_with_log_events(text[])', 'EXECUTE') AS ok");
+    expect(publicAccess.rows[0]?.ok).toBe(false);
   });
 
   it('o banco recusa ligar sem canal e chave fora do formato', async () => {

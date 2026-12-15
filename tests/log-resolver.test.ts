@@ -410,11 +410,55 @@ describe('resolvedor de logs: servidor alterado', () => {
   });
 });
 
+describe('resolvedor de logs: tópico alterado', () => {
+  const thread = '1422623678205657170';
+  const archived = (extra: Partial<LogCandidate> = {}) => candidate('thread.update', { subjectId: thread, values: { thread: `<#${thread}>`, changes: 'Arquivado: não → sim' }, meta: { archiveOnly: true }, ...extra });
+
+  it('só "Arquivado" e nenhuma entrada no audit log: arquivamento do próprio Discord, sem log', async () => {
+    const { resolver, delivered, suppressed } = setup();
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+    expect(suppressed).toEqual(['tópico arquivado ou desarquivado pelo próprio Discord']);
+  });
+
+  it('só "Arquivado" com o audit log indisponível: também não vira log', async () => {
+    const { resolver, delivered } = setup();
+    unavailable = true;
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+  });
+
+  it('só "Arquivado" com entrada thread_update que mexeu em archived: vira log com o responsável', async () => {
+    const { resolver, delivered } = setup();
+    record('thread_update', { targetId: thread, changes: ['archived'] });
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'thread.update', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('entrada do audit log de outra mudança não conta para um arquivamento', async () => {
+    const { resolver, delivered } = setup();
+    record('thread_update', { targetId: thread, changes: ['name'] });
+    resolver.submit(archived());
+    await settle();
+    expect(delivered).toEqual([]);
+  });
+
+  it('outras mudanças continuam virando log, mesmo sem o audit log', async () => {
+    const { resolver, delivered } = setup();
+    resolver.submit(candidate('thread.update', { subjectId: thread, values: { thread: `<#${thread}>`, changes: 'Nome: a → b' } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'thread.update', actor: { kind: 'unknown' } })]);
+  });
+});
+
 describe('resolvedor de logs: webhooks', () => {
   it('a entrada mais recente do audit log decide se foi criado, alterado ou apagado', async () => {
     const { resolver, delivered } = setup();
-    record('webhook_create', { createdAt: clock - 5_000, executorId: '111' });
-    record('webhook_delete', { createdAt: clock - 100 });
+    record('webhook_create', { createdAt: clock - 5_000, executorId: '111', channelId });
+    record('webhook_delete', { createdAt: clock - 100, channelId });
     resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
     await settle();
     expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
@@ -423,10 +467,26 @@ describe('resolvedor de logs: webhooks', () => {
   it('webhook criado pelo bot para um envio do painel: credita quem pediu o envio', async () => {
     const { resolver, delivered, ownActions } = setup();
     ownActions.recorderFor(guildId, userId).note('webhook_create', channelId);
-    record('webhook_create', { createdAt: clock - 100, executorId: botId });
+    record('webhook_create', { createdAt: clock - 100, executorId: botId, channelId });
     resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
     await settle();
     expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.create', actor: { kind: 'user', id: userId } })]);
+  });
+
+  it('entrada de outro canal, ou sem canal conhecido, não explica a mudança deste canal', async () => {
+    const { resolver, delivered } = setup();
+    const otherChannel = '1422623678205657999';
+    record('webhook_create', { createdAt: clock - 2_000, executorId: '111', channelId });
+    // Mais recentes, mas de outro canal ou sem canal: não podem trocar o log nem o autor.
+    record('webhook_delete', { createdAt: clock - 100, channelId: otherChannel });
+    record('webhook_update', { createdAt: clock - 50, executorId: '222' });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    resolver.submit(candidate('webhook.update', { channelId: otherChannel, values: { channel: `<#${otherChannel}>` } }));
+    await settle();
+    expect(delivered).toEqual([
+      expect.objectContaining({ key: 'webhook.create', actor: { kind: 'user', id: '111' } }),
+      expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } }),
+    ]);
   });
 
   it('sem entrada ou sem audit log: aviso genérico, sem afirmar o que foi', async () => {
@@ -439,3 +499,27 @@ describe('resolvedor de logs: webhooks', () => {
   });
 });
 
+
+describe('resolvedor de logs: fixar mensagem', () => {
+  const otherChannel = '1422623678205657999';
+  const pin = (extra: Partial<LogCandidate> = {}) => candidate('message.pin', { channelId, meta: { authorId: member }, values: { channel: `<#${channelId}>` }, ...extra });
+
+  it('casa a entrada pelo canal e pelo autor da mensagem', async () => {
+    const { resolver, delivered } = setup();
+    record('message_pin', { channelId, targetId: member, createdAt: clock - 1_000 });
+    // Mais recentes, mas de outro canal ou de outro autor.
+    record('message_pin', { channelId: otherChannel, targetId: member, executorId: '222', createdAt: clock - 100 });
+    record('message_pin', { channelId, targetId: '333', executorId: '444', createdAt: clock - 50 });
+    resolver.submit(pin());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.pin', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('só entrada de outro canal: autor não identificado', async () => {
+    const { resolver, delivered } = setup();
+    record('message_unpin', { channelId: otherChannel, targetId: member });
+    resolver.submit(candidate('message.unpin', { channelId, meta: { authorId: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.unpin', actor: { kind: 'unknown' } })]);
+  });
+});

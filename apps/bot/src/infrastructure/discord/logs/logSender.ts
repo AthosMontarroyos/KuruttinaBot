@@ -28,9 +28,18 @@ interface ChannelQueue {
   tail: Promise<void>;
 }
 
+/**
+ * Nome seguro para reenviar: só letras, números, ponto, hífen e sublinhado, com o fim preservado (a extensão de imagem ou
+ * o `.bloqueado` decidido pelo copiador nunca é cortado).
+ */
+function safeFileName(name: string): string {
+  const clean = name.replace(/[^\w.-]+/gu, '_').replace(/^\.+/u, '');
+  return (clean.length > 80 ? clean.slice(-80) : clean) || 'arquivo';
+}
+
 /** Nome do arquivo com prefixo de spoiler: o Discord esconde a imagem até alguém clicar. */
 function spoilerFiles(files: readonly LogFile[]): AttachmentBuilder[] {
-  return files.map((file, index) => new AttachmentBuilder(Buffer.from(file.data), { name: `SPOILER_${index + 1}-${file.name.replace(/[^\w.-]+/gu, '_')}` }));
+  return files.map((file, index) => new AttachmentBuilder(Buffer.from(file.data), { name: `SPOILER_${index + 1}-${safeFileName(file.name)}` }));
 }
 
 function isGuildSendable(channel: Channel | null | undefined, guildId: string): channel is GuildTextBasedChannel {

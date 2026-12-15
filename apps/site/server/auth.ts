@@ -22,8 +22,9 @@ const botGuildsTtlMs = 15_000;
 const maxBotGuildPages = 10;
 const iconHash = /^(?:a_)?[a-f0-9]{1,64}$/u;
 // Permissões pedidas no convite: ver e escrever em canais, embeds, anexos, histórico, emojis e reações,
-// mais banir, expulsar e castigar membros (os comandos de moderação).
-const invitePermissions = [10n, 11n, 14n, 15n, 16n, 18n, 6n, 38n, 2n, 1n, 40n].reduce((bits, bit) => bits | (1n << bit), 0n);
+// mais banir, expulsar e castigar membros (os comandos de moderação) e gerenciar cargos (cargos pré-prontos e
+// auto role).
+const invitePermissions = [10n, 11n, 14n, 15n, 16n, 18n, 6n, 38n, 2n, 1n, 40n, 28n].reduce((bits, bit) => bits | (1n << bit), 0n);
 // ADMINISTRATOR (0x8) ou MANAGE_GUILD (0x20): quem pode configurar um servidor.
 const manageBits = 0x28n;
 

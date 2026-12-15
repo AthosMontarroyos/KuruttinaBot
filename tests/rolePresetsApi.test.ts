@@ -26,7 +26,7 @@ describe('role presets API', () => {
   let origin = '';
   let authorization: { status: 'unauthenticated' } | { status: 'forbidden' } | { status: 'ok'; discordId: string } = { status: 'ok', discordId: actorId };
   const database = { rolePresetImports: { create: vi.fn(), get: vi.fn(), listRecent: vi.fn() } };
-  const discord = { listRoles: vi.fn(), listReusableRoles: vi.fn() };
+  const discord = { listRoles: vi.fn(), listReusableRoles: vi.fn(), canManageRoles: vi.fn() };
 
   function send(method: string, path: string, body?: unknown, headers: Record<string, string> = { Origin: siteUrl }) {
     return fetch(`${origin}${path}`, {
@@ -40,6 +40,8 @@ describe('role presets API', () => {
     authorization = { status: 'ok', discordId: actorId };
     for (const fn of Object.values(database.rolePresetImports)) fn.mockReset();
     discord.listRoles.mockReset();
+    discord.canManageRoles.mockReset();
+    discord.canManageRoles.mockResolvedValue({ ok: true, allowed: true });
     discord.listRoles.mockResolvedValue({ ok: true, items: [role('400000000000000001', 'Moderador', null)] });
     discord.listReusableRoles.mockReset();
     discord.listReusableRoles.mockResolvedValue({ ok: true, items: [] });
@@ -73,6 +75,26 @@ describe('role presets API', () => {
     expect((await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho'] })).status).toBe(404);
     for (const fn of Object.values(database.rolePresetImports)) expect(fn).not.toHaveBeenCalled();
     expect(discord.listRoles).not.toHaveBeenCalled();
+    expect(discord.canManageRoles).not.toHaveBeenCalled();
+  });
+
+  it('só quem pode gerenciar cargos agora pede cargos; Gerenciar servidor não basta (N11)', async () => {
+    discord.canManageRoles.mockResolvedValueOnce({ ok: true, allowed: false });
+    const denied = await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho'] });
+    expect([denied.status, await denied.json()]).toEqual([403, { error: 'missing_manage_roles' }]);
+    expect(discord.canManageRoles).toHaveBeenCalledWith(guildId, actorId);
+    expect(discord.listRoles).not.toHaveBeenCalled();
+    expect(database.rolePresetImports.create).not.toHaveBeenCalled();
+
+    discord.canManageRoles.mockResolvedValueOnce({ ok: false, reason: 'bot_not_in_guild' });
+    expect((await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho'] })).status).toBe(409);
+    discord.canManageRoles.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+    expect((await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho'] })).status).toBe(503);
+    expect(database.rolePresetImports.create).not.toHaveBeenCalled();
+
+    // Acompanhar pedidos continua aberto a quem gerencia o servidor.
+    database.rolePresetImports.listRecent.mockResolvedValueOnce([]);
+    expect((await send('GET', rolesUrl)).status).toBe(200);
   });
 
   it('exige a mesma origem para pedir cargos', async () => {

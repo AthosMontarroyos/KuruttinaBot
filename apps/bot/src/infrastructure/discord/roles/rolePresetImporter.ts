@@ -37,6 +37,8 @@ const GUILD_ROLE_LIMIT = 250;
 /** Erros de API do Discord: sem permissão (50001, 50013) e limite de cargos do servidor (30005). */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
 const ROLE_LIMIT_API_CODE = 30005;
+/** Erros de API que provam que o bot não está (ou não alcança) o servidor: Unknown Guild e Missing Access. */
+const NOT_IN_GUILD_API_CODES = new Set([10004, 50001]);
 /** Motivo gravado no registro de auditoria do Discord. */
 const AUDIT_REASON = 'Cargos pré-prontos (importação pelo painel)';
 
@@ -51,12 +53,13 @@ function errorName(error: unknown): string {
 }
 
 /**
- * Cargo igual já existente (mesmo nome e cor, sem permissões, não gerenciado): é reaproveitado em vez de duplicar.
+ * Cargo igual já existente (mesmo nome e cor, sem permissões, não gerenciado e abaixo do maior cargo do bot): é
+ * reaproveitado em vez de duplicar. Um cargo acima do bot nunca entra, porque o bot não conseguiria dá-lo a ninguém.
  * Com dois ou mais iguais, nenhum é escolhido às cegas (`'repeated'`): o item falha com `repeated_role`.
  */
 function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | 'repeated' | undefined {
   const matches = guild.roles.cache.filter((role) =>
-    !taken.has(role.id) && !role.managed && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
+    !taken.has(role.id) && !role.managed && role.editable && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
   if (matches.size > 1) return 'repeated';
   return matches.first();
 }
@@ -81,7 +84,11 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
     let guild: Guild;
     try {
       guild = client.guilds.cache.get(job.guildId) ?? await client.guilds.fetch(job.guildId);
-    } catch {
+    } catch (error) {
+      // Só o Discord dizendo que o servidor não existe ou não é acessível encerra o pedido; erro de rede, 5xx ou
+      // timeout sobe e o pedido volta para a fila.
+      const code = apiCode(error);
+      if (code === undefined || !NOT_IN_GUILD_API_CODES.has(code)) throw error;
       await queue.markFailed(job.id, BOT_NOT_IN_GUILD);
       return;
     }

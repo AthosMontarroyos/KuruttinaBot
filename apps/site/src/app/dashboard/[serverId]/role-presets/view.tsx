@@ -25,6 +25,7 @@ function createError(code: RolePresetErrorCode, free: number | undefined, fallba
   return errorText(code, {
     quota: 'Já há pedidos em andamento neste servidor. Espere terminarem para pedir mais.',
     bot_not_in_guild: 'O bot não está neste servidor.',
+    missing_manage_roles: 'Só quem pode gerenciar cargos neste servidor pode criar estas cores.',
     invalid_roles: 'Alguma cor escolhida não existe mais. Recarregue a página.',
     invalid_category: fallback,
     duplicate_role: fallback,

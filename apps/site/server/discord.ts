@@ -157,6 +157,16 @@ function toEmojis(raw: unknown): GuildEmoji[] {
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
 }
 
+/** ADMINISTRATOR (0x8) ou MANAGE_ROLES (bit 28): quem pode criar e editar cargos no servidor. */
+const manageRolesBits = 0x8n | 0x10000000n;
+
+export type ManageRolesResult = { ok: true; allowed: boolean } | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' };
+
+function permissionBits(value: unknown): bigint {
+  if (typeof value !== 'string' || !/^\d{1,20}$/u.test(value)) return 0n;
+  return BigInt(value);
+}
+
 export function createDiscordBot(config: SiteConfig) {
   const cache = new Map<string, { expires: number; json: unknown }>();
 
@@ -202,7 +212,32 @@ export function createDiscordBot(config: SiteConfig) {
     return { ok: true, items: toReusableRoles(roles.json, member.json, guildId) };
   }
 
+  /**
+   * Se a pessoa pode gerenciar cargos no servidor agora: dona, ou com Administrador ou Gerenciar cargos em algum
+   * cargo dela (o @everyone conta). Lê pelo bot, não pela sessão, para valer a permissão atual.
+   * Quem não está mais no servidor não pode.
+   */
+  async function canManageRoles(guildId: string, userId: string): Promise<ManageRolesResult> {
+    if (!isDiscordSnowflake(userId)) return { ok: true, allowed: false };
+    const guild = await read(guildId, `/guilds/${guildId}`);
+    if (!guild.ok) return guild;
+    if ((guild.json as { owner_id?: unknown } | null)?.owner_id === userId) return { ok: true, allowed: true };
+    const roles = await read(guildId, `/guilds/${guildId}/roles`);
+    if (!roles.ok) return roles;
+    const member = await read(guildId, `/guilds/${guildId}/members/${userId}`);
+    // Com o servidor já lido, 403/404 aqui quer dizer que a pessoa não está nele.
+    if (!member.ok) return member.reason === 'bot_not_in_guild' ? { ok: true, allowed: false } : member;
+    const memberRoles = (member.json as { roles?: unknown } | null)?.roles;
+    const held = new Set([guildId, ...(Array.isArray(memberRoles) ? memberRoles.filter((id): id is string => typeof id === 'string') : [])]);
+    let bits = 0n;
+    for (const entry of Array.isArray(roles.json) ? (roles.json as RawRole[]) : []) {
+      if (typeof entry?.id === 'string' && held.has(entry.id)) bits |= permissionBits(entry.permissions);
+    }
+    return { ok: true, allowed: (bits & manageRolesBits) !== 0n };
+  }
+
   return {
+    canManageRoles,
     listChannels: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toChannels),
     // Categorias e canais (de texto ou de voz) vêm da mesma chamada ao Discord, que o cache compartilha.
     listCategories: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toCategories),

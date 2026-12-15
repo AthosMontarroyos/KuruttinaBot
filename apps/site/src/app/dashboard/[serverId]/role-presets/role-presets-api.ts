@@ -41,6 +41,7 @@ export type RolePresetErrorCode =
   | 'quota'
   | 'too_large'
   | 'bot_not_in_guild'
+  | 'missing_manage_roles'
   | 'unavailable'
   | 'unknown';
 
@@ -48,7 +49,7 @@ export type RolePresetResult<T> = { ok: true; data: T } | { ok: false; error: Ro
 
 const knownErrors: RolePresetErrorCode[] = [
   'unauthenticated', 'not_found', 'invalid_json', 'invalid_category', 'invalid_roles', 'duplicate_role', 'repeated_role',
-  'role_limit', 'quota', 'too_large', 'bot_not_in_guild', 'unavailable',
+  'role_limit', 'quota', 'too_large', 'bot_not_in_guild', 'missing_manage_roles', 'unavailable',
 ];
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<RolePresetResult<T>> {

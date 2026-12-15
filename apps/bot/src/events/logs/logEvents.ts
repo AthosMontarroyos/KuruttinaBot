@@ -1,5 +1,5 @@
 import {
-  AutoModerationActionType, AutoModerationRuleTriggerType, ChannelType, Events, GuildScheduledEventEntityType, GuildScheduledEventStatus, PermissionFlagsBits,
+  AutoModerationActionType, AutoModerationRuleTriggerType, ChannelType, Events, escapeMarkdown, GuildScheduledEventEntityType, GuildScheduledEventStatus, PermissionFlagsBits,
   type AnyThreadChannel, type AutoModerationRule, type Channel, type Client, type Guild, type GuildBan, type GuildChannel, type GuildEmoji, type GuildMember, type GuildScheduledEvent, type GuildSoundboardSound, type GuildTextBasedChannel, type Invite,
   type Message, type NonThreadGuildBasedChannel, type PartialGuildMember, type PartialGuildScheduledEvent, type PartialMessage, type PartialSoundboardSound, type PartialUser, type ReadonlyCollection, type Role, type Sticker, type User, type VoiceState,
 } from 'discord.js';
@@ -29,6 +29,18 @@ const CHANNEL_TYPES: Readonly<Partial<Record<ChannelType, string>>> = {
   [ChannelType.GuildMedia]: 'Mídia',
 };
 const channelType = (channel: { type: ChannelType }): string => CHANNEL_TYPES[channel.type] ?? 'Canal';
+
+/**
+ * Texto escrito por membros (nomes, descrições, local de evento) entra no embed como texto, sem virar link
+ * mascarado, título, lista ou formatação. Os embeds de command já escapam do mesmo jeito.
+ */
+const ESCAPE = { maskedLink: true, heading: true, bulletedList: true, numberedList: true } as const;
+function text(value: string): string;
+function text(value: string | null): string | null;
+function text(value: string | null | undefined): string | null | undefined;
+function text(value: string | null | undefined): string | null | undefined {
+  return typeof value === 'string' ? escapeMarkdown(value, ESCAPE) : value;
+}
 
 /** Linha "Campo: antes → depois" quando o valor mudou. */
 function change(label: string, before: unknown, after: unknown): string | undefined {
@@ -192,7 +204,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (!before.partial) {
       if (before.nickname !== after.nickname) {
         const key = before.nickname === null ? 'member.nickname_set' : after.nickname === null ? 'member.nickname_reset' : 'member.nickname_changed';
-        submit(base(key, guildId, { ...common, values: { member, ...(before.nickname ? { before: before.nickname } : {}), ...(after.nickname ? { after: after.nickname } : {}) } }));
+        submit(base(key, guildId, { ...common, values: { member, ...(before.nickname ? { before: text(before.nickname) } : {}), ...(after.nickname ? { after: text(after.nickname) } : {}) } }));
       }
       for (const role of after.roles.cache.values()) {
         if (before.roles.cache.has(role.id)) continue;
@@ -252,8 +264,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       emit('member.banner_update', { ...common, values: { member, before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) });
     }
     const changes = [
-      ...(before.username !== after.username ? [`Nome de usuário: ${before.username} → ${after.username}`] : []),
-      ...(before.globalName !== after.globalName ? [`Nome de exibição: ${before.globalName ?? 'nenhum'} → ${after.globalName ?? 'nenhum'}`] : []),
+      ...(before.username !== after.username ? [`Nome de usuário: ${text(before.username)} → ${text(after.username)}`] : []),
+      ...(before.globalName !== after.globalName ? [`Nome de exibição: ${text(before.globalName) ?? 'nenhum'} → ${text(after.globalName) ?? 'nenhum'}`] : []),
     ];
     if (changes.length > 0) emit('member.name_update', { ...common, values: { member, changes: changes.join('\n') } });
   });
@@ -262,7 +274,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   on(Events.GuildUpdate, (before: Guild, after: Guild) => {
     const guildId = after.id;
     const common = { footer: `ID do servidor: ${guildId}` };
-    if (before.name !== after.name) submit(base('server.name_update', guildId, { ...common, values: { before: before.name, after: after.name } }));
+    if (before.name !== after.name) submit(base('server.name_update', guildId, { ...common, values: { before: text(before.name), after: text(after.name) } }));
     if (before.icon !== after.icon) {
       const [was, now] = [before.iconURL(IMAGE_OPTIONS), after.iconURL(IMAGE_OPTIONS)];
       submit(base('server.icon_update', guildId, { ...common, values: { before: picture(was, 'Nenhuma'), after: picture(now, 'Nenhuma') }, images: imagesOf(was, now) }));
@@ -276,7 +288,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       submit(base('server.splash_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }));
     }
     if (before.description !== after.description) {
-      submit(base('server.description_update', guildId, { ...common, values: { before: before.description || 'Sem descrição', after: after.description || 'Sem descrição' } }));
+      submit(base('server.description_update', guildId, { ...common, values: { before: text(before.description) || 'Sem descrição', after: text(after.description) || 'Sem descrição' } }));
     }
     const changes = describeGuildSettings(before, after);
     if (changes) submit(base('server.update', guildId, { ...common, values: { changes } }));
@@ -352,6 +364,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       const text = after.partial ? 'Conteúdo indisponível' : after.content === '' ? 'Sem texto' : after.content;
       submit(base(after.pinned ? 'message.pin' : 'message.unpin', after.guildId, {
         channelId: after.channelId,
+        // O audit log de fixar traz o autor da mensagem como alvo: a regra casa por canal e autor.
+        ...(after.author ? { meta: { authorId: after.author.id } } : {}),
         values: { ...(after.author ? { author: mention(after.author.id) } : {}), channel: channelMention(after.channelId), content: text, link: `[Ir para a mensagem](${after.url})` },
         footer: `ID da mensagem: ${after.id}`,
       }));
@@ -388,7 +402,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       subjectId: thread.id,
       ...(thread.ownerId ? { actor: user(thread.ownerId) } : {}),
       ...(thread.parentId ? { channelId: thread.parentId } : {}),
-      values: { thread: channelMention(thread.id), name: thread.name, ...(thread.parentId ? { channel: channelMention(thread.parentId) } : {}), autoArchive: archiveText(thread.autoArchiveDuration) },
+      values: { thread: channelMention(thread.id), name: text(thread.name), ...(thread.parentId ? { channel: channelMention(thread.parentId) } : {}), autoArchive: archiveText(thread.autoArchiveDuration) },
       footer: `ID do tópico: ${thread.id}`,
     }));
   });
@@ -397,14 +411,14 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     submit(base('thread.delete', thread.guildId, {
       subjectId: thread.id,
       ...(thread.parentId ? { channelId: thread.parentId } : {}),
-      values: { name: thread.name ?? 'Tópico', ...(thread.parentId ? { channel: channelMention(thread.parentId) } : {}) },
+      values: { name: text(thread.name) ?? 'Tópico', ...(thread.parentId ? { channel: channelMention(thread.parentId) } : {}) },
       footer: `ID do tópico: ${thread.id}`,
     }));
   });
   on(Events.ThreadUpdate, (before: AnyThreadChannel, after: AnyThreadChannel) => {
     if (!after.guildId) return;
     const changes = [
-      change('Nome', before.name, after.name),
+      change('Nome', text(before.name), text(after.name)),
       change('Arquivado', before.archived, after.archived),
       change('Trancado', before.locked, after.locked),
       before.autoArchiveDuration === after.autoArchiveDuration ? undefined : `Arquivamento automático: ${archiveText(before.autoArchiveDuration)} → ${archiveText(after.autoArchiveDuration)}`,
@@ -421,7 +435,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
 
   // Eventos agendados do servidor
   const eventWhere = (event: GuildScheduledEvent | PartialGuildScheduledEvent): string => {
-    if (event.entityType === GuildScheduledEventEntityType.External) return event.entityMetadata?.location || 'Fora do Discord';
+    if (event.entityType === GuildScheduledEventEntityType.External) return text(event.entityMetadata?.location) || 'Fora do Discord';
     return event.channelId ? channelMention(event.channelId) : 'Indisponível';
   };
   const eventWhen = (event: GuildScheduledEvent | PartialGuildScheduledEvent): string => {
@@ -434,12 +448,12 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     return base(key, event.guildId, {
       subjectId: event.id,
       ...(actor ? { actor } : {}),
-      values: { name: event.name ?? 'Evento', where: eventWhere(event), when: eventWhen(event), ...extra },
+      values: { name: text(event.name) ?? 'Evento', where: eventWhere(event), when: eventWhen(event), ...extra },
       footer: `ID do evento: ${event.id}`,
     });
   };
   on(Events.GuildScheduledEventCreate, (event: GuildScheduledEvent) => {
-    const candidate = eventBase('scheduled_event.create', event, event.description ? { description: event.description } : {}, event.creatorId ? user(event.creatorId) : undefined);
+    const candidate = eventBase('scheduled_event.create', event, event.description ? { description: text(event.description) } : {}, event.creatorId ? user(event.creatorId) : undefined);
     if (candidate) submit(candidate);
   });
   on(Events.GuildScheduledEventDelete, (event: GuildScheduledEvent | PartialGuildScheduledEvent) => {
@@ -461,8 +475,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const changes = before === null
       ? ['Valores anteriores indisponíveis.']
       : [
-        change('Nome', before.name, after.name),
-        change('Descrição', before.description ?? null, after.description ?? null),
+        change('Nome', text(before.name), text(after.name)),
+        change('Descrição', text(before.description ?? null), text(after.description ?? null)),
         before.scheduledStartTimestamp !== after.scheduledStartTimestamp ? `Início: ${before.scheduledStartTimestamp ? absolute(before.scheduledStartTimestamp) : 'nenhum'} → ${after.scheduledStartTimestamp ? absolute(after.scheduledStartTimestamp) : 'nenhum'}` : undefined,
         before.scheduledEndTimestamp !== after.scheduledEndTimestamp ? `Fim: ${before.scheduledEndTimestamp ? absolute(before.scheduledEndTimestamp) : 'nenhum'} → ${after.scheduledEndTimestamp ? absolute(after.scheduledEndTimestamp) : 'nenhum'}` : undefined,
         change('Onde', eventWhere(before), eventWhere(after)),
@@ -487,7 +501,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   const ruleCandidate = (key: LogCandidate['key'], rule: AutoModerationRule, extra: Record<string, string> = {}, actor?: LogActor): LogCandidate => base(key, rule.guild.id, {
     subjectId: rule.id,
     ...(actor ? { actor } : {}),
-    values: { name: rule.name, trigger: TRIGGERS[rule.triggerType] ?? 'Outro', state: rule.enabled ? 'ligada' : 'desligada', actions: actionsText(rule), ...extra },
+    values: { name: text(rule.name), trigger: TRIGGERS[rule.triggerType] ?? 'Outro', state: rule.enabled ? 'ligada' : 'desligada', actions: actionsText(rule), ...extra },
     footer: `ID da regra: ${rule.id}`,
   });
   on(Events.AutoModerationRuleCreate, (rule: AutoModerationRule) => submit(ruleCandidate('automod.create', rule, {}, rule.creatorId ? user(rule.creatorId) : undefined)));
@@ -496,7 +510,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const changes = before === null
       ? ['Valores anteriores indisponíveis.']
       : [
-        change('Nome', before.name, after.name),
+        change('Nome', text(before.name), text(after.name)),
         change('Estado', before.enabled ? 'ligada' : 'desligada', after.enabled ? 'ligada' : 'desligada'),
         change('Ações', actionsText(before), actionsText(after)),
         JSON.stringify(before.triggerMetadata) === JSON.stringify(after.triggerMetadata) ? undefined : 'Critérios da regra (palavras, limites ou listas) foram alterados.',
@@ -528,17 +542,17 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
         const link = (code: string): string => `https://discord.new/${code}`;
         const footer = `ID do servidor: ${guild.id}`;
         if (!was && now) {
-          submit(base('server.template_create', guild.id, { actor: user(now.creatorId), values: { name: now.name, link: link(now.code), description: now.description || 'Sem descrição', creator: mention(now.creatorId) }, footer }));
+          submit(base('server.template_create', guild.id, { actor: user(now.creatorId), values: { name: text(now.name), link: link(now.code), description: text(now.description) || 'Sem descrição', creator: mention(now.creatorId) }, footer }));
         } else if (was && !now) {
-          submit(base('server.template_delete', guild.id, { values: { name: was.name, link: link(was.code) }, footer }));
+          submit(base('server.template_delete', guild.id, { values: { name: text(was.name), link: link(was.code) }, footer }));
         } else if (was && now) {
           const changes = [
-            change('Nome', was.name, now.name),
-            change('Descrição', was.description, now.description),
+            change('Nome', text(was.name), text(now.name)),
+            change('Descrição', text(was.description), text(now.description)),
             was.code !== now.code ? 'Foi substituído por um modelo novo (link diferente).' : undefined,
             was.updatedAt !== now.updatedAt && was.name === now.name && was.description === now.description && was.code === now.code ? 'Sincronizado com a estrutura atual do servidor.' : undefined,
           ].filter((line): line is string => line !== undefined);
-          if (changes.length > 0) submit(base('server.template_update', guild.id, { values: { name: now.name, link: link(now.code), changes: changes.join('\n') }, footer }));
+          if (changes.length > 0) submit(base('server.template_update', guild.id, { values: { name: text(now.name), link: link(now.code), changes: changes.join('\n') }, footer }));
         }
       } catch {
         // Sem permissão ou falha da API: tenta de novo na próxima leitura.
@@ -599,21 +613,21 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Canais
-  const parentName = (channel: GuildChannel | NonThreadGuildBasedChannel): string => ('parent' in channel && channel.parent ? channel.parent.name : '');
+  const parentName = (channel: GuildChannel | NonThreadGuildBasedChannel): string => ('parent' in channel && channel.parent ? text(channel.parent.name) : '');
   on(Events.ChannelCreate, (channel: GuildChannel) => {
-    submit(base('channel.create', channel.guildId, { channelId: channel.id, values: { channel: channelMention(channel.id), name: channel.name, type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
+    submit(base('channel.create', channel.guildId, { channelId: channel.id, values: { channel: channelMention(channel.id), name: text(channel.name), type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
   });
   on(Events.ChannelDelete, (channel: Channel) => {
     if (channel.isDMBased() || channel.isThread()) return;
-    submit(base('channel.delete', channel.guildId, { channelId: channel.id, values: { name: channel.name, type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
+    submit(base('channel.delete', channel.guildId, { channelId: channel.id, values: { name: text(channel.name), type: channelType(channel), parent: parentName(channel) }, footer: `ID do canal: ${channel.id}` }));
   });
   on(Events.ChannelUpdate, (before: Channel, after: Channel) => {
     if (before.isDMBased() || after.isDMBased() || before.isThread() || after.isThread()) return;
     const guildId = after.guildId;
-    const text = before.isTextBased() && after.isTextBased() && 'topic' in before && 'topic' in after;
+    const hasTopic = before.isTextBased() && after.isTextBased() && 'topic' in before && 'topic' in after;
     const lines = present([
-      change('Nome', before.name, after.name),
-      text ? change('Tópico', before.topic, after.topic) : undefined,
+      change('Nome', text(before.name), text(after.name)),
+      hasTopic ? change('Tópico', text(before.topic), text(after.topic)) : undefined,
       'nsfw' in before && 'nsfw' in after ? change('Conteúdo sensível', before.nsfw, after.nsfw) : undefined,
       'rateLimitPerUser' in before && 'rateLimitPerUser' in after ? change('Modo lento (s)', before.rateLimitPerUser, after.rateLimitPerUser) : undefined,
       'bitrate' in before && 'bitrate' in after ? change('Taxa de bits', before.bitrate, after.bitrate) : undefined,
@@ -639,7 +653,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Cargos
-  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: role.name, color: hex(role.color) });
+  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: text(role.name), color: hex(role.color) });
   const roleMeta = (role: Role): Record<string, unknown> => ({ managed: role.managed, ...(role.tags?.botId ? { botId: role.tags.botId } : {}) });
   on(Events.GuildRoleCreate, (role: Role) => {
     submit(base('role.create', role.guild.id, { roleId: role.id, values: roleValues(role), meta: roleMeta(role), footer: `ID do cargo: ${role.id}`, ...(role.tags?.botId ? { subjectId: role.tags.botId } : {}) }));
@@ -649,7 +663,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
   on(Events.GuildRoleUpdate, (before: Role, after: Role) => {
     const lines = [
-      ...present([change('Nome', before.name, after.name), before.color !== after.color ? `Cor: ${hex(before.color)} → ${hex(after.color)}` : undefined,
+      ...present([change('Nome', text(before.name), text(after.name)), before.color !== after.color ? `Cor: ${hex(before.color)} → ${hex(after.color)}` : undefined,
         change('Separado na lista', before.hoist, after.hoist), change('Mencionável', before.mentionable, after.mentionable)]),
       ...rolePermissionChanges(before.permissions.bitfield, after.permissions.bitfield),
     ];
@@ -659,42 +673,42 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
 
   // Servidor: emojis, figurinhas, efeitos sonoros e convites
   on(Events.GuildEmojiCreate, (emoji: GuildEmoji) => {
-    submit(base('emoji.create', emoji.guild.id, { subjectId: emoji.id, values: { name: emoji.name ?? '', emoji: emoji.toString() }, footer: `ID do emoji: ${emoji.id}` }));
+    submit(base('emoji.create', emoji.guild.id, { subjectId: emoji.id, values: { name: text(emoji.name) ?? '', emoji: emoji.toString() }, footer: `ID do emoji: ${emoji.id}` }));
   });
   on(Events.GuildEmojiDelete, (emoji: GuildEmoji) => {
-    submit(base('emoji.delete', emoji.guild.id, { subjectId: emoji.id, values: { name: emoji.name ?? '' }, footer: `ID do emoji: ${emoji.id}` }));
+    submit(base('emoji.delete', emoji.guild.id, { subjectId: emoji.id, values: { name: text(emoji.name) ?? '' }, footer: `ID do emoji: ${emoji.id}` }));
   });
   on(Events.GuildEmojiUpdate, (before: GuildEmoji, after: GuildEmoji) => {
     if (before.name === after.name) return;
-    submit(base('emoji.update', after.guild.id, { subjectId: after.id, values: { emoji: after.toString(), before: before.name ?? '', after: after.name ?? '' }, footer: `ID do emoji: ${after.id}` }));
+    submit(base('emoji.update', after.guild.id, { subjectId: after.id, values: { emoji: after.toString(), before: text(before.name) ?? '', after: text(after.name) ?? '' }, footer: `ID do emoji: ${after.id}` }));
   });
   on(Events.GuildStickerCreate, (sticker: Sticker) => {
     if (!sticker.guildId) return;
-    submit(base('sticker.create', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
+    submit(base('sticker.create', sticker.guildId, { subjectId: sticker.id, values: { name: text(sticker.name) }, footer: `ID da figurinha: ${sticker.id}` }));
   });
   on(Events.GuildStickerUpdate, (before: Sticker, after: Sticker) => {
     if (!after.guildId) return;
     // O Discord guarda o emoji relacionado da figurinha como o nome dele (`tags`).
     const related = (sticker: Sticker): string | undefined => (sticker.tags ? `:${sticker.tags}:` : undefined);
-    const lines = present([change('Nome', before.name, after.name), change('Emoji relacionado', related(before), related(after)), change('Descrição', before.description, after.description)]);
+    const lines = present([change('Nome', text(before.name), text(after.name)), change('Emoji relacionado', related(before), related(after)), change('Descrição', text(before.description), text(after.description))]);
     if (lines.length === 0) return;
-    submit(base('sticker.update', after.guildId, { subjectId: after.id, values: { name: after.name, changes: lines.join('\n') }, footer: `ID da figurinha: ${after.id}` }));
+    submit(base('sticker.update', after.guildId, { subjectId: after.id, values: { name: text(after.name), changes: lines.join('\n') }, footer: `ID da figurinha: ${after.id}` }));
   });
   on(Events.GuildStickerDelete, (sticker: Sticker) => {
     if (!sticker.guildId) return;
-    submit(base('sticker.delete', sticker.guildId, { subjectId: sticker.id, values: { name: sticker.name }, footer: `ID da figurinha: ${sticker.id}` }));
+    submit(base('sticker.delete', sticker.guildId, { subjectId: sticker.id, values: { name: text(sticker.name) }, footer: `ID da figurinha: ${sticker.id}` }));
   });
   on(Events.GuildSoundboardSoundCreate, (sound: GuildSoundboardSound) => {
-    submit(base('soundboard.create', sound.guildId, { subjectId: sound.soundId, ...(sound.user ? { actor: user(sound.user.id) } : {}), values: { name: sound.name, ...(sound.emoji ? { emoji: sound.emoji.toString() } : {}) }, footer: `ID do efeito: ${sound.soundId}` }));
+    submit(base('soundboard.create', sound.guildId, { subjectId: sound.soundId, ...(sound.user ? { actor: user(sound.user.id) } : {}), values: { name: text(sound.name), ...(sound.emoji ? { emoji: sound.emoji.toString() } : {}) }, footer: `ID do efeito: ${sound.soundId}` }));
   });
   on(Events.GuildSoundboardSoundDelete, (sound: GuildSoundboardSound | PartialSoundboardSound) => {
     if (!sound.guildId) return;
-    submit(base('soundboard.delete', sound.guildId, { subjectId: sound.soundId, values: { name: sound.name ?? 'indisponível' }, footer: `ID do efeito: ${sound.soundId}` }));
+    submit(base('soundboard.delete', sound.guildId, { subjectId: sound.soundId, values: { name: text(sound.name) ?? 'indisponível' }, footer: `ID do efeito: ${sound.soundId}` }));
   });
   on(Events.GuildSoundboardSoundUpdate, (before: GuildSoundboardSound | null, after: GuildSoundboardSound) => {
-    const lines = present([change('Nome', before?.name, after.name), change('Volume', before?.volume, after.volume), change('Emoji', before?.emoji?.toString(), after.emoji?.toString())]);
+    const lines = present([change('Nome', text(before?.name), text(after.name)), change('Volume', before?.volume, after.volume), change('Emoji', before?.emoji?.toString(), after.emoji?.toString())]);
     if (lines.length === 0) return;
-    submit(base('soundboard.update', after.guildId, { subjectId: after.soundId, values: { name: after.name, changes: lines.join('\n') }, footer: `ID do efeito: ${after.soundId}` }));
+    submit(base('soundboard.update', after.guildId, { subjectId: after.soundId, values: { name: text(after.name), changes: lines.join('\n') }, footer: `ID do efeito: ${after.soundId}` }));
   });
   on(Events.InviteCreate, (invite: Invite) => {
     const guildId = invite.guild?.id;

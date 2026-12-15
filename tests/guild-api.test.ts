@@ -136,6 +136,44 @@ describe('discord bot reads', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('checks Manage Roles from the current owner, @everyone and the member roles', async () => {
+    const owner = '700000000000000001';
+    const member = '700000000000000002';
+    const roles = [
+      { id: guildId, name: '@everyone', permissions: '1024' },
+      { id: '400000000000000001', name: 'Cargos', permissions: String(0x10000000) },
+      { id: '400000000000000003', name: 'Admin', permissions: '8' },
+      { id: '400000000000000004', name: 'Moderador', permissions: '2' },
+    ];
+    const answer = (memberRoles: string[] | null) => (url: string) => {
+      if (url.endsWith(`/guilds/${guildId}`)) return Promise.resolve(jsonResponse(200, { id: guildId, owner_id: owner }));
+      if (url.endsWith('/roles')) return Promise.resolve(jsonResponse(200, roles));
+      return Promise.resolve(memberRoles === null ? jsonResponse(404, { code: 10007 }) : jsonResponse(200, { roles: memberRoles }));
+    };
+    const check = async (memberRoles: string[] | null, userId = member) => {
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(answer(memberRoles));
+      return createDiscordBot(readSiteConfig(environment)).canManageRoles(guildId, userId);
+    };
+    expect(await check([], owner)).toEqual({ ok: true, allowed: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await check(['400000000000000001'])).toEqual({ ok: true, allowed: true });
+    expect(fetchMock).toHaveBeenCalledWith(`https://discord.com/api/v10/guilds/${guildId}/members/${member}`, expect.objectContaining({ headers: { Authorization: 'Bot secret-bot-token' } }));
+    expect(await check(['400000000000000003'])).toEqual({ ok: true, allowed: true });
+    // Só Gerenciar servidor ou expulsar (aqui, o bit 2) não bastam.
+    expect(await check(['400000000000000004'])).toEqual({ ok: true, allowed: false });
+    expect(await check([])).toEqual({ ok: true, allowed: false });
+    expect(await check(null)).toEqual({ ok: true, allowed: false });
+    expect(await check([], 'not-a-snowflake')).toEqual({ ok: true, allowed: false });
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(jsonResponse(403, { code: 50001 }));
+    expect(await createDiscordBot(readSiteConfig(environment)).canManageRoles(guildId, member)).toEqual({ ok: false, reason: 'bot_not_in_guild' });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(jsonResponse(500, {}));
+    expect(await createDiscordBot(readSiteConfig(environment)).canManageRoles(guildId, member)).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
   it('is unavailable without a token and does not call Discord', async () => {
     const { DISCORD_BOT_TOKEN: _removed, ...withoutToken } = environment;
     const discord = createDiscordBot(readSiteConfig(withoutToken));

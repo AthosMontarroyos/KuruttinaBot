@@ -62,7 +62,7 @@ export const command = {
           botMissing: 'Preciso destas permissões para adicionar o emoji: **{permissions}**.',
         },
       },
-      execute: createEmojiAddExecutor('guild'),
+      execute: createEmojiAddExecutor(),
     },
     {
       path: ['info'],

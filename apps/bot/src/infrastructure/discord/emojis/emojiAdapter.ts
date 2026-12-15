@@ -32,23 +32,13 @@ function mapCreateFailure(error: unknown): EmojiImportError {
   return emojiError('create_failed', 'O Discord recusou a criação do emoji.');
 }
 
-const applicationClosed = 'Application Emojis do bot de produção entram pelo workflow manual no GitHub.';
-
 export function createDiscordEmojiAdapter(client: Client): EmojiCreationPort {
   return {
-    countApplicationEmojis(): Promise<number> {
-      return Promise.reject(emojiError('destination_unavailable', applicationClosed));
-    },
-
     async create(
       destination: EmojiDestination,
       name: string,
       image: PreparedEmojiImage,
     ): Promise<CreatedEmoji> {
-      if (destination.kind === 'application') {
-        throw emojiError('destination_unavailable', applicationClosed);
-      }
-
       const attachment = toDataUri(image);
 
       let guild: Guild;

@@ -13,7 +13,6 @@ import type { CommandContext } from '#bot/command-system/types.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
 /** Destination of one import operation; the executor resolves it from trusted context. */
-export type EmojiAddTarget = 'application' | 'guild';
 
 /** Declaração idêntica das três entradas nas duas operações de importação. */
 export function addEmojiAddOptions(
@@ -73,9 +72,8 @@ const importErrorEmoji = {
  *
  * Slash e prefixo só diferem na leitura das entradas; autorização, fila,
  * limites e erros são resolvidos fora, pelo dispatcher e pelo núcleo.
- * O destino `application` não cria emoji de produção: o adapter o recusa.
  */
-export function createEmojiAddExecutor(target: EmojiAddTarget): (context: CommandContext) => Promise<void> {
+export function createEmojiAddExecutor(): (context: CommandContext) => Promise<void> {
   return async (context: CommandContext): Promise<void> => {
     // Reconhece a interação antes de qualquer download ou processamento.
     await context.acknowledge();
@@ -88,7 +86,7 @@ export function createEmojiAddExecutor(target: EmojiAddTarget): (context: Comman
     let request: EmojiImportRequest;
     try {
       const inputs = parseEmojiAddInputs(context);
-      const destination = destinationOf(target, context);
+      const destination = destinationOf(context);
       if (destination === undefined) {
         await replyWithEmoji(context, 'guild', noGuildMessage);
         return;
@@ -103,10 +101,10 @@ export function createEmojiAddExecutor(target: EmojiAddTarget): (context: Comman
 
     try {
       const { created } = await service.importEmoji(request);
-      await context.reply(await successMessage(context, target, created.name));
+      await context.reply(await successMessage(context, created.name));
     } catch (error: unknown) {
       if (!(error instanceof EmojiImportError)) throw error;
-      log('warn', 'emoji_import_failed', { destination: target, code: error.code });
+      log('warn', 'emoji_import_failed', { destination: 'guild', code: error.code });
       await replyWithEmoji(context, importErrorEmoji[error.code], error.message);
     }
   };
@@ -170,10 +168,7 @@ function attachmentSource(attachment: EmojiAttachment): EmojiSource {
 }
 
 /** O destino vem do contexto confiável da execução, nunca de argumentos do autor. */
-function destinationOf(target: EmojiAddTarget, context: CommandContext): EmojiDestination | undefined {
-  if (target === 'application') {
-    return { kind: 'application', actorUserId: context.userId, guildId: context.guildId };
-  }
+function destinationOf(context: CommandContext): EmojiDestination | undefined {
   if (context.guildId === undefined) return undefined;
   return { kind: 'guild', guildId: context.guildId };
 }
@@ -182,13 +177,7 @@ async function replyWithEmoji(context: CommandContext, emojiName: string, text: 
   await context.reply(withEmojis(await context.emoji(emojiName), text));
 }
 
-async function successMessage(context: CommandContext, target: EmojiAddTarget, name: string): Promise<string> {
-  const [opening, closing] = await Promise.all([
-    context.emoji(target === 'application' ? 'developer' : 'add'),
-    context.emoji('sucess'),
-  ]);
-  const text = target === 'application'
-    ? `Pronto. O emoji **${name}** agora está nos Application Emojis do bot de produção.`
-    : `Pronto. O emoji **${name}** agora está neste servidor.`;
-  return withEmojis(opening, text, closing);
+async function successMessage(context: CommandContext, name: string): Promise<string> {
+  const [opening, closing] = await Promise.all([context.emoji('add'), context.emoji('sucess')]);
+  return withEmojis(opening, `Pronto. O emoji **${name}** agora está neste servidor.`, closing);
 }

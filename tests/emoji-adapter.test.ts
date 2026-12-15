@@ -48,19 +48,6 @@ async function expectErrorCode(promise: Promise<unknown>, code: string): Promise
 }
 
 describe('adapter Discord de emojis', () => {
-  it('recusa Application Emojis sem usar o client conectado', async () => {
-    const fake = fakeClient({ withoutApplication: true });
-    const adapter = createDiscordEmojiAdapter(fake.client);
-
-    await expectErrorCode(adapter.countApplicationEmojis(), 'destination_unavailable');
-    const error = await adapter.create({ kind: 'application' }, 'festinha', IMAGE).catch((caught: unknown) => caught);
-
-    expect(error).toMatchObject({ code: 'destination_unavailable' });
-    expect((error as Error).message).not.toMatch(/token/iu);
-    expect(fake.appEmojis.fetch).not.toHaveBeenCalled();
-    expect(fake.appEmojis.create).not.toHaveBeenCalled();
-  });
-
   it('cria emoji em servidor buscando a guild no Discord', async () => {
     const fake = fakeClient();
     const adapter = createDiscordEmojiAdapter(fake.client);

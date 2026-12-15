@@ -6,6 +6,7 @@ import { useGuildId } from '../../lib/guild-context';
 import { EmojiPicker, type EmojiValue } from '../selectors/EmojiPicker';
 import { buttonStyles } from './ComponentsPreview';
 import { LIMITS, record, text } from './message-model';
+import { useDismiss } from '../../lib/dismiss';
 
 type Button = Record<string, unknown>;
 type ButtonStyle = 'primary' | 'secondary' | 'success' | 'danger' | 'link';
@@ -196,14 +197,7 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
   const urlInvalid = isLink && url !== '' && !isHttps(url);
   const styleValue = STYLE_OPTIONS.some((option) => option.style === style) ? style : 'secondary';
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (wrapperRef.current !== null && event.target instanceof Node && !wrapperRef.current.contains(event.target)) onOpenChange(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open, onOpenChange]);
+  useDismiss(open, wrapperRef, () => onOpenChange(false));
 
   return (
     <div

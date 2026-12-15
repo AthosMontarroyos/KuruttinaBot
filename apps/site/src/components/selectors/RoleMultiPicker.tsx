@@ -6,6 +6,7 @@ import { guildListProblem } from './ResourceSelect';
 import { RoleMark } from './RoleMark';
 import { listAssignableRoles } from './RoleSelect';
 import { ErrorMessage } from '../ErrorMessage';
+import { useDismiss } from '../../lib/dismiss';
 
 type RoleMultiPickerProps = {
   /** Servidor cujos cargos são listados. */
@@ -91,24 +92,18 @@ function RoleMultiPicker({ guildId, value, onChange, anchor, onClose, label = 'C
     };
   }, [anchor, picking, value.length]);
 
+  useDismiss(true, (target) => panel.current?.contains(target) === true || anchor.contains(target), onClose);
+
   // Captura antes do Esc do modal: fecha só o painel.
   useEffect(() => {
-    function closeOnOutside(event: MouseEvent) {
-      const target = event.target as Node;
-      if (!panel.current?.contains(target) && !anchor.contains(target)) onClose();
-    }
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       onClose();
       (anchor.querySelector<HTMLElement>('button') ?? anchor).focus();
     }
-    document.addEventListener('mousedown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', closeOnOutside);
-      document.removeEventListener('keydown', closeOnEscape, true);
-    };
+    return () => document.removeEventListener('keydown', closeOnEscape, true);
   }, [anchor, onClose]);
 
   const roles = state.status === 'ready' ? state.roles : [];

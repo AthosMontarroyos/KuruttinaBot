@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { CheckIcon, ChevronDownIcon } from '../icons';
 import { topicBackground, topicVisual } from './topic-visuals';
+import { useDismiss } from '../../lib/dismiss';
 
 type TopicOption = { id: string; label: string; count: number };
 
@@ -46,21 +47,7 @@ function TopicFilter({ options, value, onChange }: TopicFilterProps) {
   const root = useRef<HTMLDivElement>(null);
   const current = options.find((option) => option.id === value) ?? options[0];
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointer = (event: PointerEvent): void => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(open, root, () => setOpen(false), { escape: true });
 
   if (!current) return null;
   const { token, Icon } = topicVisual(current.id);

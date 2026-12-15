@@ -741,7 +741,9 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Cargos
-  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: text(role.name), color: hex(role.color) });
+  // Cor principal do cargo; `Role.color` está obsoleto no discord.js 14.27 em favor de `colors`.
+  const roleColor = (role: Role): number => role.colors.primaryColor;
+  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: text(role.name), color: hex(roleColor(role)) });
   const roleMeta = (role: Role): Record<string, unknown> => ({ managed: role.managed, ...(role.tags?.botId ? { botId: role.tags.botId } : {}) });
   on(Events.GuildRoleCreate, (role: Role) => {
     submit(base('role.create', role.guild.id, { roleId: role.id, values: roleValues(role), meta: roleMeta(role), footer: `ID do cargo: ${role.id}`, ...(role.tags?.botId ? { subjectId: role.tags.botId } : {}) }));
@@ -751,7 +753,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
   on(Events.GuildRoleUpdate, (before: Role, after: Role) => {
     const lines = [
-      ...present([change('Nome', text(before.name), text(after.name)), before.color !== after.color ? `Cor: ${hex(before.color)} → ${hex(after.color)}` : undefined,
+      ...present([change('Nome', text(before.name), text(after.name)), roleColor(before) !== roleColor(after) ? `Cor: ${hex(roleColor(before))} → ${hex(roleColor(after))}` : undefined,
         change('Separado na lista', before.hoist, after.hoist), change('Mencionável', before.mentionable, after.mentionable)]),
       ...rolePermissionChanges(before.permissions.bitfield, after.permissions.bitfield),
     ];

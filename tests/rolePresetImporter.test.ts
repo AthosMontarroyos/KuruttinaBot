@@ -22,8 +22,8 @@ function makeQueue(job: { id: number; guildId: string; items: typeof items } | n
   return { queue, database: { rolePresetImports: queue } as RolePresetImportPort };
 }
 
-type FakeRole = { id: string; name: string; color: number; managed: boolean; editable: boolean; permissions: { bitfield: bigint } };
-const role = (id: string, overrides: Partial<FakeRole> = {}): FakeRole => ({ id, name: `cargo-${id}`, color: 1, managed: false, editable: true, permissions: { bitfield: 0n }, ...overrides });
+type FakeRole = { id: string; name: string; colors: { primaryColor: number }; managed: boolean; editable: boolean; permissions: { bitfield: bigint } };
+const role = (id: string, overrides: Partial<FakeRole> = {}): FakeRole => ({ id, name: `cargo-${id}`, colors: { primaryColor: 1 }, managed: false, editable: true, permissions: { bitfield: 0n }, ...overrides });
 
 function makeGuild(options: { existing?: FakeRole[]; manageRoles?: boolean; create?: ReturnType<typeof vi.fn>; me?: boolean } = {}) {
   const existing = options.existing ?? [];
@@ -67,9 +67,9 @@ describe('role preset importer', () => {
     const { guild, create } = makeGuild();
     await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalledWith(7));
     expect(create.mock.calls.map(([payload]) => payload)).toEqual([
-      expect.objectContaining({ name: 'Vinho', color: 0x722f37, permissions: [], hoist: false, mentionable: false }),
-      expect.objectContaining({ name: 'Tomate', color: 0xff6347 }),
-      expect.objectContaining({ name: 'Ciano', color: 0x00ffff }),
+      expect.objectContaining({ name: 'Vinho', colors: { primaryColor: 0x722f37 }, permissions: [], hoist: false, mentionable: false }),
+      expect.objectContaining({ name: 'Tomate', colors: { primaryColor: 0xff6347 } }),
+      expect.objectContaining({ name: 'Ciano', colors: { primaryColor: 0x00ffff } }),
     ]);
     expect(queue.markItemCreated.mock.calls).toEqual([
       [7, 'vermelho-vinho', '500000000000000001'], [7, 'vermelho-tomate', '500000000000000002'], [7, 'azul-ciano', '500000000000000003'],
@@ -79,7 +79,7 @@ describe('role preset importer', () => {
 
   it('reuses an identical role that already exists instead of duplicating it', async () => {
     const { queue, database } = makeQueue();
-    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', color: 0x722f37 }), role('400000000000000008', { name: 'Tomate', color: 0xff6347, managed: true })] });
+    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', colors: { primaryColor: 0x722f37 } }), role('400000000000000008', { name: 'Tomate', colors: { primaryColor: 0xff6347 }, managed: true })] });
     await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalled());
     expect(queue.markItemCreated).toHaveBeenCalledWith(7, 'vermelho-vinho', '400000000000000009');
     // O cargo gerenciado (de integração) nunca é reaproveitado; um cargo com permissões também não.
@@ -89,8 +89,8 @@ describe('role preset importer', () => {
   it('reuses none of two or more identical roles and fails only that color', async () => {
     const { queue, database } = makeQueue();
     const { guild, create } = makeGuild({ existing: [
-      role('400000000000000009', { name: 'Vinho', color: 0x722f37 }),
-      role('400000000000000010', { name: 'Vinho', color: 0x722f37 }),
+      role('400000000000000009', { name: 'Vinho', colors: { primaryColor: 0x722f37 } }),
+      role('400000000000000010', { name: 'Vinho', colors: { primaryColor: 0x722f37 } }),
     ] });
     await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalled());
     expect(queue.markItemFailed.mock.calls).toEqual([[7, 'vermelho-vinho', 'repeated_role']]);
@@ -100,7 +100,7 @@ describe('role preset importer', () => {
 
   it('does not reuse an identical role above the bot, which it could never give to anyone', async () => {
     const { queue, database } = makeQueue();
-    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', color: 0x722f37, editable: false })] });
+    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', colors: { primaryColor: 0x722f37 }, editable: false })] });
     await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalled());
     expect(create.mock.calls.map(([payload]) => payload.name)).toEqual(['Vinho', 'Tomate', 'Ciano']);
     expect(queue.markItemCreated).not.toHaveBeenCalledWith(7, 'vermelho-vinho', '400000000000000009');
@@ -108,7 +108,7 @@ describe('role preset importer', () => {
 
   it('does not reuse a role that has permissions', async () => {
     const { queue, database } = makeQueue();
-    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', color: 0x722f37, permissions: { bitfield: 8n } })] });
+    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', colors: { primaryColor: 0x722f37 }, permissions: { bitfield: 8n } })] });
     await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalled());
     expect(create).toHaveBeenCalledTimes(3);
   });

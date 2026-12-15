@@ -11,6 +11,7 @@ import { createLogsApi } from './logs.js';
 import { createMemberEventsApi } from './member-events.js';
 import { createAutoRoleApi } from './auto-role.js';
 import { createGuildApi } from './guild.js';
+import { createManagerCheck } from './guild-access.js';
 import { createTemplatesApi } from './templates.js';
 import type { readSiteConfig } from './config.js';
 import { beginRequest, isDashboardServerPath, sendUnavailable } from './http-utils.js';
@@ -108,6 +109,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     : config.sessionFile ? fileSessionStore(config.sessionFile) : memorySessionStore;
   const auth = await createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()), sessionStore);
   const discord = createDiscordBot(config);
+  const rejectRevokedManager = createManagerCheck(config, auth, discord);
   const templatesApi = createTemplatesApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
@@ -134,6 +136,12 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-cache');
     if (auth.handle(req, res, path, search)) return;
+    try {
+      if (await rejectRevokedManager(req, res, path)) return;
+    } catch (error: unknown) {
+      sendUnavailable(res, error);
+      return;
+    }
     if (templatesApi.handle(req, res, path, search)) return;
     if (guildApi.handle(req, res, path)) return;
     if (roleGroupsApi.handle(req, res, path)) return;

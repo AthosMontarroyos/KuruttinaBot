@@ -18,9 +18,15 @@ services:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
       LOG_FILES_DIR: /var/lib/kuruttina/log-files
-    # Anexos guardados por 24 h para o log de mensagem apagada. Só o bot monta este volume; o site não.
+    # Anexos guardados por 24 h para o log de mensagem apagada. Só o bot monta esta pasta; o site não.
+    # Pasta do host num sistema de arquivos próprio montado com noexec,nosuid,nodev (preparada na VPS, dona UID 1000,
+    # modo 0700). O Compose não cria a pasta: sem ela o bot não sobe, em vez de guardar arquivos num lugar executável.
     volumes:
-      - log-files:/var/lib/kuruttina/log-files
+      - type: bind
+        source: /srv/kuruttina-log-files/prd
+        target: /var/lib/kuruttina/log-files
+        bind:
+          create_host_path: false
 
   site:
     build:
@@ -64,6 +70,3 @@ services:
       DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
     command: ["node", "packages/database/cli.js", "migrate", "production"]
-
-volumes:
-  log-files:

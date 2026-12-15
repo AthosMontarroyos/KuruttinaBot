@@ -5,10 +5,11 @@ import {
   type ButtonInteraction,
   type InteractionReplyOptions,
 } from 'discord.js';
-import type { ComponentAction, MessageTemplate } from '@kuruttina/message-templates';
+import { ACTION_VARIABLES, renderTemplate, type ComponentAction, type MessageTemplate } from '@kuruttina/message-templates';
 import { withEmojis } from '#bot/command-system/responses.js';
 import type { CommandContext, CommandReply } from '#bot/command-system/types.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
+import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
 import { runComponentFunctions } from './componentFunctions.js';
 
@@ -233,7 +234,10 @@ async function runButtonAction(
     await replyEphemeral(interaction, withEmojis(await emoji('search'), 'O template desta ação não existe mais.'));
     return;
   }
-  const reply = toCommandReply(record.content);
+  // Mesmas variáveis de ação ({user.*}, {guild.*}) dos botões kt:c e das seleções kt:s.
+  const guild = interaction.guild;
+  const content = guild ? renderTemplate(record.content, ACTION_VARIABLES, actionValuesFor(guild, interaction.user)) : record.content;
+  const reply = toCommandReply(content);
 
   if (action.type === 'reply') {
     const ephemeral = action.ephemeral ?? false;

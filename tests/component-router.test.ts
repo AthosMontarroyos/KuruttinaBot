@@ -328,6 +328,25 @@ describe('component router com Component de botão', () => {
   });
 });
 
+describe('component router com botão antigo (kt:b)', () => {
+  it('fills user and guild variables in the template, like the new buttons', async () => {
+    const action: ComponentAction = { type: 'reply', template: 'answer' };
+    const interaction = makeButtonInteraction({
+      customId: 'kt:b:abc',
+      user: { id: '111111111111111111', displayName: 'Lua', displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/1/a.png', send: vi.fn() },
+      guild: { id: '666948364507545600', name: 'Casa', memberCount: 6, iconURL: () => null, bannerURL: () => null },
+    });
+    const port = makePort({
+      findComponent: vi.fn().mockResolvedValue({ kind: 'button', action }),
+      getTemplate: vi.fn().mockResolvedValue({ content: { content: 'Oi {user.name}, bem-vinda a {guild.name}', embeds: [], components: [] } }),
+    });
+
+    await handleComponentInteraction(interaction as never, port, emoji);
+
+    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Oi Lua, bem-vinda a Casa' }));
+  });
+});
+
 describe('component router com Component de menu', () => {
   const SELECT_ID_MENU = 'kt:s:3-abc';
   const keyedConfig = (keepSelection: boolean) => ({

@@ -1,6 +1,9 @@
 import { ChannelType, Collection } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createWebhookSender, WebhookSendError } from '../apps/bot/src/infrastructure/discord/messages/webhookSender.js';
+import { log } from '../apps/bot/src/infrastructure/logging/logger.js';
+
+vi.mock('../apps/bot/src/infrastructure/logging/logger.js', () => ({ log: vi.fn() }));
 
 const BOT_ID = '123456789012345678';
 const identity = { name: 'Lua', avatarUrl: 'https://exemplo.com/a.png' };
@@ -120,5 +123,18 @@ describe('webhook sender', () => {
     expect(error).toBeInstanceOf(WebhookSendError);
     expect((error as WebhookSendError).code).toBe('webhook_failed');
     expect(String((error as Error).message)).not.toContain('segredo');
+  });
+
+  it('logs the numeric API code of a failure, never the Discord message or the token', async () => {
+    vi.mocked(log).mockClear();
+    const rateLimited = makeWebhook(vi.fn().mockRejectedValue(Object.assign(new Error('Too many segredo-do-webhook'), { code: 30007 })));
+    const { host } = makeHost({ createWebhook: vi.fn().mockResolvedValue(rateLimited) });
+
+    await expect(createWebhookSender(client).send(host as never, payload, identity)).rejects.toMatchObject({ code: 'webhook_failed' });
+
+    expect(log).toHaveBeenCalledWith('warn', 'webhook_send_failed', {
+      guildId: 'guild-1', channelId: 'host-1', failure: 'webhook_failed', apiCode: 30007, errorName: 'Error',
+    });
+    expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toContain('segredo');
   });
 });

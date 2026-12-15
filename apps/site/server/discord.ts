@@ -33,6 +33,10 @@ const CATEGORY = 4;
 const channelTypes: Record<number, GuildChannel['type']> = { 0: 'text', 5: 'announcement' };
 const voiceChannelTypes: Record<number, GuildVoiceChannel['type']> = { 2: 'voice', 13: 'stage' };
 const cacheMs = 30_000;
+/** 403/404 também ficam em cache: sem isso, quem repete a chamada num servidor sem o bot gasta o token do bot a cada vez. */
+const deniedCacheMs = 60_000;
+/** Espera mínima depois de um 429 sem Retry-After legível. */
+const minRetryMs = 1_000;
 const maxCachedPaths = 300;
 const maxItems = 500;
 
@@ -168,13 +172,34 @@ function permissionBits(value: unknown): bigint {
 }
 
 export function createDiscordBot(config: SiteConfig) {
-  const cache = new Map<string, { expires: number; json: unknown }>();
+  const cache = new Map<string, { expires: number; json: unknown } | { expires: number; denied: true }>();
+  // Depois de um 429, nenhuma chamada sai até este instante (global) ou até o instante guardado para o caminho.
+  let globalRetryAt = 0;
+  const pathRetryAt = new Map<string, number>();
+
+  function remember(path: string, entry: { expires: number; json: unknown } | { expires: number; denied: true }): void {
+    if (cache.size >= maxCachedPaths) cache.delete(cache.keys().next().value as string);
+    cache.set(path, entry);
+  }
+
+  /** Segundos de espera do 429, pelo cabeçalho Retry-After ou pelo `retry_after` do corpo. */
+  async function retryAfterMs(response: Response): Promise<number> {
+    const header = Number(response.headers.get('retry-after'));
+    if (Number.isFinite(header) && header > 0) return Math.max(minRetryMs, Math.ceil(header * 1000));
+    try {
+      const body = (await response.json()) as { retry_after?: unknown } | null;
+      if (typeof body?.retry_after === 'number' && body.retry_after > 0) return Math.max(minRetryMs, Math.ceil(body.retry_after * 1000));
+    } catch { /* corpo ilegível: usa o mínimo */ }
+    return minRetryMs;
+  }
 
   /** Lê um caminho do Discord com o token do bot. Sem token, sem o bot no servidor ou com o Discord fora do ar, devolve só o motivo. */
   async function read(guildId: string, path: string): Promise<{ ok: true; json: unknown } | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' }> {
     if (!config.botToken || !isDiscordSnowflake(guildId)) return { ok: false, reason: 'unavailable' };
+    const now = Date.now();
     const cached = cache.get(path);
-    if (cached && cached.expires > Date.now()) return { ok: true, json: cached.json };
+    if (cached && cached.expires > now) return 'denied' in cached ? { ok: false, reason: 'bot_not_in_guild' } : { ok: true, json: cached.json };
+    if (globalRetryAt > now || (pathRetryAt.get(path) ?? 0) > now) return { ok: false, reason: 'unavailable' };
     let response: Response;
     try {
       response = await fetch(discordApi + path, { headers: { Authorization: `Bot ${config.botToken}` }, signal: AbortSignal.timeout(5_000) });
@@ -182,7 +207,19 @@ export function createDiscordBot(config: SiteConfig) {
       return { ok: false, reason: 'unavailable' };
     }
     // 403/404: o bot não está nesse servidor (ou perdeu o acesso).
-    if (response.status === 403 || response.status === 404) return { ok: false, reason: 'bot_not_in_guild' };
+    if (response.status === 403 || response.status === 404) {
+      remember(path, { expires: Date.now() + deniedCacheMs, denied: true });
+      return { ok: false, reason: 'bot_not_in_guild' };
+    }
+    if (response.status === 429) {
+      const retryAt = Date.now() + await retryAfterMs(response);
+      if (response.headers.get('x-ratelimit-global') === 'true' || response.headers.get('x-ratelimit-scope') === 'global') globalRetryAt = retryAt;
+      else {
+        if (pathRetryAt.size >= maxCachedPaths) pathRetryAt.delete(pathRetryAt.keys().next().value as string);
+        pathRetryAt.set(path, retryAt);
+      }
+      return { ok: false, reason: 'unavailable' };
+    }
     if (!response.ok) return { ok: false, reason: 'unavailable' };
     let json: unknown;
     try {
@@ -190,8 +227,7 @@ export function createDiscordBot(config: SiteConfig) {
     } catch {
       return { ok: false, reason: 'unavailable' };
     }
-    if (cache.size >= maxCachedPaths) cache.delete(cache.keys().next().value as string);
-    cache.set(path, { expires: Date.now() + cacheMs, json });
+    remember(path, { expires: Date.now() + cacheMs, json });
     return { ok: true, json };
   }
 

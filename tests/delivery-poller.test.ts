@@ -176,6 +176,25 @@ describe('delivery poller', () => {
     expect(database.deliveries.markFailed).not.toHaveBeenCalled();
   });
 
+  it('a failed markSent is logged and the delivery is not sent again or marked failed', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const channel = textChannel('guild-1', send);
+    const database = makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValueOnce([
+          { id: 3, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID },
+        ]).mockResolvedValue([]),
+        markSent: vi.fn().mockRejectedValue(new Error('connection lost')),
+        markFailed: vi.fn().mockResolvedValue(true),
+      },
+    });
+
+    await runOneTick(makeClient(channel), database, 1);
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(database.deliveries.markFailed).not.toHaveBeenCalled();
+  });
+
   it('renders a delivery with content using the member who requested it', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const membersFetch = vi.fn().mockResolvedValue({

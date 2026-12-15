@@ -1,5 +1,4 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { validateCommandAccess } from '#bot/command-system/access.js';
 import type { ChatInputCommand, BulkDeletePort, CommandAccess, CommandContext, CommandMessage } from '#bot/command-system/types.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { errorDetails, isSnowflake } from '#bot/infrastructure/discord/moderation/modUtils.js';
@@ -103,11 +102,8 @@ async function fetchEligibleMessages(
 async function execute(context: CommandContext): Promise<void> {
   await context.acknowledge();
 
-  const accessError = await validateCommandAccess(access, context);
-  if (accessError) { await context.reply(accessError); return; }
-
   const channel = context.textChannel;
-  // Inalcançável: a política acima já nega quando não há canal de texto de servidor.
+  // Inalcançável: o CommandsHandler confere a política (canal de texto de servidor) antes de executar.
   if (!channel) return;
 
   const args = context.options ? parseSlashArgs(context.options) : parsePrefixArgs(context.rawArgs ?? '');

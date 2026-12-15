@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { ChannelType, Collection, Events, type Client } from 'discord.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
@@ -420,10 +420,24 @@ describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
     await emit(Events.ThreadCreate, thread(), false);
     await emit(Events.ThreadUpdate, thread(), thread({ name: 'ideias 2', archived: true }));
     await emit(Events.ThreadUpdate, thread(), thread());
+    await emit(Events.ThreadUpdate, thread(), thread({ archived: true }));
     await emit(Events.ThreadDelete, thread());
-    expect(submitted.map((candidate) => candidate.key)).toEqual(['thread.create', 'thread.update', 'thread.delete']);
+    expect(submitted.map((candidate) => candidate.key)).toEqual(['thread.create', 'thread.update', 'thread.update', 'thread.delete']);
     expect(submitted[0]).toMatchObject({ actor: { kind: 'user', id: userId }, subjectId: '70', values: { name: 'ideias', autoArchive: '24 horas' } });
     expect(submitted[1]?.values['changes']).toBe('Nome: ideias → ideias 2\nArquivado: não → sim');
+    expect(submitted[1]?.meta).toBeUndefined();
+    expect(submitted[2]?.meta).toEqual({ archiveOnly: true });
+  });
+
+  it('nomes escritos por membros entram como texto, sem link mascarado nem formatação (N7)', async () => {
+    const { submitted, emit } = setup();
+    const name = '[Abrir ticket](https://golpe.example) **urgente**';
+    const thread = (extra: object = {}) => ({ id: '71', guildId, parentId: '3', ownerId: userId, name, archived: false, locked: false, autoArchiveDuration: 1440, rateLimitPerUser: 0, ...extra });
+    await emit(Events.ThreadCreate, thread(), true);
+    await emit(Events.ThreadUpdate, thread({ name: 'ideias' }), thread());
+    const escaped = '\\[Abrir ticket](https://golpe.example) \\*\\*urgente\\*\\*';
+    expect(submitted[0]?.values['name']).toBe(escaped);
+    expect(submitted[1]?.values['changes']).toBe(`Nome: ideias → ${escaped}`);
   });
 
   it('mensagem fixada e desafixada; sem o estado anterior não há como saber', async () => {
@@ -434,6 +448,7 @@ describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
     await emit(Events.MessageUpdate, message(null), message(true));
     expect(submitted.map((candidate) => candidate.key)).toEqual(['message.pin', 'message.unpin']);
     expect(submitted[0]?.values).toMatchObject({ content: 'regras', author: `<@${userId}>` });
+    expect(submitted[0]).toMatchObject({ channelId: '3', meta: { authorId: userId } });
   });
 
   it('evento agendado: criado, iniciado, encerrado e alterado', async () => {
@@ -470,6 +485,10 @@ describe('tópicos, fixados, eventos, AutoMod e webhooks', () => {
 });
 
 describe('convite usado na entrada e modelo do servidor', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  // A leitura de convites espera uma janela de 1 s para juntar entradas simultâneas.
+  const settle = (): Promise<void> => vi.advanceTimersByTimeAsync(1_100).then(() => undefined);
   function build(guilds: Array<Record<string, unknown>>, destination: string | null = '555') {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
@@ -498,6 +517,7 @@ describe('convite usado na entrada e modelo do servidor', () => {
     await emit(Events.InviteCreate, invite('xyz', 4));
     uses = 1;
     await emit(Events.GuildMemberAdd, joiner(guild));
+    await settle();
     expect(submitted.find((candidate) => candidate.key === 'member.join')).toMatchObject({ values: { invite: '`abc` · criado por <@777>' } });
   });
 
@@ -507,6 +527,7 @@ describe('convite usado na entrada e modelo do servidor', () => {
     await emit(Events.InviteCreate, invite('abc', 0, { maxUses: 1 }));
     await emit(Events.InviteCreate, invite('xyz', 4));
     await emit(Events.GuildMemberAdd, joiner(guild));
+    await settle();
     expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toBe('`abc` · criado por <@777>');
   });
 
@@ -518,11 +539,72 @@ describe('convite usado na entrada e modelo do servidor', () => {
     await emit(Events.InviteCreate, invite('xyz', 0));
     uses = 1;
     await emit(Events.GuildMemberAdd, joiner(guild));
+    await settle();
     expect(submitted.find((candidate) => candidate.key === 'member.join')?.values['invite']).toContain('Não foi possível identificar');
     const noPermission = guildWith(() => [], { members: { me: { permissions: { has: () => false } }, cache: new Map() } });
     const second = build([noPermission]);
     await second.emit(Events.GuildMemberAdd, joiner(noPermission));
     expect(second.submitted[0]?.values['invite']).toBeUndefined();
+  });
+
+  it('entradas juntas dividem uma leitura; o horário é o da entrada, não o do envio', async () => {
+    let uses = 0;
+    let reads = 0;
+    const guild = guildWith(() => { reads += 1; return [invite('abc', uses), invite('xyz', 4)]; });
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    uses = 2;
+    const joinedAt = Date.now();
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    await emit(Events.GuildMemberAdd, { ...joiner(guild), id: '888' });
+    await settle();
+    const joins = submitted.filter((candidate) => candidate.key === 'member.join');
+    expect(reads).toBe(1);
+    expect(joins.map((candidate) => candidate.values['invite'])).toEqual(['`abc` · criado por <@777>', '`abc` · criado por <@777>']);
+    expect(joins.every((candidate) => candidate.at === joinedAt)).toBe(true);
+  });
+
+  it('entradas juntas com usos que não batem, ou uma onda de entradas: ninguém recebe convite', async () => {
+    let uses = 0;
+    const guild = guildWith(() => [invite('abc', uses), invite('xyz', 4)]);
+    const { submitted, emit } = build([guild]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    await emit(Events.InviteCreate, invite('xyz', 4));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(guild));
+    await emit(Events.GuildMemberAdd, { ...joiner(guild), id: '888' });
+    await settle();
+    const joins = (): LogCandidate[] => submitted.filter((candidate) => candidate.key === 'member.join');
+    expect(joins().map((candidate) => candidate.values['invite'])).toEqual([expect.stringContaining('Não foi possível identificar'), expect.stringContaining('Não foi possível identificar')]);
+    uses = 7;
+    for (let index = 0; index < 6; index += 1) await emit(Events.GuildMemberAdd, { ...joiner(guild), id: `90${index}` });
+    await settle();
+    expect(joins().slice(2).map((candidate) => candidate.values['invite'])).toEqual(Array(6).fill('Não foi possível identificar (muitas entradas ao mesmo tempo).'));
+  });
+
+  it('leitura que demora: o campo some, o relógio é limpo e a contagem é atualizada quando a leitura chega', async () => {
+    let uses = 0;
+    let release: (() => void) | undefined;
+    const slow = guildWith(() => [], {
+      invites: { fetch: () => new Promise((resolve) => { release = () => resolve(new Collection([['abc', invite('abc', uses)]])); }) },
+    });
+    const { submitted, emit } = build([slow]);
+    await emit(Events.InviteCreate, invite('abc', 0));
+    uses = 1;
+    await emit(Events.GuildMemberAdd, joiner(slow));
+    await vi.advanceTimersByTimeAsync(2_600);
+    const joins = (): LogCandidate[] => submitted.filter((candidate) => candidate.key === 'member.join');
+    expect(joins()).toHaveLength(1);
+    expect(joins()[0]?.values['invite']).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    uses = 2;
+    const fast = guildWith(() => [invite('abc', uses)]);
+    await emit(Events.GuildMemberAdd, joiner(fast));
+    await settle();
+    expect(joins()[1]?.values['invite']).toBe('`abc` · criado por <@777>');
   });
 
   it('modelo do servidor: primeira leitura é só referência; criado, atualizado e apagado geram log', async () => {
@@ -601,5 +683,23 @@ describe('castigo que termina sozinho', () => {
     (client as unknown as EventEmitter).emit(Events.ClientReady);
     await vi.advanceTimersByTimeAsync(11_000);
     expect(submitted).toEqual([expect.objectContaining({ key: 'moderation.timeout_expired', subjectId: userId })]);
+  });
+});
+
+describe('desligamento dos logs', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('stop limpa o fim de castigo agendado e a leitura de modelos', () => {
+    vi.useFakeTimers();
+    const client = new EventEmitter() as unknown as Client;
+    const member = { id: userId, communicationDisabledUntilTimestamp: Date.now() + 60_000 };
+    const guild = { id: guildId, members: { cache: new Map([[userId, member]]) } };
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map([[guildId, guild]]) } });
+    const config = { destination: async () => null, isActive: async () => true, isLogChannel: async () => false };
+    const logs = registerLogEvents(client, { submit: () => undefined, stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
+    (client as unknown as EventEmitter).emit(Events.ClientReady, client);
+    expect(vi.getTimerCount()).toBe(3);
+    logs.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

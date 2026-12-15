@@ -30,12 +30,15 @@ const BOT_NOT_IN_GUILD = 'bot_not_in_guild';
 const MISSING_PERMISSIONS = 'missing_permissions';
 const ROLE_LIMIT = 'role_limit';
 const CREATE_FAILED = 'create_failed';
+const REPEATED_ROLE = 'repeated_role';
 
 /** Limite de cargos de um servidor do Discord. */
 const GUILD_ROLE_LIMIT = 250;
 /** Erros de API do Discord: sem permissão (50001, 50013) e limite de cargos do servidor (30005). */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
 const ROLE_LIMIT_API_CODE = 30005;
+/** Erros de API que provam que o bot não está (ou não alcança) o servidor: Unknown Guild e Missing Access. */
+const NOT_IN_GUILD_API_CODES = new Set([10004, 50001]);
 /** Motivo gravado no registro de auditoria do Discord. */
 const AUDIT_REASON = 'Cargos pré-prontos (importação pelo painel)';
 
@@ -49,10 +52,16 @@ function errorName(error: unknown): string {
   return error instanceof Error ? error.name : 'UnknownError';
 }
 
-/** Cargo igual já existente (mesmo nome e cor, sem permissões, não gerenciado): é reaproveitado em vez de duplicar. */
-function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | undefined {
-  return guild.roles.cache.find((role) =>
-    !taken.has(role.id) && !role.managed && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
+/**
+ * Cargo igual já existente (mesmo nome e cor, sem permissões, não gerenciado e abaixo do maior cargo do bot): é
+ * reaproveitado em vez de duplicar. Um cargo acima do bot nunca entra, porque o bot não conseguiria dá-lo a ninguém.
+ * Com dois ou mais iguais, nenhum é escolhido às cegas (`'repeated'`): o item falha com `repeated_role`.
+ */
+function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | 'repeated' | undefined {
+  const matches = guild.roles.cache.filter((role) =>
+    !taken.has(role.id) && !role.managed && role.editable && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
+  if (matches.size > 1) return 'repeated';
+  return matches.first();
 }
 
 /**
@@ -62,7 +71,7 @@ function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<strin
  * encerra o restante do pedido com um código estável. Um pedido que caiu no meio volta para a fila e reaproveita os
  * cargos já criados, sem duplicar.
  */
-export function createRolePresetImporter(client: Client, database: RolePresetImportPort, intervalMs = 5000): { stop(): void } {
+export function createRolePresetImporter(client: Client, database: RolePresetImportPort, intervalMs = 5000): { stop(): Promise<void> } {
   const queue = database.rolePresetImports;
   let stopped = false;
   let cycleRunning = false;
@@ -75,7 +84,11 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
     let guild: Guild;
     try {
       guild = client.guilds.cache.get(job.guildId) ?? await client.guilds.fetch(job.guildId);
-    } catch {
+    } catch (error) {
+      // Só o Discord dizendo que o servidor não existe ou não é acessível encerra o pedido; erro de rede, 5xx ou
+      // timeout sobe e o pedido volta para a fila.
+      const code = apiCode(error);
+      if (code === undefined || !NOT_IN_GUILD_API_CODES.has(code)) throw error;
       await queue.markFailed(job.id, BOT_NOT_IN_GUILD);
       return;
     }
@@ -92,7 +105,10 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
       if (stopped) return;
       let roleId: string | undefined;
       const equivalent = findEquivalent(guild, item, taken);
-      if (equivalent) {
+      if (equivalent === 'repeated') {
+        await queue.markItemFailed(job.id, item.key, REPEATED_ROLE);
+        continue;
+      } else if (equivalent) {
         roleId = equivalent.id;
       } else if (guild.roles.cache.size >= GUILD_ROLE_LIMIT) {
         await failAll(job, ROLE_LIMIT, index);
@@ -125,8 +141,15 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
     if (!result.ok) log('warn', 'role_preset_finish_skipped', { importId: job.id, guildId: job.guildId });
   }
 
-  async function tick(): Promise<void> {
-    if (stopped || cycleRunning) return;
+  // O ciclo em andamento, para o desligamento esperar ele terminar antes de fechar o banco.
+  let current: Promise<void> | undefined;
+  function tick(): Promise<void> {
+    if (stopped || cycleRunning) return Promise.resolve();
+    current = cycle().finally(() => { current = undefined; });
+    return current;
+  }
+
+  async function cycle(): Promise<void> {
     cycleRunning = true;
     try {
       // Um pedido por ciclo: criar dezenas de cargos leva tempo, e o próximo ciclo não começa antes de este acabar.
@@ -149,9 +172,10 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
   const timer = setInterval(() => { void tick(); }, intervalMs);
 
   return {
-    stop(): void {
+    async stop(): Promise<void> {
       stopped = true;
       clearInterval(timer);
+      await current;
     },
   };
 }

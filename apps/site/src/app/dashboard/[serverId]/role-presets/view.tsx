@@ -8,10 +8,10 @@ import { useCollapsedSet } from '../../../../lib/collapsed';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton } from '../../ui';
 import {
-  createRolePresetImport, getRolePresetImport, listRolePresetImports,
+  createRolePresetImport, getRolePresetImport, listRolePresetImports, listReusableRoles,
   type RolePresetErrorCode, type RolePresetImport,
 } from './role-presets-api';
-import { existingPresetIds, listNames, plural, representativeColor, selectableIds, summarize, toggleFamilySelection } from './selection';
+import { listNames, matchPresets, plural, representativeColor, reservedSlots, selectableIds, summarize, toggleFamilySelection, type ReusableRole } from './selection';
 
 const category = ROLE_PRESET_CATEGORIES[0]!;
 const POLL_MS = 2000;
@@ -29,6 +29,7 @@ function createError(code: RolePresetErrorCode, free: number | undefined, fallba
     invalid_roles: 'Alguma cor escolhida não existe mais. Recarregue a página.',
     invalid_category: fallback,
     duplicate_role: fallback,
+    repeated_role: 'Há mais de um cargo igual a alguma cor escolhida. Recarregue a página.',
     invalid_json: fallback,
     too_large: fallback,
     not_found: fallback,
@@ -40,6 +41,7 @@ function createError(code: RolePresetErrorCode, free: number | undefined, fallba
 function failureReason(codes: readonly (string | null)[]): string {
   if (codes.includes('role_limit')) return 'O servidor chegou ao limite de 250 cargos. Estas cores ficaram de fora:';
   if (codes.includes('missing_permissions')) return 'O bot não tem permissão para criar estes cargos:';
+  if (codes.includes('repeated_role')) return 'Há mais de um cargo igual no servidor, e o bot não escolheu nenhum para estas cores:';
   return 'Não foi possível criar estas cores:';
 }
 
@@ -51,14 +53,15 @@ type FamilyProps = {
   family: PresetFamily;
   open: boolean;
   existing: ReadonlySet<string>;
+  repeated: ReadonlySet<string>;
   selected: ReadonlySet<string>;
   onToggleOpen: () => void;
   onToggleRole: (id: string) => void;
   onToggleAll: () => void;
 };
 
-function Family({ family, open, existing, selected, onToggleOpen, onToggleRole, onToggleAll }: FamilyProps) {
-  const available = selectableIds(family, existing);
+function Family({ family, open, existing, repeated, selected, onToggleOpen, onToggleRole, onToggleAll }: FamilyProps) {
+  const available = selectableIds(family, repeated);
   const chosen = family.roles.filter((role) => selected.has(role.id)).length;
   const allChosen = available.length > 0 && available.every((id) => selected.has(id));
   const contentId = `role-preset-family-${family.id}`;
@@ -82,31 +85,26 @@ function Family({ family, open, existing, selected, onToggleOpen, onToggleRole, 
         ) : null}
       </div>
       {open ? (
-        available.length === 0 ? (
-          <div id={contentId} className={`${card} flex flex-col items-center gap-2 px-6 py-8 text-center`}>
-            <p className="text-base font-semibold">Todas as cores de {family.name} já estão no servidor</p>
-            <p className="text-sm text-muted">Escolha outra família para criar mais cargos.</p>
-          </div>
-        ) : (
-          <ul id={contentId} className="grid grid-cols-2 gap-2 min-[701px]:grid-cols-4">
-            {family.roles.map((role) => {
-              const exists = existing.has(role.id);
-              return (
-                <li key={role.id}>
-                  <button className={tileClass} type="button" aria-pressed={selected.has(role.id)} disabled={exists} onClick={() => onToggleRole(role.id)}>
-                    <Swatch color={role.color} />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="min-[701px]:truncate">{role.name}</span>
-                      <span className="font-mono text-xs font-normal text-muted">{role.color}</span>
-                    </span>
-                    {exists ? <span className="shrink-0 text-xs font-semibold text-muted">No servidor</span> : null}
-                    {selected.has(role.id) ? <CheckIcon className="size-[18px] shrink-0" /> : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )
+        <ul id={contentId} className="grid grid-cols-2 gap-2 min-[701px]:grid-cols-4">
+          {family.roles.map((role) => {
+            const exists = existing.has(role.id);
+            const isRepeated = repeated.has(role.id);
+            return (
+              <li key={role.id}>
+                <button className={tileClass} type="button" aria-pressed={selected.has(role.id)} disabled={isRepeated} onClick={() => onToggleRole(role.id)}>
+                  <Swatch color={role.color} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="min-[701px]:truncate">{role.name}</span>
+                    <span className="font-mono text-xs font-normal text-muted">{role.color}</span>
+                    {exists ? <span className="text-xs leading-[1.3] font-medium text-muted">Já existe · entra no grupo</span> : null}
+                    {isRepeated ? <span className="text-xs leading-[1.3] font-medium text-muted">Repetido no servidor</span> : null}
+                  </span>
+                  {selected.has(role.id) ? <CheckIcon className="size-[18px] shrink-0" /> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
     </section>
   );
@@ -212,6 +210,8 @@ type RolePresetsSectionProps = {
 /** "Modelos prontos": no topo da lista de grupos, um cartão por categoria do catálogo que expande no próprio lugar. */
 function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProps) {
   const [roles, setRoles] = useState<Role[] | null>(null);
+  const [reusable, setReusable] = useState<ReusableRole[]>([]);
+  const [openImports, setOpenImports] = useState<RolePresetImport[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -225,11 +225,14 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
 
   async function load() {
     setLoadError(null);
-    const [rolesResult, importsResult] = await Promise.all([listRoles(guildId), listRolePresetImports(guildId)]);
-    if (!rolesResult.ok) {
-      setLoadError(rolesResult.error === 'bot_not_in_guild' ? 'O bot não está neste servidor.' : 'Não foi possível carregar os cargos do servidor.');
+    const [rolesResult, reusableResult, importsResult] = await Promise.all([listRoles(guildId), listReusableRoles(guildId), listRolePresetImports(guildId)]);
+    if (!rolesResult.ok || !reusableResult.ok) {
+      const notInGuild = (!rolesResult.ok && rolesResult.error === 'bot_not_in_guild') || (!reusableResult.ok && reusableResult.error === 'bot_not_in_guild');
+      setLoadError(notInGuild ? 'O bot não está neste servidor.' : 'Não foi possível carregar os cargos do servidor.');
       return;
     }
+    setReusable(reusableResult.data.items);
+    setOpenImports(importsResult.ok ? importsResult.data.items : []);
     setRoles(rolesResult.items);
     // Um pedido ainda em andamento (a página foi recarregada) volta para a tela de andamento.
     if (importsResult.ok) {
@@ -262,10 +265,11 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
     return () => clearInterval(timer);
   }, [guildId, jobId, active]);
 
-  const existing = useMemo(() => existingPresetIds(category, roles ?? []), [roles]);
+  const { existing, repeated } = useMemo(() => matchPresets(category, reusable), [reusable]);
   // O Discord conta o @everyone no limite de cargos; a lista do painel não o traz.
   const serverRoleCount = (roles?.length ?? 0) + 1;
-  const summary = summarize(category, selected, serverRoleCount);
+  const reserved = useMemo(() => reservedSlots(openImports, reusable), [openImports, reusable]);
+  const summary = summarize(category, selected, existing, serverRoleCount, reserved);
 
   function toggleRole(id: string) {
     const next = new Set(selected);
@@ -292,7 +296,7 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
   }
 
   function retry(keys: string[]) {
-    // Volta para a escolha com as cores que falharam já marcadas (as que já foram criadas aparecem como “No servidor”).
+    // Volta para a escolha com as cores que falharam já marcadas (as que já foram criadas aparecem como “Já existe”).
     setSelected(new Set(keys));
     setJob(null);
     void load();
@@ -350,18 +354,19 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
                       family={family}
                       open={!families.has(family.id)}
                       existing={existing}
+                      repeated={repeated}
                       selected={selected}
                       onToggleOpen={() => families.toggle(family.id)}
                       onToggleRole={toggleRole}
-                      onToggleAll={() => { setSelected(toggleFamilySelection(family, existing, selected)); setSubmitError(null); }}
+                      onToggleAll={() => { setSelected(toggleFamilySelection(family, repeated, selected)); setSubmitError(null); }}
                     />
                   ))}
                 </div>
 
                 {confirming ? (
                   <div role="alertdialog" aria-labelledby="role-presets-confirm-title" className={`${card} flex max-w-[520px] flex-col gap-3 p-5`}>
-                    <h4 id="role-presets-confirm-title" className="text-lg font-semibold">Criar {plural(summary.count, 'cargo', 'cargos')}?</h4>
-                    <p className="text-sm text-muted">Os cargos são criados sem permissões, com a cor escolhida. Cores que já existem no servidor são ignoradas.</p>
+                    <h4 id="role-presets-confirm-title" className="text-lg font-semibold">{summary.count > 0 ? `Criar ${plural(summary.count, 'cargo', 'cargos')}?` : `Agrupar ${plural(summary.reused, 'cargo', 'cargos')}?`}</h4>
+                    <p className="text-sm text-muted">Os cargos são criados sem permissões, com a cor escolhida. Uma cor que já existe no servidor entra no grupo, sem criar outro cargo.</p>
                     <ul className="flex flex-col divide-y divide-border border-y border-border">
                       {summary.groups.map((group) => (
                         <li key={group.id} className="flex justify-between gap-3 py-2 text-[15px]">
@@ -381,20 +386,20 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
                 <div role="region" aria-label="Resumo da escolha" className="sticky bottom-4 flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-base font-semibold">
-                      {summary.count === 0 ? 'Nenhuma cor escolhida' : `${plural(summary.count, 'cargo escolhido', 'cargos escolhidos')} em ${plural(summary.groups.length, 'grupo', 'grupos')}`}
+                      {summary.total === 0 ? 'Nenhuma cor escolhida' : `${plural(summary.total, 'cargo escolhido', 'cargos escolhidos')} em ${plural(summary.groups.length, 'grupo', 'grupos')}`}
                     </span>
                     {summary.overLimit ? (
                       <span role="alert" className="text-sm text-danger">{createError('role_limit', summary.free, '')}</span>
                     ) : submitError && !confirming ? (
                       <span role="alert" className="text-sm text-danger">{submitError}</span>
                     ) : (
-                      <span className="text-sm text-muted">{summary.count === 0 ? 'Marque cores ou famílias inteiras para criar.' : `O servidor passará a ter ${summary.after} de ${ROLE_PRESET_LIMITS.rolesPerGuild} cargos.`}</span>
+                      <span className="text-sm text-muted">{summary.total === 0 ? 'Marque cores ou famílias inteiras para criar.' : `O servidor passará a ter ${summary.after} de ${ROLE_PRESET_LIMITS.rolesPerGuild} cargos.`}</span>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-3">
-                    <button className={outlineButton} type="button" disabled={summary.count === 0} onClick={() => { setSelected(new Set()); setSubmitError(null); setConfirming(false); }}>Limpar escolha</button>
-                    <button className={primaryButton} type="button" disabled={summary.count === 0 || summary.overLimit || confirming} onClick={() => setConfirming(true)}>
-                      {summary.count === 0 ? 'Criar cargos' : `Criar ${summary.count} ${summary.count === 1 ? 'cargo' : 'cargos'}`}
+                    <button className={outlineButton} type="button" disabled={summary.total === 0} onClick={() => { setSelected(new Set()); setSubmitError(null); setConfirming(false); }}>Limpar escolha</button>
+                    <button className={primaryButton} type="button" disabled={summary.total === 0 || summary.overLimit || confirming} onClick={() => setConfirming(true)}>
+                      {summary.total === 0 ? 'Criar cargos' : summary.count > 0 ? `Criar ${plural(summary.count, 'cargo', 'cargos')}` : `Agrupar ${plural(summary.reused, 'cargo', 'cargos')}`}
                     </button>
                   </div>
                 </div>

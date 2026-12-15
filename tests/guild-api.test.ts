@@ -81,6 +81,35 @@ describe('discord bot reads', () => {
     });
   });
 
+  it('lists the roles the color import would reuse: same rule as the bot, below its highest role', async () => {
+    const botId = '900000000000000001';
+    const roles = [
+      { id: guildId, name: '@everyone', color: 0, position: 0, managed: false, permissions: '0' },
+      { id: '400000000000000001', name: 'Kuruttina', color: 0, position: 5, managed: true, permissions: '268435456' },
+      { id: '400000000000000002', name: 'Staff', color: 0xff0000, position: 6, managed: false, permissions: '8' },
+      { id: '400000000000000003', name: 'Ciano', color: 0x00ffff, position: 3, managed: false, permissions: '0' },
+      { id: '400000000000000004', name: 'Ciano', color: 0x00ffff, position: 2, managed: false, permissions: '0' },
+      { id: '400000000000000005', name: 'Vinho', color: 0x722f37, position: 4, managed: false, permissions: '1024' },
+      { id: '400000000000000006', name: 'Topo', color: 0x123456, position: 7, managed: false, permissions: '0' },
+      { id: '400000000000000007', name: 'Sem cor', color: 0, position: 1, managed: false, permissions: '0' },
+    ];
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/users/@me')) return jsonResponse(200, { id: botId });
+      if (url.endsWith(`/members/${botId}`)) return jsonResponse(200, { roles: ['400000000000000001'] });
+      return jsonResponse(200, roles);
+    });
+    const result = await createDiscordBot(readSiteConfig(environment)).listReusableRoles(guildId);
+    // Fica de fora: gerenciado, com permissão, acima do cargo mais alto do bot (posição 5), sem cor e o @everyone.
+    // Os dois Ciano iguais vêm os dois: quem decide o que fazer com repetidos é quem consome a lista.
+    expect(result).toEqual({ ok: true, items: [{ name: 'Ciano', color: '#00ffff' }, { name: 'Ciano', color: '#00ffff' }] });
+    expect(fetchMock).toHaveBeenCalledWith(`https://discord.com/api/v10/guilds/${guildId}/members/${botId}`, expect.objectContaining({ headers: { Authorization: 'Bot secret-bot-token' } }));
+  });
+
+  it('does not list reusable roles when the bot member cannot be read', async () => {
+    fetchMock.mockImplementation(async (url: string) => (url.endsWith('/users/@me') ? jsonResponse(200, { id: '900000000000000001' }) : jsonResponse(404, {})));
+    expect(await createDiscordBot(readSiteConfig(environment)).listReusableRoles(guildId)).toEqual({ ok: false, reason: 'bot_not_in_guild' });
+  });
+
   it('lists the guild emojis by name without case, with the CDN url, skipping unavailable and malformed ones', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, [
       { id: '600000000000000002', name: 'Zebra', animated: true, available: true },

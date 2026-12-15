@@ -231,7 +231,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   async function handleGet(res: ServerResponse, guildId: string, name: string): Promise<void> {
     const record = await service.getTemplate(guildId, name);
     if (record === null) { sendJson(res, 404, { error: 'not_found' }); return; }
-    sendJson(res, 200, record);
+    // Quem criou ou editou fica só no servidor, para auditoria: o Discord ID não vai ao navegador.
+    const { createdBy: _createdBy, updatedBy: _updatedBy, ...visible } = record;
+    sendJson(res, 200, visible);
   }
 
   async function handleCreate(req: IncomingMessage, res: ServerResponse, guildId: string, actorId: string): Promise<void> {

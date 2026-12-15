@@ -3,7 +3,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from '../../../../components/icons';
 import { errorText } from '../../../../lib/error-messages';
 import { card, dangerIconButton, outlineButton, SaveButton, TrashIcon } from '../../ui';
-import type { RoleGroupErrorCode } from './role-groups-api';
+import type { RoleGroupErrorCode } from '../../../../lib/role-groups-api';
 
 const MAX_CATEGORIES = 25;
 

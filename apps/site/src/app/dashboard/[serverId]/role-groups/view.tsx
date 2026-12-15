@@ -14,7 +14,7 @@ import {
   createRoleGroup, createRoleGroupCategory, deleteRoleGroup, deleteRoleGroupCategory, listRoleGroupCategories, listRoleGroups,
   renameRoleGroupCategory, reorderRoleGroupCategories, updateRoleGroup,
   type RoleGroup, type RoleGroupCategory, type RoleGroupErrorCode,
-} from './role-groups-api';
+} from '../../../../lib/role-groups-api';
 
 const MAX_ROLES = 25;
 

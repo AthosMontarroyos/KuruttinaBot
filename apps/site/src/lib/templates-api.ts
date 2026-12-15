@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../../lib/api-request.js';
+import { apiRequest, type ApiMethod } from './api-request.js';
 
 type TemplateSummary = { name: string; buttonCount: number; menuCount: number; version: number; updatedAt: string; folderId: number | null; folderName: string | null };
 type TemplateDetail = {
@@ -85,6 +85,24 @@ async function listTemplates(guildId: string, after?: string): Promise<ApiResult
   return request('GET', `${basePath(guildId)}${query}`);
 }
 
+/** Limite de páginas lidas por `listAllTemplates` (25 templates por página). */
+const MAX_TEMPLATE_PAGES = 20;
+
+/** Lê todas as páginas de templates até o cursor acabar (ou até `MAX_TEMPLATE_PAGES`). */
+async function listAllTemplates(guildId: string): Promise<ApiResult<TemplateSummary[]>> {
+  const items: TemplateSummary[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_TEMPLATE_PAGES; page += 1) {
+    const result = await listTemplates(guildId, cursor);
+    if (!result.ok) return result;
+    items.push(...result.data.items);
+    const next = result.data.nextCursor;
+    if (next === null || next === cursor) break;
+    cursor = next;
+  }
+  return { ok: true, data: items };
+}
+
 async function getTemplate(guildId: string, name: string): Promise<ApiResult<TemplateDetail>> {
   return request('GET', `${basePath(guildId)}/${encodeURIComponent(name)}`);
 }
@@ -133,6 +151,7 @@ async function removeFolder(guildId: string, id: number): Promise<ApiResult<{ ok
 
 export {
   listTemplates,
+  listAllTemplates,
   getTemplate,
   createTemplate,
   updateTemplate,

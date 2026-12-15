@@ -10,6 +10,7 @@ import pg from 'pg';
 import { afterAll, afterEach, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabase } from '@kuruttina/database';
 import { initializeAccess, migrate } from '@kuruttina/database/admin';
+import * as templateQueries from '../packages/database/templates.js';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import { createAuth } from '../apps/site/server/auth.js';
 import { readSiteConfig } from '../apps/site/server/config.js';
@@ -723,6 +724,24 @@ describe('message template persistence (etapa 1C)', () => {
       await admin.query('DELETE FROM bot_private.message_templates WHERE guild_id = $1', [ids.guildId]);
     }
   }, 30_000);
+
+  it('filtra o servidor na própria query, mesmo sem RLS', async () => {
+    // O superusuário ignora a RLS: só o WHERE guild_id separa os servidores aqui.
+    const otherGuild = '223456789012345678';
+    expect(await site.templates.create({
+      guildId: ids.guildId, name: 'filtro-query', content: { title: 'oi' }, buttonCount: 0, menuCount: 0, actorId: ids.creatorId,
+    })).toEqual({ ok: true });
+    try {
+      expect(await templateQueries.get(admin as never, otherGuild, 'filtro-query')).toBeNull();
+      expect(await templateQueries.getContent(admin as never, otherGuild, 'filtro-query')).toBeNull();
+      expect(await templateQueries.list(admin as never, otherGuild)).toEqual([]);
+      expect(await templateQueries.list(admin as never, otherGuild, { after: 'a' })).toEqual([]);
+      expect(await templateQueries.usage(admin as never, otherGuild)).toEqual({ templates: 0, buttons: 0, menus: 0 });
+      expect(await templateQueries.get(admin as never, ids.guildId, 'filtro-query')).toEqual(expect.objectContaining({ name: 'filtro-query' }));
+    } finally {
+      await site.templates.remove(ids.guildId, 'filtro-query');
+    }
+  });
 
   it('não permite a fuga entre servidores (RLS por guild_id)', async () => {
     const otherGuild = '123456789012345678';

@@ -109,7 +109,7 @@ export async function update(client, { guildId, id, expectedVersion, name, categ
         return { ok: false, code: existing.rows.length === 0 ? 'not_found' : 'conflict' };
       }
       // Reescreve a lista inteira de cargos: mais simples que calcular o diff, como em templates.js.
-      await tx.query('DELETE FROM bot_private.role_group_roles WHERE group_id = $1', [id]);
+      await tx.query('DELETE FROM bot_private.role_group_roles WHERE guild_id = $1 AND group_id = $2', [guildId, id]);
       await insertRoles(tx, guildId, id, roleIds);
       return { ok: true, version: result.rows[0].version };
     });

@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { rootCertificates, createSecureContext } from 'node:tls';
 import { describe, expect, it } from 'vitest';
 import { isDiscordId, readDatabaseConfig } from '@kuruttina/database';
@@ -34,6 +35,12 @@ describe('database configuration', () => {
   it('does not treat the compose service name as a local database', () => {
     expect(() => readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@postgres/kuruttina' }, 'production')).not.toThrow();
     expect(readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:test@postgres/kuruttina' }, 'production').ssl).toMatchObject({ rejectUnauthorized: true });
+  });
+  it('keeps the password readable but out of serialization, spread and inspection', () => {
+    const config = readDatabaseConfig({ DATABASE_URL: 'postgres://kuruttina_bot:db-secret@postgres/kuruttina' }, 'production');
+    expect(config.password).toBe('db-secret');
+    expect(Object.keys(config)).not.toContain('password');
+    for (const text of [JSON.stringify(config), JSON.stringify({ ...config }), inspect(config)]) expect(text).not.toContain('db-secret');
   });
   it('enforces verified TLS for remote connections and bounded timeouts', () => {
     expect(readDatabaseConfig({ DATABASE_URL: remote }, 'production')).toMatchObject({

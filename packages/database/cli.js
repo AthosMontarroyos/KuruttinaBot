@@ -35,7 +35,8 @@ async function main() {
   const env = { ...local, ...process.env, APP_ENV: target };
   const seedIds = action === 'seed' ? readSeedIds(env) : null;
   const { appEnv } = loadAppConfig(env);
-  const client = new pg.Client(readDatabaseConfig(env, appEnv, 'migration'));
+  const config = readDatabaseConfig(env, appEnv, 'migration');
+  const client = new pg.Client({ ...config, password: config.password });
   try {
     await client.connect();
     if (action === 'migrate') await migrate(client);

@@ -73,6 +73,8 @@ describe('session guilds with the bot presence and invite link', () => {
     expect(invite.searchParams.get('scope')).toBe('bot applications.commands');
     expect(invite.searchParams.get('disable_guild_select')).toBe('true');
     expect(invite.searchParams.get('permissions')).toMatch(/^[1-9][0-9]*$/u);
+    // Gerenciar cargos (bit 28): cargos pré-prontos e auto role.
+    expect(BigInt(invite.searchParams.get('permissions') ?? '0') & (1n << 28n)).toBe(1n << 28n);
   });
 
   it('does not guess the bot presence when Discord fails, so no invite is offered', async () => {

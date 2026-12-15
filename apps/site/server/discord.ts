@@ -15,6 +15,8 @@ export type GuildVoiceChannel = { id: string; name: string; type: 'voice' | 'sta
 export type GuildCategory = { id: string; name: string };
 /** `iconUrl` e `unicodeEmoji` são os ícones que o Discord dá ao cargo (ambos podem faltar). */
 export type GuildRole = { id: string; name: string; color: string | null; managed: boolean; iconUrl: string | null; unicodeEmoji: string | null; dangerous: boolean };
+/** Cargo que o bot reaproveita na importação de cores em vez de criar outro (cor em `#rrggbb`). */
+export type ReusableRole = { name: string; color: string };
 /** Emoji personalizado do servidor; `url` é a imagem no CDN do Discord (PNG, ou GIF se animado). */
 export type GuildEmoji = { id: string; name: string; animated: boolean; url: string };
 
@@ -120,6 +122,22 @@ function toRoles(raw: unknown, guildId: string): GuildRole[] {
     }));
 }
 
+/**
+ * Cargos que o bot reaproveitaria ao importar cores, com a mesma regra dele (`rolePresetImporter.ts`): não gerenciado,
+ * sem nenhuma permissão, com cor e abaixo do cargo mais alto do bot (o Discord só deixa o bot mexer nesses).
+ */
+function toReusableRoles(rawRoles: unknown, rawMember: unknown, guildId: string): ReusableRole[] {
+  if (!Array.isArray(rawRoles)) return [];
+  const memberRoles = (rawMember as { roles?: unknown } | null)?.roles;
+  const botRoles = new Set(Array.isArray(memberRoles) ? memberRoles.filter((id): id is string => typeof id === 'string') : []);
+  const entries = (rawRoles as RawRole[]).slice(0, maxItems).filter((entry) => typeof entry?.id === 'string' && isDiscordSnowflake(entry.id));
+  const top = Math.max(0, ...entries.filter((entry) => botRoles.has(entry.id as string)).map((entry) => position(entry.position)));
+  return entries
+    .filter((entry) => entry.id !== guildId && entry.managed !== true && entry.permissions === '0' && typeof entry.name === 'string'
+      && typeof entry.color === 'number' && entry.color > 0 && entry.color <= 0xffffff && position(entry.position) < top)
+    .map((entry) => ({ name: entry.name as string, color: `#${(entry.color as number).toString(16).padStart(6, '0')}` }));
+}
+
 /** Emojis personalizados do servidor, por nome (sem diferenciar maiúsculas). Emoji indisponível (`available: false`) fica de fora. */
 function toEmojis(raw: unknown): GuildEmoji[] {
   if (!Array.isArray(raw)) return [];
@@ -137,6 +155,16 @@ function toEmojis(raw: unknown): GuildEmoji[] {
       };
     })
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
+}
+
+/** ADMINISTRATOR (0x8) ou MANAGE_ROLES (bit 28): quem pode criar e editar cargos no servidor. */
+const manageRolesBits = 0x8n | 0x10000000n;
+
+export type ManageRolesResult = { ok: true; allowed: boolean } | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' };
+
+function permissionBits(value: unknown): bigint {
+  if (typeof value !== 'string' || !/^\d{1,20}$/u.test(value)) return 0n;
+  return BigInt(value);
 }
 
 export function createDiscordBot(config: SiteConfig) {
@@ -172,13 +200,51 @@ export function createDiscordBot(config: SiteConfig) {
     return result.ok ? { ok: true, items: parse(result.json) } : result;
   }
 
+  /** O bot se descobre por `/users/@me` e lê o próprio membro no servidor para saber a altura dos cargos dele. */
+  async function listReusableRoles(guildId: string): Promise<DiscordListResult<ReusableRole>> {
+    const me = await read(guildId, '/users/@me');
+    if (!me.ok) return me;
+    const botId = (me.json as { id?: unknown } | null)?.id;
+    if (typeof botId !== 'string' || !isDiscordSnowflake(botId)) return { ok: false, reason: 'unavailable' };
+    const [member, roles] = await Promise.all([read(guildId, `/guilds/${guildId}/members/${botId}`), read(guildId, `/guilds/${guildId}/roles`)]);
+    if (!member.ok) return member;
+    if (!roles.ok) return roles;
+    return { ok: true, items: toReusableRoles(roles.json, member.json, guildId) };
+  }
+
+  /**
+   * Se a pessoa pode gerenciar cargos no servidor agora: dona, ou com Administrador ou Gerenciar cargos em algum
+   * cargo dela (o @everyone conta). Lê pelo bot, não pela sessão, para valer a permissão atual.
+   * Quem não está mais no servidor não pode.
+   */
+  async function canManageRoles(guildId: string, userId: string): Promise<ManageRolesResult> {
+    if (!isDiscordSnowflake(userId)) return { ok: true, allowed: false };
+    const guild = await read(guildId, `/guilds/${guildId}`);
+    if (!guild.ok) return guild;
+    if ((guild.json as { owner_id?: unknown } | null)?.owner_id === userId) return { ok: true, allowed: true };
+    const roles = await read(guildId, `/guilds/${guildId}/roles`);
+    if (!roles.ok) return roles;
+    const member = await read(guildId, `/guilds/${guildId}/members/${userId}`);
+    // Com o servidor já lido, 403/404 aqui quer dizer que a pessoa não está nele.
+    if (!member.ok) return member.reason === 'bot_not_in_guild' ? { ok: true, allowed: false } : member;
+    const memberRoles = (member.json as { roles?: unknown } | null)?.roles;
+    const held = new Set([guildId, ...(Array.isArray(memberRoles) ? memberRoles.filter((id): id is string => typeof id === 'string') : [])]);
+    let bits = 0n;
+    for (const entry of Array.isArray(roles.json) ? (roles.json as RawRole[]) : []) {
+      if (typeof entry?.id === 'string' && held.has(entry.id)) bits |= permissionBits(entry.permissions);
+    }
+    return { ok: true, allowed: (bits & manageRolesBits) !== 0n };
+  }
+
   return {
+    canManageRoles,
     listChannels: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toChannels),
     // Categorias e canais (de texto ou de voz) vêm da mesma chamada ao Discord, que o cache compartilha.
     listCategories: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toCategories),
     listVoiceChannels: (guildId: string) => list(guildId, `/guilds/${guildId}/channels`, toVoiceChannels),
     listRoles: (guildId: string) => list(guildId, `/guilds/${guildId}/roles`, (json) => toRoles(json, guildId)),
     listEmojis: (guildId: string) => list(guildId, `/guilds/${guildId}/emojis`, toEmojis),
+    listReusableRoles,
   };
 }
 

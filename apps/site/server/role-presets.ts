@@ -21,9 +21,13 @@ type Database = ReturnType<typeof createDatabase>;
 /** Cargos por pedido: o banco aceita até 100; o catálogo inteiro tem bem menos. */
 const MAX_ROLES_PER_IMPORT = 100;
 const importPath = /^\/api\/guilds\/([^/]+)\/role-preset-imports(?:\/([^/]+))?$/u;
+const reusablePath = /^\/api\/guilds\/([^/]+)\/role-preset-imports\/reusable-roles$/u;
 const idPattern = /^[1-9][0-9]*$/u;
 
 type ValidBody = { categoryId: string; roleIds: string[] };
+
+const roleKey = (name: string, hex: string) => `${name}\u0000${hex.toLowerCase()}`;
+const hexOf = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 function parseBody(body: unknown): { ok: true; value: ValidBody } | { ok: false; error: string } {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'invalid_json' };
@@ -52,6 +56,13 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
     sendJson(res, 200, { items: items.map(serialize) });
   }
 
+  /** Cargos do servidor que a importação reaproveita (o painel marca essas cores como “Já existe”). */
+  async function handleReusable(res: ServerResponse, guildId: string): Promise<void> {
+    const result = await discord.listReusableRoles(guildId);
+    if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return; }
+    sendJson(res, 200, { items: result.items });
+  }
+
   async function handleGet(res: ServerResponse, guildId: string, id: number): Promise<void> {
     const found = await database.rolePresetImports.get(guildId, id);
     if (!found) { sendJson(res, 404, { error: 'not_found' }); return; }
@@ -73,12 +84,33 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
       .map((role) => ({ key: role.id, familyKey: family.id, familyName: family.name, name: role.name, color: presetColorToInt(role.color), hex: role.color })));
     if (items.length !== chosen.size) { sendJson(res, 422, { error: 'invalid_roles' }); return; }
 
-    // O Discord aceita 250 cargos por servidor. Cargo igual já existente é reaproveitado pelo bot, não conta.
-    const listed = await discord.listRoles(guildId);
-    if (!listed.ok) { sendJson(res, listed.reason === 'bot_not_in_guild' ? 409 : 503, { error: listed.reason }); return; }
-    const existing = new Set(listed.items.filter((role) => !role.managed && role.color !== null).map((role) => `${role.name}\u0000${role.color}`));
-    const missing = items.filter((item) => !existing.has(`${item.name}\u0000${item.hex.toLowerCase()}`)).length;
-    const free = ROLE_PRESET_LIMITS.rolesPerGuild - (listed.items.length + 1);
+    // Gerenciar servidor dá acesso ao painel, mas criar cargos é de quem pode gerenciar cargos (item N11 da revisão).
+    const permission = await discord.canManageRoles(guildId, actorId);
+    if (!permission.ok) { sendJson(res, permission.reason === 'bot_not_in_guild' ? 409 : 503, { error: permission.reason }); return; }
+    if (!permission.allowed) { sendJson(res, 403, { error: 'missing_manage_roles' }); return; }
+
+    // O Discord aceita 250 cargos por servidor. Cargo que o bot reaproveita (mesma regra dele) não ocupa vaga; os
+    // cargos que pedidos ainda abertos vão criar já estão reservados.
+    const [listed, reusable, recent] = await Promise.all([discord.listRoles(guildId), discord.listReusableRoles(guildId), database.rolePresetImports.listRecent(guildId, 10)]);
+    for (const result of [listed, reusable]) {
+      if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return; }
+    }
+    if (!listed.ok || !reusable.ok) return;
+    const existing = new Set(reusable.items.map((role) => roleKey(role.name, role.color)));
+    // Dois ou mais cargos iguais: o bot não escolhe um às cegas, então a cor não pode ser pedida.
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const role of reusable.items) {
+      const key = roleKey(role.name, role.color);
+      if (seen.has(key)) repeated.add(key); else seen.add(key);
+    }
+    if (items.some((item) => repeated.has(roleKey(item.name, item.hex)))) { sendJson(res, 409, { error: 'repeated_role' }); return; }
+    const missing = items.filter((item) => !existing.has(roleKey(item.name, item.hex))).length;
+    const reserved = recent
+      .filter((entry) => entry.status === 'pending' || entry.status === 'processing')
+      .flatMap((entry) => entry.items)
+      .filter((item) => item.status === 'pending' && !existing.has(roleKey(item.name, hexOf(item.color)))).length;
+    const free = ROLE_PRESET_LIMITS.rolesPerGuild - (listed.items.length + 1) - reserved;
     if (missing > free) { sendJson(res, 409, { error: 'role_limit', free: Math.max(free, 0) }); return; }
 
     const result = await database.rolePresetImports.create({
@@ -94,6 +126,14 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
 
   // Devolve true quando a rota é da importação de cargos pré-prontos e já foi (ou será) respondida.
   const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string): boolean {
+    const reusableMatch = reusablePath.exec(path);
+    if (reusableMatch) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
+      const reusableGuild = reusableMatch[1] ?? '';
+      if (authorize(req, res, reusableGuild) === undefined) return true;
+      void handleReusable(res, reusableGuild).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+      return true;
+    }
     const match = importPath.exec(path);
     if (!match) return false;
     const [, guildId = '', id] = match;

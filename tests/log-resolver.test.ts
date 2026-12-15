@@ -457,11 +457,27 @@ describe('resolvedor de logs: tópico alterado', () => {
 describe('resolvedor de logs: webhooks', () => {
   it('a entrada mais recente do audit log decide se foi criado, alterado ou apagado', async () => {
     const { resolver, delivered } = setup();
-    record('webhook_create', { createdAt: clock - 5_000, executorId: '111' });
-    record('webhook_delete', { createdAt: clock - 100 });
+    record('webhook_create', { createdAt: clock - 5_000, executorId: '111', channelId });
+    record('webhook_delete', { createdAt: clock - 100, channelId });
     resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
     await settle();
     expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('entrada de outro canal, ou sem canal conhecido, não explica a mudança deste canal', async () => {
+    const { resolver, delivered } = setup();
+    const otherChannel = '1422623678205657999';
+    record('webhook_create', { createdAt: clock - 2_000, executorId: '111', channelId });
+    // Mais recentes, mas de outro canal ou sem canal: não podem trocar o log nem o autor.
+    record('webhook_delete', { createdAt: clock - 100, channelId: otherChannel });
+    record('webhook_update', { createdAt: clock - 50, executorId: '222' });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    resolver.submit(candidate('webhook.update', { channelId: otherChannel, values: { channel: `<#${otherChannel}>` } }));
+    await settle();
+    expect(delivered).toEqual([
+      expect.objectContaining({ key: 'webhook.create', actor: { kind: 'user', id: '111' } }),
+      expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } }),
+    ]);
   });
 
   it('sem entrada ou sem audit log: aviso genérico, sem afirmar o que foi', async () => {
@@ -474,3 +490,27 @@ describe('resolvedor de logs: webhooks', () => {
   });
 });
 
+
+describe('resolvedor de logs: fixar mensagem', () => {
+  const otherChannel = '1422623678205657999';
+  const pin = (extra: Partial<LogCandidate> = {}) => candidate('message.pin', { channelId, meta: { authorId: member }, values: { channel: `<#${channelId}>` }, ...extra });
+
+  it('casa a entrada pelo canal e pelo autor da mensagem', async () => {
+    const { resolver, delivered } = setup();
+    record('message_pin', { channelId, targetId: member, createdAt: clock - 1_000 });
+    // Mais recentes, mas de outro canal ou de outro autor.
+    record('message_pin', { channelId: otherChannel, targetId: member, executorId: '222', createdAt: clock - 100 });
+    record('message_pin', { channelId, targetId: '333', executorId: '444', createdAt: clock - 50 });
+    resolver.submit(pin());
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.pin', actor: { kind: 'user', id: moderator } })]);
+  });
+
+  it('só entrada de outro canal: autor não identificado', async () => {
+    const { resolver, delivered } = setup();
+    record('message_unpin', { channelId: otherChannel, targetId: member });
+    resolver.submit(candidate('message.unpin', { channelId, meta: { authorId: member } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'message.unpin', actor: { kind: 'unknown' } })]);
+  });
+});

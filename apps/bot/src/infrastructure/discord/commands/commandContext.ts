@@ -52,12 +52,30 @@ const emojiFallbacks: Readonly<Record<string, string>> = {
   Documentation: '📚',
 };
 
+type AppEmojiList = Awaited<ReturnType<CommandClientPort['application']['emojis']['fetch']>>;
+
+/** Os emojis da aplicação mudam raramente; a lista é relida depois deste tempo. */
+const APP_EMOJI_TTL_MS = 5 * 60_000;
+/** Lista compartilhada entre comandos e cliques, por aplicação, para não pedir à API antes de responder. */
+const appEmojiCache = new WeakMap<object, { readonly list: Promise<AppEmojiList>; readonly at: number }>();
+
+function cachedAppEmojis(application: CommandClientPort['application']): Promise<AppEmojiList> {
+  const cached = appEmojiCache.get(application);
+  if (cached && Date.now() - cached.at <= APP_EMOJI_TTL_MS) return cached.list;
+  const list = application.emojis.fetch();
+  const entry = { list, at: Date.now() };
+  appEmojiCache.set(application, entry);
+  // Falha não fica em cache: a próxima execução tenta de novo.
+  list.catch(() => { if (appEmojiCache.get(application) === entry) appEmojiCache.delete(application); });
+  return list;
+}
+
 export function createEmojiResolver(application: CommandClientPort['application']): CommandContext['emoji'] {
-  // One request per command, including concurrent lookups and failed requests.
-  let emojis: ReturnType<typeof application.emojis.fetch> | undefined;
+  // Uma lista por execução (mesmo se falhar), vinda do cache da aplicação quando ainda vale.
+  let emojis: Promise<AppEmojiList> | undefined;
   return async (name) => {
     try {
-      const collection = await (emojis ??= application.emojis.fetch());
+      const collection = await (emojis ??= cachedAppEmojis(application));
       return collection.find((emoji) => emoji.name === name)?.toString() ?? emojiFallbacks[name] ?? '';
     } catch {
       return emojiFallbacks[name] ?? '';

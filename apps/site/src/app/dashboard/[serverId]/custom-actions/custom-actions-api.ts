@@ -25,6 +25,7 @@ export type CustomActionErrorCode =
   | 'invalid_functions'
   | 'invalid_options'
   | 'invalid_reference'
+  | 'dangerous_role'
   | 'bot_not_in_guild'
   | 'too_large'
   | 'invalid_json'
@@ -34,7 +35,7 @@ export type CustomActionErrorCode =
 export type CustomActionResult<T> = { ok: true; data: T } | { ok: false; error: CustomActionErrorCode };
 
 const knownErrors: CustomActionErrorCode[] = [
-  'unauthenticated', 'not_found', 'invalid_name', 'quota', 'duplicate', 'conflict', 'invalid_functions', 'invalid_options', 'invalid_reference', 'bot_not_in_guild', 'too_large', 'invalid_json', 'unavailable',
+  'unauthenticated', 'not_found', 'invalid_name', 'quota', 'duplicate', 'conflict', 'invalid_functions', 'invalid_options', 'invalid_reference', 'dangerous_role', 'bot_not_in_guild', 'too_large', 'invalid_json', 'unavailable',
 ];
 
 async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<CustomActionResult<T>> {

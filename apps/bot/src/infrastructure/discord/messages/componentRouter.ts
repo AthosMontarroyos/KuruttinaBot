@@ -5,10 +5,11 @@ import {
   type ButtonInteraction,
   type InteractionReplyOptions,
 } from 'discord.js';
-import type { ComponentAction, MessageTemplate } from '@kuruttina/message-templates';
+import { ACTION_VARIABLES, renderTemplate, type ComponentAction, type MessageTemplate } from '@kuruttina/message-templates';
 import { withEmojis } from '#bot/command-system/responses.js';
 import type { CommandContext, CommandReply } from '#bot/command-system/types.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
+import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
 import { runComponentFunctions } from './componentFunctions.js';
 
@@ -99,7 +100,15 @@ export async function handleComponentInteraction(
   emoji: CommandContext['emoji'],
 ): Promise<void> {
   if (inProgress >= MAX_CONCURRENT) {
-    await replyEphemeral(interaction, withEmojis(await emoji('coffee'), 'Já estou ocupada. Tente de novo em instantes.'));
+    // Fora do try principal: sem este catch, uma interação expirada viraria rejeição não tratada.
+    try {
+      await replyEphemeral(interaction, withEmojis(await emoji('coffee'), 'Já estou ocupada. Tente de novo em instantes.'));
+    } catch (error) {
+      log('error', 'component_busy_reply_failed', {
+        customId: interaction.customId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
     return;
   }
   inProgress++;
@@ -130,6 +139,9 @@ async function process(
     await replyEphemeral(interaction, 'Isso só funciona em servidor.');
     return;
   }
+  // Confirma o clique antes de ler o banco: o Discord só espera 3 s. As respostas seguintes
+  // vão por followUp/editReply.
+  await interaction.deferUpdate();
 
   if (interaction.isAnySelectMenu()) {
     const selectId = selectIdOf(customId);
@@ -148,10 +160,7 @@ async function process(
       await replyEphemeral(interaction, withEmojis(await emoji('search'), 'Essa ação não está mais disponível.'));
       return;
     }
-    if (config.functions.length === 0) {
-      await interaction.deferUpdate();
-      return;
-    }
+    if (config.functions.length === 0) return;
     await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
     return;
   }
@@ -233,15 +242,18 @@ async function runButtonAction(
     await replyEphemeral(interaction, withEmojis(await emoji('search'), 'O template desta ação não existe mais.'));
     return;
   }
-  const reply = toCommandReply(record.content);
+  // Mesmas variáveis de ação ({user.*}, {guild.*}) dos botões kt:c e das seleções kt:s.
+  const guild = interaction.guild;
+  const content = guild ? renderTemplate(record.content, ACTION_VARIABLES, actionValuesFor(guild, interaction.user)) : record.content;
+  const reply = toCommandReply(content);
 
   if (action.type === 'reply') {
     const ephemeral = action.ephemeral ?? false;
-    await interaction.reply(ephemeral ? { ...toBasePayload(reply), flags: MessageFlags.Ephemeral } : toBasePayload(reply));
+    await interaction.followUp(ephemeral ? { ...toBasePayload(reply), flags: MessageFlags.Ephemeral } : toBasePayload(reply));
     return;
   }
   if (action.type === 'edit') {
-    await interaction.update(toBasePayload(reply));
+    await interaction.editReply(toBasePayload(reply));
     return;
   }
   // action.type === 'dm'
@@ -257,7 +269,6 @@ async function runButtonAction(
 }
 
 async function runDeleteAction(interaction: ButtonInteraction, emoji: CommandContext['emoji']): Promise<void> {
-  await interaction.deferUpdate();
   const canManageMessages = interaction.appPermissions?.has(PermissionsBitField.Flags.ManageMessages, true) ?? false;
   if (!canManageMessages) {
     await interaction.followUp({

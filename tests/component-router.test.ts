@@ -42,14 +42,15 @@ function makeButtonInteraction(overrides: Record<string, unknown> = {}) {
     deferUpdate: vi.fn(async () => { deferred = true; interaction.deferred = true; }),
     reply: vi.fn(async (_payload?: unknown) => { replied = true; interaction.replied = true; }),
     update: vi.fn(async () => undefined),
-    followUp: vi.fn(async () => undefined),
+    editReply: vi.fn(async (_payload?: unknown) => undefined),
+    followUp: vi.fn(async (_payload?: unknown) => undefined),
     ...overrides,
   };
   return interaction;
 }
 
 function makeSelectMenuInteraction(overrides: Record<string, unknown> = {}) {
-  return {
+  const interaction = {
     customId: 'kt:menu:1',
     guildId: '666948364507545600',
     deferred: false,
@@ -59,10 +60,12 @@ function makeSelectMenuInteraction(overrides: Record<string, unknown> = {}) {
     values: ['option-a'],
     message: { components: [{ type: 1, components: [{ type: 3, custom_id: 'kt:s:3-abc', options: [] }] }] },
     reply: vi.fn(async () => undefined),
-    followUp: vi.fn(async () => undefined),
+    deferUpdate: vi.fn(async () => { interaction.deferred = true; }),
+    followUp: vi.fn(async (_payload?: unknown) => undefined),
     editReply: vi.fn(async (_payload?: unknown) => undefined),
     ...overrides,
   };
+  return interaction;
 }
 
 describe('component router', () => {
@@ -84,9 +87,10 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[search] Essa ação não está mais disponível.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
   });
 
   it('defers select menus with a neutral reply, without resolving the action', async () => {
@@ -95,9 +99,10 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[ops] Essa opção ainda não está disponível.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
     expect(port.findComponent).not.toHaveBeenCalled();
   });
 
@@ -111,7 +116,8 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.deferUpdate).toHaveBeenCalledOnce();
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: 'Olá!', flags: MessageFlags.Ephemeral }),
     );
   });
@@ -126,9 +132,10 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.update).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.editReply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: 'Olá!' }),
     );
+    expect(interaction.update).not.toHaveBeenCalled();
   });
 
   it('deletes the message when the action is delete and permission is present', async () => {
@@ -169,9 +176,10 @@ describe('component router', () => {
     await handleComponentInteraction(interaction as never, port, emoji);
 
     expect(interaction.user.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Olá!' }));
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[sucess] Pronto. Mandei por DM.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
   });
 
   it('reports a closed DM without throwing', async () => {
@@ -184,9 +192,10 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: expect.stringContaining('[ops]') }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
   });
 
   it('replies that the template is gone when the referenced template no longer exists', async () => {
@@ -199,9 +208,10 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[search] O template desta ação não existe mais.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
   });
 
   it('reports an unexpected failure with a generic message', async () => {
@@ -210,9 +220,26 @@ describe('component router', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: expect.stringContaining('[error]') }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges the click before reading the database', async () => {
+    for (const customId of ['kt:b:abc', 'kt:c:7-abc']) {
+      const interaction = makeButtonInteraction({ customId });
+      const port = makePort();
+      await handleComponentInteraction(interaction as never, port, emoji);
+      const read = customId.startsWith('kt:c') ? port.getButtonConfig : port.findComponent;
+      expect(vi.mocked(interaction.deferUpdate).mock.invocationCallOrder[0])
+        .toBeLessThan(vi.mocked(read).mock.invocationCallOrder[0] ?? 0);
+    }
+    const select = makeSelectMenuInteraction({ customId: 'kt:s:3-abc' });
+    const port = makePort();
+    await handleComponentInteraction(select as never, port, emoji);
+    expect(vi.mocked(select.deferUpdate).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(port.getSelectConfig).mock.invocationCallOrder[0] ?? 0);
   });
 
   it('refuses to process beyond the concurrency limit', async () => {
@@ -233,6 +260,18 @@ describe('component router', () => {
       ),
     );
     expect(busyReplies.length).toBeGreaterThan(0);
+  });
+
+  it('does not reject when the busy reply fails', async () => {
+    const port = makePort({
+      findComponent: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return null;
+      }),
+    });
+    const interactions = Array.from({ length: 65 }, () => makeButtonInteraction({ reply: vi.fn().mockRejectedValue(new Error('Unknown interaction')) }));
+
+    await expect(Promise.all(interactions.map((interaction) => handleComponentInteraction(interaction as never, port, emoji)))).resolves.toBeDefined();
   });
 });
 
@@ -265,9 +304,10 @@ describe('component router com Component de botão', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[search] Essa ação não está mais disponível.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
     expect(runComponentFunctions).not.toHaveBeenCalled();
   });
 
@@ -296,7 +336,26 @@ describe('component router com Component de botão', () => {
     expect(port.getButtonConfig).not.toHaveBeenCalled();
     expect(port.findComponent).toHaveBeenCalledExactlyOnceWith('666948364507545600', 'kt:b:abc');
     expect(runComponentFunctions).not.toHaveBeenCalled();
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Olá!' }));
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Olá!' }));
+  });
+});
+
+describe('component router com botão antigo (kt:b)', () => {
+  it('fills user and guild variables in the template, like the new buttons', async () => {
+    const action: ComponentAction = { type: 'reply', template: 'answer' };
+    const interaction = makeButtonInteraction({
+      customId: 'kt:b:abc',
+      user: { id: '111111111111111111', displayName: 'Lua', displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/1/a.png', send: vi.fn() },
+      guild: { id: '666948364507545600', name: 'Casa', memberCount: 6, iconURL: () => null, bannerURL: () => null },
+    });
+    const port = makePort({
+      findComponent: vi.fn().mockResolvedValue({ kind: 'button', action }),
+      getTemplate: vi.fn().mockResolvedValue({ content: { content: 'Oi {user.name}, bem-vinda a {guild.name}', embeds: [], components: [] } }),
+    });
+
+    await handleComponentInteraction(interaction as never, port, emoji);
+
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Oi Lua, bem-vinda a Casa' }));
   });
 });
 
@@ -355,9 +414,10 @@ describe('component router com Component de menu', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[ops] Essa opção não está mais disponível.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
     expect(runComponentFunctions).not.toHaveBeenCalled();
   });
 
@@ -367,9 +427,10 @@ describe('component router com Component de menu', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ content: '[search] Essa opção não está mais disponível.' }),
     );
+    expect(interaction.reply).not.toHaveBeenCalled();
     expect(runComponentFunctions).not.toHaveBeenCalled();
   });
 

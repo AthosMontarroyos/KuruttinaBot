@@ -30,6 +30,7 @@ const BOT_NOT_IN_GUILD = 'bot_not_in_guild';
 const MISSING_PERMISSIONS = 'missing_permissions';
 const ROLE_LIMIT = 'role_limit';
 const CREATE_FAILED = 'create_failed';
+const REPEATED_ROLE = 'repeated_role';
 
 /** Limite de cargos de um servidor do Discord. */
 const GUILD_ROLE_LIMIT = 250;
@@ -54,10 +55,13 @@ function errorName(error: unknown): string {
 /**
  * Cargo igual já existente (mesmo nome e cor, sem permissões, não gerenciado e abaixo do maior cargo do bot): é
  * reaproveitado em vez de duplicar. Um cargo acima do bot nunca entra, porque o bot não conseguiria dá-lo a ninguém.
+ * Com dois ou mais iguais, nenhum é escolhido às cegas (`'repeated'`): o item falha com `repeated_role`.
  */
-function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | undefined {
-  return guild.roles.cache.find((role) =>
+function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | 'repeated' | undefined {
+  const matches = guild.roles.cache.filter((role) =>
     !taken.has(role.id) && !role.managed && role.editable && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
+  if (matches.size > 1) return 'repeated';
+  return matches.first();
 }
 
 /**
@@ -101,7 +105,10 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
       if (stopped) return;
       let roleId: string | undefined;
       const equivalent = findEquivalent(guild, item, taken);
-      if (equivalent) {
+      if (equivalent === 'repeated') {
+        await queue.markItemFailed(job.id, item.key, REPEATED_ROLE);
+        continue;
+      } else if (equivalent) {
         roleId = equivalent.id;
       } else if (guild.roles.cache.size >= GUILD_ROLE_LIMIT) {
         await failAll(job, ROLE_LIMIT, index);

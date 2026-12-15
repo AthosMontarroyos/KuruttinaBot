@@ -26,7 +26,7 @@ describe('role presets API', () => {
   let origin = '';
   let authorization: { status: 'unauthenticated' } | { status: 'forbidden' } | { status: 'ok'; discordId: string } = { status: 'ok', discordId: actorId };
   const database = { rolePresetImports: { create: vi.fn(), get: vi.fn(), listRecent: vi.fn() } };
-  const discord = { listRoles: vi.fn(), canManageRoles: vi.fn() };
+  const discord = { listRoles: vi.fn(), listReusableRoles: vi.fn(), canManageRoles: vi.fn() };
 
   function send(method: string, path: string, body?: unknown, headers: Record<string, string> = { Origin: siteUrl }) {
     return fetch(`${origin}${path}`, {
@@ -43,6 +43,9 @@ describe('role presets API', () => {
     discord.canManageRoles.mockReset();
     discord.canManageRoles.mockResolvedValue({ ok: true, allowed: true });
     discord.listRoles.mockResolvedValue({ ok: true, items: [role('400000000000000001', 'Moderador', null)] });
+    discord.listReusableRoles.mockReset();
+    discord.listReusableRoles.mockResolvedValue({ ok: true, items: [] });
+    database.rolePresetImports.listRecent.mockResolvedValue([]);
     database.rolePresetImports.create.mockResolvedValue({ ok: true, id: 12 });
     const api = createRolePresetsApi(
       readSiteConfig(environment),
@@ -133,7 +136,7 @@ describe('role presets API', () => {
     expect(database.rolePresetImports.create).not.toHaveBeenCalled();
   });
 
-  it('não pede cargos que estouram o limite de 250 do servidor, mas ignora os que já existem iguais', async () => {
+  it('não pede cargos que estouram o limite de 250 do servidor, mas não conta os que o bot reaproveita', async () => {
     const crowded = Array.from({ length: 248 }, (_, index) => role(`4000000000000${String(10000 + index)}`, `Cargo ${index}`, null));
     discord.listRoles.mockResolvedValue({ ok: true, items: crowded });
     // 248 cargos + @everyone = 249: sobra uma vaga e o pedido quer duas cores novas.
@@ -141,10 +144,51 @@ describe('role presets API', () => {
     expect([over.status, await over.json()]).toEqual([409, { error: 'role_limit', free: 1 }]);
     expect(database.rolePresetImports.create).not.toHaveBeenCalled();
 
-    // Se uma das cores já existe igual (nome e cor), só a outra ocupa vaga.
+    // Só a cor que o bot reaproveita (a mesma regra dele, lida do Discord) deixa de ocupar vaga; mesmo nome e cor
+    // em um cargo que ele não reaproveita (com permissão, acima dele) não conta.
     discord.listRoles.mockResolvedValue({ ok: true, items: [...crowded, role('500000000000000001', 'Vinho', '#722f37')].slice(1) });
+    const notReusable = await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho', 'azul-ciano'] });
+    expect(notReusable.status).toBe(409);
+    discord.listReusableRoles.mockResolvedValue({ ok: true, items: [{ name: 'Vinho', color: '#722f37' }] });
     const fits = await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho', 'azul-ciano'] });
     expect(fits.status).toBe(202);
+  });
+
+  it('reserva as vagas de pedidos ainda abertos', async () => {
+    const crowded = Array.from({ length: 246 }, (_, index) => role(`4000000000000${String(10000 + index)}`, `Cargo ${index}`, null));
+    discord.listRoles.mockResolvedValue({ ok: true, items: crowded });
+    // 246 + @everyone = 247: sobram 3, mas um pedido aberto ainda vai criar 2 (o item já criado e o reaproveitado não contam).
+    database.rolePresetImports.listRecent.mockResolvedValue([
+      { id: 3, status: 'processing', items: [
+        { name: 'Rosa', color: 0xff69b4, status: 'pending' },
+        { name: 'Lilás', color: 0xc8a2c8, status: 'pending' },
+        { name: 'Ouro', color: 0xffd700, status: 'created' },
+        { name: 'Vinho', color: 0x722f37, status: 'pending' },
+      ] },
+      { id: 2, status: 'done', items: [{ name: 'Azul', color: 0x0066ff, status: 'pending' }] },
+    ]);
+    discord.listReusableRoles.mockResolvedValue({ ok: true, items: [{ name: 'Vinho', color: '#722f37' }] });
+    const over = await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-tomate', 'azul-ciano'] });
+    expect([over.status, await over.json()]).toEqual([409, { error: 'role_limit', free: 1 }]);
+    expect((await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['azul-ciano'] })).status).toBe(202);
+  });
+
+  it('recusa uma cor com dois ou mais cargos iguais no servidor, sem escolher um às cegas', async () => {
+    discord.listReusableRoles.mockResolvedValue({ ok: true, items: [{ name: 'Ciano', color: '#00ffff' }, { name: 'Ciano', color: '#00ffff' }] });
+    const response = await send('POST', rolesUrl, { categoryId: 'cores', roleIds: ['vermelho-vinho', 'azul-ciano'] });
+    expect([response.status, await response.json()]).toEqual([409, { error: 'repeated_role' }]);
+    expect(database.rolePresetImports.create).not.toHaveBeenCalled();
+  });
+
+  it('lista os cargos que a importação reaproveita', async () => {
+    discord.listReusableRoles.mockResolvedValueOnce({ ok: true, items: [{ name: 'Ciano', color: '#00ffff' }] });
+    const response = await send('GET', `${rolesUrl}/reusable-roles`);
+    expect([response.status, await response.json()]).toEqual([200, { items: [{ name: 'Ciano', color: '#00ffff' }] }]);
+    discord.listReusableRoles.mockResolvedValueOnce({ ok: false, reason: 'bot_not_in_guild' });
+    expect((await send('GET', `${rolesUrl}/reusable-roles`)).status).toBe(409);
+    expect((await send('POST', `${rolesUrl}/reusable-roles`, {})).status).toBe(405);
+    authorization = { status: 'forbidden' };
+    expect((await send('GET', `${rolesUrl}/reusable-roles`)).status).toBe(404);
   });
 
   it('traduz servidor sem o bot, Discord fora do ar, cota de pedidos e falha do banco', async () => {

@@ -194,10 +194,10 @@ export const command = {
     .setDescription('Limpa mensagens de um canal')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
     .addIntegerOption((option) =>
-      option.setName('quantidade').setDescription('Numero de mensagens para apagar (1-200)').setMinValue(1).setMaxValue(MAX_COUNT).setRequired(true),
+      option.setName('quantidade').setDescription('Número de mensagens para apagar (1-200)').setMinValue(1).setMaxValue(MAX_COUNT).setRequired(true),
     )
     .addUserOption((option) =>
-      option.setName('usuario').setDescription('Usuario especifico para apagar mensagens (opcional)').setRequired(false),
+      option.setName('usuario').setDescription('Usuário específico para apagar mensagens (opcional)').setRequired(false),
     ),
   access,
   help: {

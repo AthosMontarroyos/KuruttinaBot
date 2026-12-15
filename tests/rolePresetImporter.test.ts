@@ -22,8 +22,8 @@ function makeQueue(job: { id: number; guildId: string; items: typeof items } | n
   return { queue, database: { rolePresetImports: queue } as RolePresetImportPort };
 }
 
-type FakeRole = { id: string; name: string; color: number; managed: boolean; permissions: { bitfield: bigint } };
-const role = (id: string, overrides: Partial<FakeRole> = {}): FakeRole => ({ id, name: `cargo-${id}`, color: 1, managed: false, permissions: { bitfield: 0n }, ...overrides });
+type FakeRole = { id: string; name: string; color: number; managed: boolean; editable: boolean; permissions: { bitfield: bigint } };
+const role = (id: string, overrides: Partial<FakeRole> = {}): FakeRole => ({ id, name: `cargo-${id}`, color: 1, managed: false, editable: true, permissions: { bitfield: 0n }, ...overrides });
 
 function makeGuild(options: { existing?: FakeRole[]; manageRoles?: boolean; create?: ReturnType<typeof vi.fn>; me?: boolean } = {}) {
   const existing = options.existing ?? [];
@@ -79,6 +79,14 @@ describe('role preset importer', () => {
     expect(create.mock.calls.map(([payload]) => payload.name)).toEqual(['Tomate', 'Ciano']);
   });
 
+  it('does not reuse an identical role above the bot, which it could never give to anyone', async () => {
+    const { queue, database } = makeQueue();
+    const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', color: 0x722f37, editable: false })] });
+    await runOnce(makeClient(guild), database, () => expect(queue.finish).toHaveBeenCalled());
+    expect(create.mock.calls.map(([payload]) => payload.name)).toEqual(['Vinho', 'Tomate', 'Ciano']);
+    expect(queue.markItemCreated).not.toHaveBeenCalledWith(7, 'vermelho-vinho', '400000000000000009');
+  });
+
   it('does not reuse a role that has permissions', async () => {
     const { queue, database } = makeQueue();
     const { guild, create } = makeGuild({ existing: [role('400000000000000009', { name: 'Vinho', color: 0x722f37, permissions: { bitfield: 8n } })] });
@@ -93,9 +101,24 @@ describe('role preset importer', () => {
     expect(create).not.toHaveBeenCalled();
     expect(denied.queue.finish).not.toHaveBeenCalled();
 
-    const absent = makeQueue();
-    const client = { guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(new Error('x')) } } as never;
-    await runOnce(client, absent.database, () => expect(absent.queue.markFailed).toHaveBeenCalledWith(7, 'bot_not_in_guild'));
+    for (const code of [10004, 50001]) {
+      const absent = makeQueue();
+      const client = { guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { code })) } } as never;
+      await runOnce(client, absent.database, () => expect(absent.queue.markFailed).toHaveBeenCalledWith(7, 'bot_not_in_guild'));
+    }
+  });
+
+  it('leaves the import open for another try when fetching the guild fails for a temporary reason', async () => {
+    const { log } = await import('../apps/bot/src/infrastructure/logging/logger.js');
+    vi.mocked(log).mockClear();
+    for (const error of [new Error('network'), Object.assign(new Error('Service Unavailable'), { status: 503 })]) {
+      const { queue, database } = makeQueue();
+      const client = { guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(error) } } as never;
+      await runOnce(client, database, () => expect(log).toHaveBeenCalledWith('error', 'role_preset_import_failed', expect.objectContaining({ importId: 7 })));
+      expect(queue.markFailed).not.toHaveBeenCalled();
+      expect(queue.finish).not.toHaveBeenCalled();
+      vi.mocked(log).mockClear();
+    }
   });
 
   it('stops with a stable code when Discord refuses (permission, role limit) and keeps going on other errors', async () => {

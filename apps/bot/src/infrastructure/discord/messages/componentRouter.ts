@@ -11,7 +11,7 @@ import type { CommandContext, CommandReply } from '#bot/command-system/types.js'
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
-import { NOT_IN_GUILD, runComponentFunctions } from './componentFunctions.js';
+import { runComponentFunctions } from './componentFunctions.js';
 
 /**
  * Porta mínima para o roteador de componentes: resolve a ação de um
@@ -136,7 +136,7 @@ async function process(
 ): Promise<void> {
   const { customId, guildId } = interaction;
   if (!guildId) {
-    await replyEphemeral(interaction, withEmojis(await emoji('ops'), NOT_IN_GUILD));
+    await replyEphemeral(interaction, withEmojis(await emoji('ops'), 'Isso só funciona em servidor.'));
     return;
   }
   // Confirma o clique antes de ler o banco: o Discord só espera 3 s. As respostas seguintes

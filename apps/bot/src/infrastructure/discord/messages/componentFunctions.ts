@@ -51,7 +51,7 @@ const GROUP_GONE = 'O grupo de cargos desta ação não existe mais.';
 const CATEGORY_GONE = 'A categoria de cargos desta ação não existe mais ou está sem grupos.';
 const UNKNOWN_FUNCTION = 'Função desconhecida.';
 const INCOMPLETE_FUNCTION = 'Esta ação está incompleta. Revise a configuração no painel.';
-export const NOT_IN_GUILD = 'Isso só funciona em servidor.';
+const NOT_IN_GUILD = 'Isso só funciona em servidor.';
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);

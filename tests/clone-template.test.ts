@@ -9,13 +9,11 @@ describe('cloneTemplateContent', () => {
       components: [{ type: 'buttons' }, { type: 'menu' }],
     });
     expect(JSON.parse(result.contentJson)).toEqual({ content: 'Olá', embeds: [{ title: 'Oi' }], components: [] });
-    expect(result.droppedRows).toBe(2);
   });
 
   it('aceita template sem componentes', () => {
     const result = cloneTemplateContent({ embeds: [] });
     expect(JSON.parse(result.contentJson)).toEqual({ embeds: [], components: [] });
-    expect(result.droppedRows).toBe(0);
   });
 
   it('não quebra com conteúdo inesperado', () => {

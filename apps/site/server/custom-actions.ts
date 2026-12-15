@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot, DiscordListResult } from './discord.js';
-import { readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -83,11 +83,7 @@ function parseOptions(value: unknown): ParseResult<OptionInput[]> {
 
 /** Lê o corpo de uma configuração (até MAX_CONFIG_BODY_BYTES). Responde 413/422 sozinho e devolve `undefined` quando não há o que seguir. */
 async function readConfigBody(req: IncomingMessage, res: ServerResponse): Promise<{ body: unknown } | undefined> {
-  try { return { body: await readJsonBody(req, MAX_CONFIG_BODY_BYTES) }; } catch (error) {
-    if (error instanceof Error && error.message === 'body_too_large') { sendJson(res, 413, { error: 'too_large' }); return undefined; }
-    if (error instanceof SyntaxError) { sendJson(res, 422, { error: 'invalid_json' }); return undefined; }
-    throw error;
-  }
+  return readJsonBodyOrRespond(req, res, MAX_CONFIG_BODY_BYTES);
 }
 
 export function createCustomActionsApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
@@ -178,12 +174,9 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
   }
 
   async function handleCreate(req: IncomingMessage, res: ServerResponse, guildId: string, kind: CustomActionKind, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, MAX_BODY_BYTES); } catch (error) {
-      if (error instanceof Error && error.message === 'body_too_large') { sendJson(res, 413, { error: 'too_large' }); return; }
-      if (error instanceof SyntaxError) { sendJson(res, 422, { error: 'invalid_json' }); return; }
-      throw error;
-    }
+    const read = await readJsonBodyOrRespond(req, res, MAX_BODY_BYTES);
+    if (!read) return;
+    const body = read.body;
     const name = parseName(body);
     if (name === undefined) { sendJson(res, 422, { error: 'invalid_name' }); return; }
     const result = await database.customActions.create({ kind, guildId, name, actorId });

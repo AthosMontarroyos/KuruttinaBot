@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -70,8 +70,9 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
   }
 
   async function handleCreate(req: IncomingMessage, res: ServerResponse, guildId: string, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 8_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 8_000);
+    if (!read) return;
+    const body = read.body;
     const parsed = parseBody(body);
     if (!parsed.ok) { sendJson(res, 422, { error: parsed.error }); return; }
     const category = findPresetCategory(parsed.value.categoryId);

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { readSiteConfig } from './config.js';
-import { isDiscordSnowflake, requestIdOf, requireSameOrigin, sendJson } from './http-utils.js';
+import { isDiscordSnowflake, requestIdOf, requireSameOrigin, sendJson, type GuildAuthorization } from './http-utils.js';
 import { errorNameOf, siteLog } from './log.js';
 import { absoluteTtlSeconds, idleTtlSeconds, maxGuilds, maxSessions, memorySessionStore, type Session, type SessionGuild, type SessionStore, type SessionUser } from './session-store.js';
 
@@ -344,19 +344,12 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
   // Para outros módulos de API (ex.: templates): confirma sessão e que o servidor está entre os que o usuário administra.
   // Devolve o Discord ID só para auditoria no servidor; nunca o reenvie ao cliente.
   // Distingue "sem sessão" (401, peça login) de "sessão sem acesso a este servidor" (404, sem revelar o motivo).
-  type GuildAuthorization =
-    | { readonly status: 'unauthenticated' }
-    | { readonly status: 'forbidden' }
-    | { readonly status: 'ok'; readonly discordId: string };
   function getAuthorizedGuild(req: IncomingMessage, guildId: string): GuildAuthorization {
     const session = currentSession(req);
     if (!session) return { status: 'unauthenticated' };
     if (!session.guilds.some((guild) => guild.id === guildId)) return { status: 'forbidden' };
     return { status: 'ok', discordId: session.user.id };
   }
-
-  // Mesma política de CSRF usada em `/api/logout` e `/api/mock-login`: a mutation só aceita o Origin configurado.
-  const isSameOrigin = (req: IncomingMessage): boolean => req.headers.origin === config.siteUrl;
 
   // Devolve true quando a rota é de autenticação e já foi respondida.
   const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string, search: string): boolean {
@@ -384,5 +377,5 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     return true;
   };
 
-  return { handle, getAuthorizedGuild, isSameOrigin, botImages };
+  return { handle, getAuthorizedGuild, botImages };
 }

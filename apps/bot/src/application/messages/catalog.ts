@@ -40,8 +40,6 @@ const nameVariable = (name: string, whenAbsent: string): TemplateVariable => ({
   whenAbsent,
 });
 const idVariable = (name: string): TemplateVariable => ({ name, maxLength: 20 });
-/** Lista de permissões em português, como `Banir membros, Enviar mensagens`. */
-const permissionsVariable: TemplateVariable = { name: 'permissions', maxLength: 120 };
 /** Motivo visível: até 200 caracteres limpos (mais as duas crases). */
 const reasonVariable: TemplateVariable = { name: 'reason', maxLength: 202, format: 'code', whenAbsent: 'Motivo' };
 const lengthVariable: TemplateVariable = { name: 'length', maxLength: 80 };
@@ -83,10 +81,6 @@ function confirmation(options: Confirmation): MessageCatalogEntry {
     emojis: options.emojis,
   };
 }
-
-const guildOnlyEmojis = emojisOf('ChannelBrowser');
-const userDeniedEmojis = emojisOf('Disappointed');
-const botDeniedEmojis = emojisOf('Angry');
 
 const reasonTooLong = plain('{emoji.warning} O motivo pode ter no máximo **200** caracteres.', emojisOf('warning'));
 const invalidTarget = plain(
@@ -131,9 +125,6 @@ const entries = {
     ],
   ),
 
-  'ban.guild_only': plain('{emoji.channelbrowser} O banimento só pode ser feito em um canal de texto de servidor.', guildOnlyEmojis),
-  'ban.missing_permission': plain('{emoji.disappointed} Você precisa da permissão **{permissions}** neste servidor.', userDeniedEmojis, [permissionsVariable]),
-  'ban.bot_missing_permission': plain('{emoji.angry} Preciso destas permissões para banir um usuário: **{permissions}**.', botDeniedEmojis, [permissionsVariable]),
   'ban.missing_target': plain('{emoji.question} Diga quem banir. Mencione o membro ou digite o ID!', emojisOf('question')),
   'ban.invalid_target': invalidTarget,
   'ban.reason_too_long': reasonTooLong,
@@ -160,9 +151,6 @@ const entries = {
     withReason: false,
   }),
 
-  'kick.guild_only': plain('{emoji.channelbrowser} A expulsão só pode ser feita em um canal de texto de servidor.', guildOnlyEmojis),
-  'kick.missing_permission': plain('{emoji.disappointed} Você precisa da permissão **{permissions}** neste servidor.', userDeniedEmojis, [permissionsVariable]),
-  'kick.bot_missing_permission': plain('{emoji.angry} Preciso destas permissões para expulsar um membro: **{permissions}**.', botDeniedEmojis, [permissionsVariable]),
   'kick.missing_target': plain('{emoji.question} Diga quem expulsar. Mencione o membro ou digite o ID!', emojisOf('question')),
   'kick.invalid_target': invalidTarget,
   'kick.reason_too_long': reasonTooLong,
@@ -188,9 +176,6 @@ const entries = {
     withReason: false,
   }),
 
-  'timeout.guild_only': plain('{emoji.channelbrowser} O castigo só pode ser feito em um canal de texto de servidor.', guildOnlyEmojis),
-  'timeout.missing_permission': plain('{emoji.disappointed} Você precisa da permissão **{permissions}** neste servidor.', userDeniedEmojis, [permissionsVariable]),
-  'timeout.bot_missing_permission': plain('{emoji.angry} Preciso destas permissões para castigar um membro: **{permissions}**.', botDeniedEmojis, [permissionsVariable]),
   'timeout.missing_target': plain('{emoji.question} Diga quem castigar. Mencione o membro ou digite o ID!', emojisOf('question')),
   'timeout.missing_duration': plain('{emoji.question} Diga por quanto tempo. Use **10m**, **2h** ou **1d**.', emojisOf('question')),
   'timeout.invalid_target': invalidTarget,
@@ -223,9 +208,6 @@ const entries = {
     withReason: false,
   }),
 
-  'untimeout.guild_only': plain('{emoji.channelbrowser} A remoção do castigo só pode ser feita em um canal de texto de servidor.', guildOnlyEmojis),
-  'untimeout.missing_permission': plain('{emoji.disappointed} Você precisa da permissão **{permissions}** neste servidor.', userDeniedEmojis, [permissionsVariable]),
-  'untimeout.bot_missing_permission': plain('{emoji.angry} Preciso destas permissões para remover um castigo: **{permissions}**.', botDeniedEmojis, [permissionsVariable]),
   'untimeout.missing_target': plain('{emoji.question} Diga de quem remover o castigo. Mencione o membro ou digite o ID!', emojisOf('question')),
   'untimeout.invalid_target': invalidTarget,
   'untimeout.reason_too_long': reasonTooLong,
@@ -253,9 +235,6 @@ const entries = {
     withReason: false,
   }),
 
-  'unban.guild_only': plain('{emoji.channelbrowser} A revogação do banimento só pode ser feita em um canal de texto de servidor.', guildOnlyEmojis),
-  'unban.missing_permission': plain('{emoji.disappointed} Você precisa da permissão **{permissions}** neste servidor.', userDeniedEmojis, [permissionsVariable]),
-  'unban.bot_missing_permission': plain('{emoji.angry} Preciso destas permissões para revogar um banimento: **{permissions}**.', botDeniedEmojis, [permissionsVariable]),
   'unban.missing_target': plain('{emoji.question} Diga de quem revogar o banimento. Mencione o usuário ou digite o ID!', emojisOf('question')),
   'unban.invalid_target': invalidTarget,
   'unban.reason_too_long': reasonTooLong,

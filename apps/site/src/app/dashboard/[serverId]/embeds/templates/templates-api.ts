@@ -20,6 +20,8 @@ type TemplateErrorCode =
   | 'not_found'
   | 'invalid_name'
   | 'invalid_channel_id'
+  | 'invalid_channel'
+  | 'bot_not_in_guild'
   | 'invalid_webhook_name'
   | 'invalid_webhook_avatar'
   | 'too_large'
@@ -47,6 +49,8 @@ async function parseError(response: Response): Promise<{ error: TemplateErrorCod
       'not_found',
       'invalid_name',
       'invalid_channel_id',
+      'invalid_channel',
+      'bot_not_in_guild',
       'invalid_webhook_name',
       'invalid_webhook_avatar',
       'too_large',

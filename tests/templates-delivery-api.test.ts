@@ -14,15 +14,23 @@ afterEach(async () => {
   server = undefined;
 });
 
-async function start(deliveryResult: { ok: true } | { ok: false; code: 'quota' } = { ok: true }) {
+type ChannelsResult =
+  | { ok: true; items: { id: string; name: string; type: 'text'; category: null }[] }
+  | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' };
+
+async function start(
+  deliveryResult: { ok: true } | { ok: false; code: 'quota' } = { ok: true },
+  channels: ChannelsResult = { ok: true, items: [{ id: CHANNEL_ID, name: 'geral', type: 'text', category: null }] },
+) {
   const create = vi.fn().mockResolvedValue(deliveryResult);
+  const listChannels = vi.fn().mockResolvedValue(channels);
   const database = {
     templates: { get: vi.fn().mockResolvedValue({ name: 'boas-vindas', content: { embeds: [], components: [] }, createdAt: new Date(), updatedAt: new Date() }) },
     folders: {},
     deliveries: { create },
   };
   const auth = { getAuthorizedGuild: () => ({ status: 'ok', discordId: ACTOR_ID }) };
-  const api = createTemplatesApi({ siteUrl: SITE_URL } as never, auth as never, database as never, {} as never);
+  const api = createTemplatesApi({ siteUrl: SITE_URL } as never, auth as never, database as never, { listChannels } as never);
   server = createServer((req, res) => {
     if (!api.handle(req, res, (req.url ?? '').split('?')[0] ?? '', '')) res.writeHead(404).end();
   });
@@ -36,7 +44,7 @@ async function start(deliveryResult: { ok: true } | { ok: false; code: 'quota' }
     });
     return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null };
   };
-  return { create, post };
+  return { create, listChannels, post };
 }
 
 describe('POST /templates/:name/deliveries with a webhook identity', () => {
@@ -91,6 +99,22 @@ describe('POST /templates/:name/deliveries with a webhook identity', () => {
     const { create, post } = await start();
     expect((await post({ channelId: CHANNEL_ID, webhook: { name: 'Lua' } }, 'https://outro.example')).status).toBe(403);
     expect(await post({ channelId: 'abc', webhook: { name: 'Lua' } })).toEqual({ status: 422, body: { error: 'invalid_channel_id' } });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a channel from another server before queueing', async () => {
+    const { create, listChannels, post } = await start();
+    expect(await post({ channelId: '888948364507545622' })).toEqual({ status: 422, body: { error: 'invalid_channel' } });
+    expect(listChannels).toHaveBeenCalledExactlyOnceWith(GUILD_ID);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['bot_not_in_guild', 409],
+    ['unavailable', 503],
+  ] as const)('answers %s from the channel list with %i and queues nothing', async (reason, status) => {
+    const { create, post } = await start({ ok: true }, { ok: false, reason });
+    expect(await post({ channelId: CHANNEL_ID })).toEqual({ status, body: { error: reason } });
     expect(create).not.toHaveBeenCalled();
   });
 

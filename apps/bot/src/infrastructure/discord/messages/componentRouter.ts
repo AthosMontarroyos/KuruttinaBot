@@ -130,6 +130,9 @@ async function process(
     await replyEphemeral(interaction, 'Isso só funciona em servidor.');
     return;
   }
+  // Confirma o clique antes de ler o banco: o Discord só espera 3 s. As respostas seguintes
+  // vão por followUp/editReply.
+  await interaction.deferUpdate();
 
   if (interaction.isAnySelectMenu()) {
     const selectId = selectIdOf(customId);
@@ -148,10 +151,7 @@ async function process(
       await replyEphemeral(interaction, withEmojis(await emoji('search'), 'Essa ação não está mais disponível.'));
       return;
     }
-    if (config.functions.length === 0) {
-      await interaction.deferUpdate();
-      return;
-    }
+    if (config.functions.length === 0) return;
     await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
     return;
   }
@@ -237,11 +237,11 @@ async function runButtonAction(
 
   if (action.type === 'reply') {
     const ephemeral = action.ephemeral ?? false;
-    await interaction.reply(ephemeral ? { ...toBasePayload(reply), flags: MessageFlags.Ephemeral } : toBasePayload(reply));
+    await interaction.followUp(ephemeral ? { ...toBasePayload(reply), flags: MessageFlags.Ephemeral } : toBasePayload(reply));
     return;
   }
   if (action.type === 'edit') {
-    await interaction.update(toBasePayload(reply));
+    await interaction.editReply(toBasePayload(reply));
     return;
   }
   // action.type === 'dm'
@@ -257,7 +257,6 @@ async function runButtonAction(
 }
 
 async function runDeleteAction(interaction: ButtonInteraction, emoji: CommandContext['emoji']): Promise<void> {
-  await interaction.deferUpdate();
   const canManageMessages = interaction.appPermissions?.has(PermissionsBitField.Flags.ManageMessages, true) ?? false;
   if (!canManageMessages) {
     await interaction.followUp({

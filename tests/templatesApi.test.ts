@@ -36,7 +36,7 @@ describe('templatesApi', () => {
   });
 
   it('gets a template detail', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { name: 'boas-vindas', content: { content: 'oi' }, buttonCount: 0, menuCount: 0, version: 2, createdBy: 'u1', updatedBy: 'u1', createdAt: 'a', updatedAt: 'b' }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { name: 'boas-vindas', content: { content: 'oi' }, buttonCount: 0, menuCount: 0, version: 2, createdAt: 'a', updatedAt: 'b' }));
     const result = await getTemplate('guild-1', 'boas-vindas');
     expect(fetchMock).toHaveBeenCalledWith('/api/guilds/guild-1/templates/boas-vindas', expect.objectContaining({ method: 'GET' }));
     expect(result.ok).toBe(true);

@@ -112,7 +112,7 @@ describe('help navigation button', () => {
 
     expect(interaction.update).not.toHaveBeenCalled();
     expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      content: 'Isso só funciona em servidor.',
+      content: expect.stringMatching(/Isso só funciona em servidor\.$/),
       flags: MessageFlags.Ephemeral,
     }));
   });

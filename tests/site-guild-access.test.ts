@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 async function serve(authorization: GuildAuthorization, permission: ManageRolesResult, config = { botToken: 'token' as string | undefined, devMock: undefined as unknown }) {
-  const canManageGuild = vi.fn(async () => permission);
+  const canManageGuild = vi.fn(async (_guildId: string, _userId: string) => permission);
   const check = createManagerCheck(config, { getAuthorizedGuild: () => authorization }, { canManageGuild });
   server = createServer(async (req, res) => {
     const path = (req.url ?? '').split('?')[0] ?? '';

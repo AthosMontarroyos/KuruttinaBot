@@ -10,6 +10,7 @@ export type RoleGroupErrorCode =
   | 'not_found'
   | 'invalid_group_name'
   | 'invalid_roles'
+  | 'dangerous_role'
   | 'invalid_category'
   | 'invalid_category_name'
   | 'duplicate_role'
@@ -31,7 +32,7 @@ export type RoleGroupInput = { name: string; categoryId: number | null; roleIds:
 export type RoleGroupResult<T> = { ok: true; data: T } | { ok: false; error: RoleGroupErrorCode };
 
 const knownErrors: RoleGroupErrorCode[] = [
-  'unauthenticated', 'not_found', 'invalid_group_name', 'invalid_roles', 'invalid_category', 'invalid_category_name',
+  'unauthenticated', 'not_found', 'invalid_group_name', 'invalid_roles', 'dangerous_role', 'invalid_category', 'invalid_category_name',
   'duplicate_role', 'duplicate', 'conflict', 'mismatch', 'quota', 'too_large', 'invalid_json', 'bot_not_in_guild', 'unavailable',
 ];
 

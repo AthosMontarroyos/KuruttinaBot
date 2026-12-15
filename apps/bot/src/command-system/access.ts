@@ -48,6 +48,8 @@ const defaultMessages: AccessDenialMessages = {
 };
 
 async function denial(context: CommandContext, emojiName: string, text: string): Promise<string> {
+  // Reconhece antes de buscar o emoji: a busca pode ir à API e o Discord só espera 3 s.
+  await context.acknowledge();
   return withEmojis(await context.emoji(emojiName), text);
 }
 

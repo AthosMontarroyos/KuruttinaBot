@@ -152,15 +152,14 @@ export class CommandsHandler {
       fullContext,
       this.staff,
     );
+    // A recusa já reconheceu a interação antes de buscar o emoji (access.ts).
     if (accessError) {
-      await context.acknowledge();
       await context.reply(accessError);
       return;
     }
     if (resolution.route?.access) {
       const routeError = await validateAdditionalAccess(resolution.route.access, fullContext);
       if (routeError) {
-        await context.acknowledge();
         await context.reply(routeError);
         return;
       }

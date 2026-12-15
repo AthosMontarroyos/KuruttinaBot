@@ -1,6 +1,7 @@
 import type { Message } from 'discord.js';
 import type { EmojiAttachment } from '#bot/application/emojis/types.js';
 import type { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
+import { commandFailureMessage, withEmojis } from '#bot/command-system/responses.js';
 import { createChannelContext, createEmojiResolver, createRenderer, type CommandClientPort } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -29,11 +30,11 @@ export async function handleMessageCreate(message: MessageCommandPort, commandsH
   if (!commandName || !commandsHandler.has(commandName)) return;
   const rawArgs = message.content.slice(message.content.indexOf(commandName) + commandName.length).trim();
 
+  const emoji = createEmojiResolver(message.client.application);
   try {
     const memberPermissions = message.channel && !message.channel.isDMBased()
       ? message.member?.permissionsIn(message.channel)
       : undefined;
-    const emoji = createEmojiResolver(message.client.application);
     await commandsHandler.execute(commandName, {
       userId: message.author.id,
       ...createChannelContext(message.channel, memberPermissions, undefined, message.author.id),
@@ -50,5 +51,11 @@ export async function handleMessageCreate(message: MessageCommandPort, commandsH
   } catch {
     // Do not log message content or upstream errors containing user input.
     log('error', 'prefix_command_failed', { command: commandName, messageId: message.id });
+    try {
+      // Mesma resposta do slash (interactionCreate.ts), sem detalhe do erro.
+      await message.reply({ content: withEmojis(await emoji('error'), commandFailureMessage), failIfNotExists: false });
+    } catch {
+      log('error', 'prefix_command_failure_response_failed', { command: commandName, messageId: message.id });
+    }
   }
 }

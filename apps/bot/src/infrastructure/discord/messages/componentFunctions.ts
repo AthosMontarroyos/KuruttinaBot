@@ -11,6 +11,7 @@ import { ACTION_VARIABLES, renderTemplate, type MessageTemplate } from '@kurutti
 import { isFunctionConfigComplete } from '@kuruttina/message-templates/custom-functions';
 import { withEmojis } from '#bot/command-system/responses.js';
 import type { CommandContext, CommandReply } from '#bot/command-system/types.js';
+import { DANGEROUS_ROLE_PERMISSIONS } from '#bot/events/members/autoRole.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
@@ -45,7 +46,7 @@ const NO_PERMISSION_MOVE = 'Não tenho permissão para mover membros.';
 const NO_PERMISSION_ROLES = 'Não tenho permissão para gerenciar cargos.';
 const NOT_IN_VOICE = 'Entre em um canal de voz primeiro.';
 const DM_CLOSED = 'Não consegui mandar DM. Suas mensagens diretas podem estar fechadas.';
-const ROLES_SKIPPED = 'Não consegui alterar alguns cargos (estão acima do meu cargo ou são de integração).';
+const ROLES_SKIPPED = 'Não consegui alterar alguns cargos (estão acima do meu cargo, são de integração ou têm permissão de administração ou moderação).';
 const GROUP_GONE = 'O grupo de cargos desta ação não existe mais.';
 const CATEGORY_GONE = 'A categoria de cargos desta ação não existe mais ou está sem grupos.';
 const UNKNOWN_FUNCTION = 'Função desconhecida.';
@@ -166,9 +167,13 @@ async function resolveMember(ctx: RunContext): Promise<GuildMember> {
   return ctx.guild.members.fetch(ctx.interaction.user.id);
 }
 
-/** Cargo que o bot pode alterar: não é @everyone, não é de integração e está abaixo do cargo do bot. */
+/**
+ * Cargo que o bot pode alterar: não é @everyone, não é de integração, está abaixo do cargo do bot e não tem
+ * permissão de administração ou moderação (mesma lista do auto role, conferida no clique: um cargo que ganhou
+ * permissão depois de salvo também fica de fora).
+ */
 function isManageable(role: Role, guild: Guild): boolean {
-  return role.id !== guild.id && !role.managed && role.editable;
+  return role.id !== guild.id && !role.managed && role.editable && (role.permissions.bitfield & DANGEROUS_ROLE_PERMISSIONS) === 0n;
 }
 
 async function fetchRole(guild: Guild, roleId: string): Promise<Role | null> {

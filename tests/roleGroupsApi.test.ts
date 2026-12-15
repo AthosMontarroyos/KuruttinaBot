@@ -144,6 +144,13 @@ describe('role groups and categories API', () => {
     expect(database.roleGroupCategories.reorder).toHaveBeenCalledTimes(2);
   });
 
+  it('recusa cargo com permissão de administração ou moderação, como o auto role', async () => {
+    discord.listRoles.mockResolvedValue({ ok: true, items: [role(roleA), { ...role(roleB), dangerous: true }] });
+    const response = await send('POST', groups, { name: 'g', roleIds: [roleA, roleB] });
+    expect([response.status, await response.json()]).toEqual([422, { error: 'dangerous_role' }]);
+    expect(database.roleGroups.create).not.toHaveBeenCalled();
+  });
+
   it('grava a categoria do grupo, ou nenhuma quando ausente ou nula', async () => {
     database.roleGroups.create.mockResolvedValue({ ok: true, id: 9 });
     expect((await send('POST', groups, { name: 'g', roleIds: [roleA], categoryId: 5 })).status).toBe(201);

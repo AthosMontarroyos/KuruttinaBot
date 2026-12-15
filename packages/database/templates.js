@@ -50,14 +50,17 @@ export async function list(client, guildId, { limit = 25, after } = {}) {
         ? `SELECT message_templates.name, message_templates.button_count, message_templates.menu_count, message_templates.version, message_templates.updated_at,
                   folder.id AS folder_id, folder.name AS folder_name
              FROM bot_private.message_templates
-             LEFT JOIN bot_private.message_template_folders AS folder ON folder.id = message_templates.folder_id
+             LEFT JOIN bot_private.message_template_folders AS folder
+               ON folder.id = message_templates.folder_id AND folder.guild_id = message_templates.guild_id
+            WHERE message_templates.guild_id = $2
             ORDER BY message_templates.name LIMIT $1`
         : `SELECT message_templates.name, message_templates.button_count, message_templates.menu_count, message_templates.version, message_templates.updated_at,
                   folder.id AS folder_id, folder.name AS folder_name
              FROM bot_private.message_templates
-             LEFT JOIN bot_private.message_template_folders AS folder ON folder.id = message_templates.folder_id
-            WHERE message_templates.name > $2 ORDER BY message_templates.name LIMIT $1`,
-      after === undefined ? [limit] : [limit, after],
+             LEFT JOIN bot_private.message_template_folders AS folder
+               ON folder.id = message_templates.folder_id AND folder.guild_id = message_templates.guild_id
+            WHERE message_templates.guild_id = $2 AND message_templates.name > $3 ORDER BY message_templates.name LIMIT $1`,
+      after === undefined ? [limit, guildId] : [limit, guildId, after],
     );
     return result.rows.map((row) => ({
       name: row.name, buttonCount: row.button_count, menuCount: row.menu_count, version: row.version, updatedAt: row.updated_at,
@@ -76,9 +79,10 @@ export async function get(client, guildId, name) {
               message_templates.created_at, message_templates.updated_at,
               folder.id AS folder_id, folder.name AS folder_name
          FROM bot_private.message_templates
-         LEFT JOIN bot_private.message_template_folders AS folder ON folder.id = message_templates.folder_id
-        WHERE message_templates.name = $1`,
-      [name],
+         LEFT JOIN bot_private.message_template_folders AS folder
+           ON folder.id = message_templates.folder_id AND folder.guild_id = message_templates.guild_id
+        WHERE message_templates.guild_id = $1 AND message_templates.name = $2`,
+      [guildId, name],
     );
     const row = result.rows[0];
     if (!row) return null;
@@ -96,8 +100,8 @@ export async function get(client, guildId, name) {
 export async function getContent(client, guildId, name) {
   return withGuildTransaction(client, guildId, async (tx) => {
     const result = await tx.query(
-      `SELECT content FROM bot_private.message_templates WHERE name = $1`,
-      [name],
+      'SELECT content FROM bot_private.message_templates WHERE guild_id = $1 AND name = $2',
+      [guildId, name],
     );
     const row = result.rows[0];
     return row ? { content: row.content } : null;
@@ -110,7 +114,9 @@ export async function usage(client, guildId) {
   return withGuildTransaction(client, guildId, async (tx) => {
     const result = await tx.query(
       `SELECT count(*) AS templates, coalesce(sum(button_count), 0) AS buttons, coalesce(sum(menu_count), 0) AS menus
-         FROM bot_private.message_templates`,
+         FROM bot_private.message_templates
+        WHERE guild_id = $1`,
+      [guildId],
     );
     const row = result.rows[0];
     return { templates: Number(row.templates), buttons: Number(row.buttons), menus: Number(row.menus) };
@@ -162,7 +168,7 @@ export async function update(client, { guildId, name, expectedVersion, content, 
         return { ok: false, code: existing.rows.length === 0 ? 'not_found' : 'conflict' };
       }
       // Reescreve o conjunto inteiro de componentes: mais simples que calcular o diff.
-      await tx.query('DELETE FROM bot_private.message_components WHERE template_id = $1', [result.rows[0].id]);
+      await tx.query('DELETE FROM bot_private.message_components WHERE guild_id = $1 AND template_id = $2', [guildId, result.rows[0].id]);
       await insertComponents(tx, guildId, result.rows[0].id, components ?? []);
       return { ok: true, version: result.rows[0].version };
     });

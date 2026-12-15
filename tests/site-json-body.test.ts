@@ -5,6 +5,7 @@ import { createTemplatesApi } from '../apps/site/server/templates.js';
 
 const GUILD_ID = '1422623678205657160';
 const SITE_URL = 'https://kuruttina.example';
+const ACTOR_ID = '777948364507545611';
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -14,7 +15,7 @@ afterEach(async () => {
 
 async function start() {
   const database = { templates: { create: vi.fn() }, folders: {}, deliveries: {} };
-  const auth = { getAuthorizedGuild: () => ({ status: 'ok', discordId: '777948364507545611' }) };
+  const auth = { getAuthorizedGuild: () => ({ status: 'ok', discordId: ACTOR_ID }) };
   const api = createTemplatesApi({ siteUrl: SITE_URL } as never, auth as never, database as never, {} as never);
   server = createServer((req, res) => {
     if (!api.handle(req, res, (req.url ?? '').split('?')[0] ?? '', '')) res.writeHead(404).end();

@@ -12,6 +12,7 @@ import { createMemberEventsApi } from './member-events.js';
 import { createAutoRoleApi } from './auto-role.js';
 import { createGuildApi } from './guild.js';
 import { createManagerCheck } from './guild-access.js';
+import { createRateLimiter } from './rate-limit.js';
 import { createTemplatesApi } from './templates.js';
 import type { readSiteConfig } from './config.js';
 import { beginRequest, isDashboardServerPath, sendUnavailable } from './http-utils.js';
@@ -110,6 +111,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   const auth = await createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()), sessionStore);
   const discord = createDiscordBot(config);
   const rejectRevokedManager = createManagerCheck(config, auth, discord);
+  const rejectOverLimit = createRateLimiter();
   const templatesApi = createTemplatesApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
@@ -135,6 +137,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-cache');
+    if (rejectOverLimit(req, res, path)) return;
     if (auth.handle(req, res, path, search)) return;
     try {
       if (await rejectRevokedManager(req, res, path)) return;

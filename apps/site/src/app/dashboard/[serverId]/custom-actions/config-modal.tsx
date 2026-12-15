@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { isFunctionConfigComplete, MAX_FUNCTIONS, MAX_OPTIONS, MAX_OPTION_LABEL, MAX_ROLES_PER_FUNCTION } from '@kuruttina/message-templates/custom-functions';
+import { Modal } from '../../../../components/Modal';
 import { RoleMultiPicker } from '../../../../components/selectors/RoleMultiPicker';
 import { Switch } from '../../../../components/Switch';
 import { errorText } from '../../../../lib/error-messages';
@@ -418,35 +419,23 @@ function ConfigModalShell({
   const [discarding, setDiscarding] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // Devolve o foco ao botão que abriu o modal.
-  useEffect(() => {
-    const previous = document.activeElement;
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, []);
-
   // Foco inicial no primeiro controle do corpo, quando ele aparece.
   useEffect(() => {
     bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   }, [phase]);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || saving) return;
-      if (discarding) {
-        setDiscarding(false);
-        return;
-      }
-      if (dirty) {
-        setDiscarding(true);
-        return;
-      }
-      onClose();
+  function onEscape() {
+    if (saving) return;
+    if (discarding) {
+      setDiscarding(false);
+      return;
     }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [discarding, dirty, saving, onClose]);
+    if (dirty) {
+      setDiscarding(true);
+      return;
+    }
+    onClose();
+  }
 
   function requestClose() {
     if (saving) return;
@@ -455,55 +444,48 @@ function ConfigModalShell({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <Modal
+      labelledBy={titleId}
+      panelClassName={`${card} flex max-h-[85vh] w-full max-w-[560px] flex-col gap-4 overflow-y-auto p-5`}
+      onEscape={onEscape}
+      onBackdropClick={requestClose}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`${card} flex max-h-[85vh] w-full max-w-[560px] flex-col gap-4 overflow-y-auto p-5`}
-      >
-        <header className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={titleId} className="text-lg font-semibold break-words">{title}</h2>
-            <p className="text-sm text-muted">{subtitle}</p>
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id={titleId} className="text-lg font-semibold break-words">{title}</h2>
+          <p className="text-sm text-muted">{subtitle}</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Fechar"
+          title="Fechar"
+          disabled={saving}
+          onClick={requestClose}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-border disabled:opacity-50"
+        >
+          <XIcon />
+        </button>
+      </header>
+
+      <div ref={bodyRef} className="flex flex-col gap-4">{children}</div>
+
+      {discarding ? (
+        <div role="group" aria-label="Descartar alterações" className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-[10px] border border-control px-3">
+          <span className="text-sm">Descartar alterações?</span>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" className={compactPrimaryButton} onClick={onClose}>Descartar</button>
+            <button type="button" className={compactOutlineButton} autoFocus onClick={() => setDiscarding(false)}>Continuar editando</button>
           </div>
-          <button
-            type="button"
-            aria-label="Fechar"
-            title="Fechar"
-            disabled={saving}
-            onClick={requestClose}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-border disabled:opacity-50"
-          >
-            <XIcon />
-          </button>
-        </header>
+        </div>
+      ) : null}
 
-        <div ref={bodyRef} className="flex flex-col gap-4">{children}</div>
+      {blockedMessage ? <p aria-live="polite" className="text-sm text-muted">{blockedMessage}</p> : null}
 
-        {discarding ? (
-          <div role="group" aria-label="Descartar alterações" className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-[10px] border border-control px-3">
-            <span className="text-sm">Descartar alterações?</span>
-            <div className="flex shrink-0 gap-2">
-              <button type="button" className={compactPrimaryButton} onClick={onClose}>Descartar</button>
-              <button type="button" className={compactOutlineButton} autoFocus onClick={() => setDiscarding(false)}>Continuar editando</button>
-            </div>
-          </div>
-        ) : null}
-
-        {blockedMessage ? <p aria-live="polite" className="text-sm text-muted">{blockedMessage}</p> : null}
-
-        <footer className="flex flex-wrap justify-end gap-3">
-          <SaveButton saving={saving} disabled={!canSave} onClick={onSave}>Salvar</SaveButton>
-          <button className={outlineButton} type="button" disabled={saving} onClick={requestClose}>Cancelar</button>
-        </footer>
-      </div>
-    </div>
+      <footer className="flex flex-wrap justify-end gap-3">
+        <SaveButton saving={saving} disabled={!canSave} onClick={onSave}>Salvar</SaveButton>
+        <button className={outlineButton} type="button" disabled={saving} onClick={requestClose}>Cancelar</button>
+      </footer>
+    </Modal>
   );
 }
 

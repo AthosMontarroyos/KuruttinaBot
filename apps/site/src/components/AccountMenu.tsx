@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Session } from '../lib/session';
 import { headerIconButton, headerIconButtonFixed, headerIconImage, headerIconImageFixed } from './header-icon';
+import { useDismiss } from '../lib/dismiss';
 
 type AccountMenuProps = {
   session: Session | null;
@@ -20,21 +21,7 @@ function AccountMenu({ session, onLogout, fixed = false }: AccountMenuProps) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointer = (event: PointerEvent): void => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(open, root, () => setOpen(false), { escape: true });
 
   if (!session?.authenticated || !session.user) {
     return (

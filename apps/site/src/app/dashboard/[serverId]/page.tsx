@@ -14,6 +14,7 @@ import { sectionIcons, type SectionId } from '../../../components/dashboard/sect
 import { CheckIcon, ChevronDownIcon, ChevronsIcon } from '../../../components/icons';
 import { serverColumnWidth, serverContentInset, serverHeaderHeight } from '../../../components/dashboard/shell';
 import { SIDEBAR_COMPACT, SIDEBAR_MAX, SIDEBAR_SNAP, stepSidebarWidth, useSidebar } from '../../../lib/sidebar';
+import { useDismiss } from '../../../lib/dismiss';
 
 type Section = SectionId;
 
@@ -51,14 +52,7 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
     if (session && !session.authenticated) location.replace('/login');
   }, [session]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function closeOnOutsidePointer(event: PointerEvent) {
-      if (!pickerRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [menuOpen]);
+  useDismiss(menuOpen, pickerRef, () => setMenuOpen(false));
 
   const guild = session?.guilds?.find((item) => item.id === serverId);
 

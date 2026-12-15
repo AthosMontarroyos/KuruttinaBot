@@ -53,6 +53,9 @@ export {
 /** @typedef {import('./webhook.js').WebhookIdentity} WebhookIdentity */
 /** @typedef {import('./webhook.js').WebhookErrorCode} WebhookErrorCode */
 
+/** Template lido do banco ou da fila: confere formato e validação antes de usar. */
+export { readStoredTemplate } from './stored.js';
+
 export { ACTION_VARIABLES, buildActionValues } from './variables.js';
 /** @typedef {import('./variables.js').ActionVariable} ActionVariable */
 /** @typedef {import('./variables.js').ActionUser} ActionUser */

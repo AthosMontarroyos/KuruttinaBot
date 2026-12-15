@@ -33,6 +33,7 @@ function makeDatabase(overrides: Partial<DeliveryDatabasePort> = {}): DeliveryDa
 
 function makeClient(channel: unknown) {
   return {
+    isReady: () => true,
     channels: { fetch: vi.fn().mockResolvedValue(channel) },
   } as never;
 }
@@ -129,7 +130,7 @@ describe('delivery poller', () => {
       displayName: 'Kuruttina Dev',
       displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/1/b.png?size=256',
     };
-    const client = { channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: botUser } as never;
+    const client = { isReady: () => true, channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: botUser } as never;
     const database = makeDatabase({
       deliveries: {
         claimPending: vi.fn().mockResolvedValueOnce([
@@ -175,6 +176,25 @@ describe('delivery poller', () => {
     expect(database.deliveries.markFailed).not.toHaveBeenCalled();
   });
 
+  it('a failed markSent is logged and the delivery is not sent again or marked failed', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const channel = textChannel('guild-1', send);
+    const database = makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValueOnce([
+          { id: 3, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID },
+        ]).mockResolvedValue([]),
+        markSent: vi.fn().mockRejectedValue(new Error('connection lost')),
+        markFailed: vi.fn().mockResolvedValue(true),
+      },
+    });
+
+    await runOneTick(makeClient(channel), database, 1);
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(database.deliveries.markFailed).not.toHaveBeenCalled();
+  });
+
   it('renders a delivery with content using the member who requested it', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const membersFetch = vi.fn().mockResolvedValue({
@@ -190,7 +210,7 @@ describe('delivery poller', () => {
       displayName: 'Kuruttina Dev',
       displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/1/b.png?size=256',
     };
-    const client = { channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: botUser } as never;
+    const client = { isReady: () => true, channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: botUser } as never;
     const database = makeDatabase({
       deliveries: {
         claimPending: vi.fn().mockResolvedValueOnce([
@@ -404,6 +424,7 @@ describe('delivery poller', () => {
       },
     });
     const client = {
+      isReady: () => true,
       channels: {
         fetch: vi.fn((channelId: string) => Promise.resolve(channelId === 'channel-1' ? channelOk : null)),
       },
@@ -509,6 +530,35 @@ describe('delivery poller', () => {
 });
 
 describe('delivery poller shutdown', () => {
+  it('does not claim deliveries before the client is ready', async () => {
+    vi.useFakeTimers();
+    try {
+      let ready = false;
+      const send = vi.fn().mockResolvedValue(undefined);
+      const client = { isReady: () => ready, channels: { fetch: vi.fn().mockResolvedValue(textChannel('guild-1', send)) } } as never;
+      const database = makeDatabase({
+        deliveries: {
+          claimPending: vi.fn().mockResolvedValueOnce([
+            { id: 8, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID },
+          ]).mockResolvedValue([]),
+          markSent: vi.fn().mockResolvedValue(true),
+          markFailed: vi.fn().mockResolvedValue(true),
+        },
+      });
+      const poller = createDeliveryPoller(client, database, 1000);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(database.deliveries.claimPending).not.toHaveBeenCalled();
+
+      ready = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(8));
+      expect(database.deliveries.markFailed).not.toHaveBeenCalled();
+      await poller.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stop waits for the cycle in progress before resolving', async () => {
     let release: (value: never[]) => void = () => undefined;
     const claimPending = vi.fn(() => new Promise<never[]>((resolve) => { release = resolve; }));

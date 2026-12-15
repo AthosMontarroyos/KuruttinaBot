@@ -52,7 +52,7 @@ function makeGuild(options: { existing?: FakeRole[]; manageRoles?: boolean; crea
 }
 
 function makeClient(guild: unknown) {
-  return { guilds: { cache: { get: () => guild }, fetch: vi.fn().mockRejectedValue(new Error('unknown guild')) } } as never;
+  return { isReady: () => true, guilds: { cache: { get: () => guild }, fetch: vi.fn().mockRejectedValue(new Error('unknown guild')) } } as never;
 }
 
 async function runOnce(client: never, database: RolePresetImportPort, until: () => void): Promise<void> {
@@ -122,7 +122,7 @@ describe('role preset importer', () => {
 
     for (const code of [10004, 50001]) {
       const absent = makeQueue();
-      const client = { guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { code })) } } as never;
+      const client = { isReady: () => true, guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { code })) } } as never;
       await runOnce(client, absent.database, () => expect(absent.queue.markFailed).toHaveBeenCalledWith(7, 'bot_not_in_guild'));
     }
   });
@@ -132,7 +132,7 @@ describe('role preset importer', () => {
     vi.mocked(log).mockClear();
     for (const error of [new Error('network'), Object.assign(new Error('Service Unavailable'), { status: 503 })]) {
       const { queue, database } = makeQueue();
-      const client = { guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(error) } } as never;
+      const client = { isReady: () => true, guilds: { cache: { get: () => undefined }, fetch: vi.fn().mockRejectedValue(error) } } as never;
       await runOnce(client, database, () => expect(log).toHaveBeenCalledWith('error', 'role_preset_import_failed', expect.objectContaining({ importId: 7 })));
       expect(queue.markFailed).not.toHaveBeenCalled();
       expect(queue.finish).not.toHaveBeenCalled();

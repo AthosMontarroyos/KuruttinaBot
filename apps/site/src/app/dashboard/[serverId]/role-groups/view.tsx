@@ -37,6 +37,7 @@ function roleGroupError(code: RoleGroupErrorCode, fallback: string): string {
   return errorText(code, {
     invalid_group_name: 'Dê um nome de 1 a 50 caracteres.',
     invalid_roles: 'Algum cargo não existe mais neste servidor ou não pode ser dado à mão.',
+    dangerous_role: 'Cargos com permissões de administração ou moderação não podem entrar em grupos. Remova-os e tente de novo.',
     invalid_category: 'Essa categoria não existe mais. Escolha outra.',
     duplicate_role: 'Um cargo aparece duas vezes no grupo.',
     duplicate: 'Já existe um grupo com esse nome.',

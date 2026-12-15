@@ -343,7 +343,7 @@ describe('component router com botão antigo (kt:b)', () => {
 
     await handleComponentInteraction(interaction as never, port, emoji);
 
-    expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Oi Lua, bem-vinda a Casa' }));
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Oi Lua, bem-vinda a Casa' }));
   });
 });
 

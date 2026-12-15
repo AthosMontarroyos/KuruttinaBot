@@ -68,7 +68,16 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
     return emoji.resolve;
   }
 
+  /** Esquece os canais sem envio dentro da janela, para o Map não crescer com cada canal que já recebeu log. */
+  function forgetIdleChannels(): void {
+    const cutoff = Date.now() - BURST_WINDOW_MS;
+    for (const [channelId, times] of sent) {
+      if ((times[times.length - 1] ?? 0) <= cutoff) sent.delete(channelId);
+    }
+  }
+
   async function waitForSlot(channelId: string): Promise<void> {
+    forgetIdleChannels();
     const times = (sent.get(channelId) ?? []).filter((time) => time > Date.now() - BURST_WINDOW_MS);
     const first = times[0];
     if (times.length >= BURST && first !== undefined) {

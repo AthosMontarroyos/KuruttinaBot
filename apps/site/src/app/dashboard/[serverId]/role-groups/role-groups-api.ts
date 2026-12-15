@@ -1,3 +1,4 @@
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de grupos de cargos (`/api/guilds/:guildId/role-groups`) e das categorias que os organizam
  * (`/api/guilds/:guildId/role-group-categories`). Mesmo formato de erro
@@ -36,24 +37,9 @@ const knownErrors: RoleGroupErrorCode[] = [
   'duplicate_role', 'duplicate', 'conflict', 'mismatch', 'quota', 'too_large', 'invalid_json', 'bot_not_in_guild', 'unavailable',
 ];
 
-async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<RoleGroupResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
-  try {
-    const json = (await response.json()) as T & { error?: string };
-    if (response.ok) return { ok: true, data: json };
-    return { ok: false, error: knownErrors.find((known) => known === json.error) ?? 'unknown' };
-  } catch {
-    return response.ok ? { ok: true, data: undefined as T } : { ok: false, error: 'unavailable' };
-  }
+async function request<T>(method: ApiMethod, path: string, body?: unknown): Promise<RoleGroupResult<T>> {
+  const result = await apiRequest<T, RoleGroupErrorCode>(knownErrors, method, path, body);
+  return result.ok ? result : { ok: false, error: result.error };
 }
 
 const base = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}/role-groups`;

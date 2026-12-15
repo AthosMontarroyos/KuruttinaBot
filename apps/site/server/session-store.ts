@@ -19,7 +19,10 @@ export type SessionStore = {
 
 export const idleTtlSeconds = 7 * 24 * 60 * 60;
 export const absoluteTtlSeconds = 14 * 24 * 60 * 60;
-export const maxSessions = 20;
+// Teto do site inteiro, só para limitar memória; quem divide o espaço de verdade é o teto por pessoa.
+export const maxSessions = 1000;
+// Logins abertos ao mesmo tempo por pessoa: o sexto derruba só o mais antigo dela, nunca o de outra pessoa.
+export const maxSessionsPerUser = 5;
 // O Discord devolve até 200 servidores por chamada em `/users/@me/guilds`.
 export const maxGuilds = 200;
 

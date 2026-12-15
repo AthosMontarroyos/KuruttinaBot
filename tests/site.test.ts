@@ -154,6 +154,29 @@ describe('mock login HTTP boundary', () => {
     await fetch(origin + '/api/logout', { method: 'POST', headers: { Origin: 'http://localhost:3666', Cookie: pair } });
     expect(await (await fetch(origin + '/api/session', { headers: { Cookie: pair } })).json()).toMatchObject({ authenticated: false });
   });
+  it('keeps at most 5 logins per person, dropping only that person\'s oldest', async () => {
+    let current = devId;
+    const other = '223456789012345678';
+    const shared = await createSiteServer(readSiteConfig(environment), page, publicDir, async () => current);
+    await new Promise<void>((resolve) => shared.listen(0, '127.0.0.1', resolve));
+    const address = shared.address();
+    if (!address || typeof address === 'string') throw new Error('Expected local HTTP server.');
+    const base = `http://127.0.0.1:${address.port}`;
+    const login = async (): Promise<string> => ((await fetch(base + '/api/mock-login', { method: 'POST', headers: { Origin: 'http://localhost:3666' } })).headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const active = async (pair: string): Promise<boolean> => ((await (await fetch(base + '/api/session', { headers: { Cookie: pair } })).json()) as { authenticated: boolean }).authenticated;
+    try {
+      current = other;
+      const otherPair = await login();
+      current = devId;
+      const pairs: string[] = [];
+      for (let index = 0; index < 6; index += 1) pairs.push(await login());
+      expect(await active(pairs[0] ?? '')).toBe(false);
+      for (const pair of pairs.slice(1)) expect(await active(pair)).toBe(true);
+      expect(await active(otherPair)).toBe(true);
+    } finally {
+      await new Promise<void>((resolve, reject) => shared.close((error) => error ? reject(error) : resolve()));
+    }
+  });
   it('fails clearly when there is no active dev and does not open a session', async () => {
     const absent = await createSiteServer(readSiteConfig(environment), page, publicDir, async () => null);
     await new Promise<void>((resolve) => absent.listen(0, '127.0.0.1', resolve));

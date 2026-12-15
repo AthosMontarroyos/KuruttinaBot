@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { readSiteConfig } from './config.js';
 import { isDiscordSnowflake, requestIdOf, requireSameOrigin, sendJson, type GuildAuthorization } from './http-utils.js';
 import { errorNameOf, siteLog } from './log.js';
-import { absoluteTtlSeconds, idleTtlSeconds, maxGuilds, maxSessions, memorySessionStore, type Session, type SessionGuild, type SessionStore, type SessionUser } from './session-store.js';
+import { absoluteTtlSeconds, idleTtlSeconds, maxGuilds, maxSessions, maxSessionsPerUser, memorySessionStore, type Session, type SessionGuild, type SessionStore, type SessionUser } from './session-store.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 /** Perfil do bot (nome, ID e foto) que o preview das mensagens usa no lugar do usuário que dispara a ação. */
@@ -22,7 +22,8 @@ export function cookieNames(siteUrl: string): { readonly session: string; readon
 }
 const renewStepMs = 60 * 60 * 1000;
 const oauthTtlSeconds = 10 * 60;
-const maxPending = 50;
+// Logins começados e ainda não terminados (10 minutos cada); o limitador por IP segura quem repete.
+const maxPending = 1000;
 // Se o store não responder no boot (banco fora do ar), tenta recarregar as sessões a cada 30 segundos.
 const reloadRetryMs = 30_000;
 const botGuildsTtlMs = 15_000;
@@ -87,6 +88,13 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     const ordered = [...merged].sort(([, a], [, b]) => a.created - b.created).slice(-maxSessions);
     sessions.clear();
     for (const [key, session] of ordered) sessions.set(key, session);
+    // Do mais novo para o mais antigo: cada pessoa fica com os seus `maxSessionsPerUser` logins mais recentes.
+    const perUser = new Map<string, number>();
+    for (const [key, session] of [...sessions].reverse()) {
+      const count = (perUser.get(session.user.id) ?? 0) + 1;
+      perUser.set(session.user.id, count);
+      if (count > maxSessionsPerUser) { sessions.delete(key); void store.remove(key, sessions).catch(() => {}); }
+    }
     loaded = true;
     dropped.clear();
   };
@@ -121,6 +129,12 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
   };
   // Devolve o cookie depois de gravar a sessão no store, para um reinício logo após o login não perdê-la.
   const openSession = async (user: SessionUser, guilds: SessionGuild[]): Promise<string> => {
+    // As sessões estão em ordem de login: a primeira da pessoa é a mais antiga dela.
+    const own = [...sessions].filter(([, session]) => session.user.id === user.id).map(([key]) => key);
+    for (const key of own.slice(0, Math.max(0, own.length - maxSessionsPerUser + 1))) {
+      sessions.delete(key);
+      void drop(key);
+    }
     if (sessions.size >= maxSessions) {
       const oldest = sessions.keys().next().value as string;
       sessions.delete(oldest);

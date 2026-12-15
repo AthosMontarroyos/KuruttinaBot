@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../apps/bot/src/command-system/types.js';
+import { log } from '../apps/bot/src/infrastructure/logging/logger.js';
 import { moderationReplies } from '../apps/bot/src/infrastructure/discord/moderation/modUtils.js';
+
+vi.mock('../apps/bot/src/infrastructure/logging/logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../apps/bot/src/infrastructure/logging/logger.js')>()),
+  log: vi.fn(),
+}));
 
 function context(): CommandContext {
   return {
@@ -10,18 +16,15 @@ function context(): CommandContext {
   } as unknown as CommandContext;
 }
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.clearAllMocks(); });
 
 describe('moderationReplies', () => {
   it('replies the command failure and logs <command>_failed without the error message', async () => {
-    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const ctx = context();
     await moderationReplies('kick').reportFailure(ctx, 'target-1', Object.assign(new Error('segredo'), { code: 50013 }));
     expect(ctx.reply).toHaveBeenCalledWith('kick.failed {}');
-    const written = stderr.mock.calls.map((call) => String(call[0])).join('');
-    expect(written).toContain('kick_failed');
-    expect(written).toContain('target-1');
-    expect(written).not.toContain('segredo');
+    expect(log).toHaveBeenCalledWith('error', 'kick_failed', expect.objectContaining({ guildId: 'guild-1', targetId: 'target-1' }));
+    expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toContain('segredo');
   });
 
   it('renders the confirmation with or without a reason and keeps extra values', async () => {

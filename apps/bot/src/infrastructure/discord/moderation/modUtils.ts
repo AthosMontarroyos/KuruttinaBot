@@ -147,3 +147,47 @@ export async function publishConfirmation(
     try { await context.deleteReply(); } catch { /* O indicador efêmero pode expirar. */ }
   }
 }
+
+/** Comandos de moderação que compartilham as falas `<comando>.failed`, `.success` e `.success_no_reason`. */
+export type ModerationCommandName = 'ban' | 'kick' | 'timeout' | 'untimeout' | 'unban';
+
+/** Alvo ou moderador citado na confirmação. */
+interface ConfirmationProfile {
+  readonly id: string;
+  readonly displayName: string;
+}
+
+/**
+ * Respostas que os comandos de moderação repetiam: fala do catálogo, falha genérica, falha registrada no log
+ * (`<comando>_failed`) e a confirmação com alvo, moderador e motivo opcional.
+ */
+export function moderationReplies(name: ModerationCommandName) {
+  const say = async (context: CommandContext, key: MessageKey): Promise<void> => {
+    await context.reply(await context.render(key));
+  };
+  const sayFailed = (context: CommandContext): Promise<void> => say(context, `${name}.failed`);
+  return {
+    say,
+    sayFailed,
+    async reportFailure(context: CommandContext, targetId: string, error: unknown): Promise<void> {
+      log('error', `${name}_failed`, { guildId: context.guildId, targetId, ...errorDetails(error) });
+      await sayFailed(context);
+    },
+    confirmation(
+      context: CommandContext,
+      target: ConfirmationProfile,
+      moderator: ConfirmationProfile,
+      reason: string | undefined,
+      extra: Readonly<Record<string, string>> = {},
+    ): Promise<CommandReply> {
+      return context.render(reason === undefined ? `${name}.success_no_reason` : `${name}.success`, {
+        target: target.displayName,
+        'target.id': target.id,
+        moderator: moderator.displayName,
+        'moderator.id': moderator.id,
+        ...extra,
+        ...(reason === undefined ? {} : { reason }),
+      });
+    },
+  };
+}

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CloseIcon, SearchIcon } from '../../../../components/icons';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
 import { errorText } from '../../../../lib/error-messages';
+import { FOCUSABLE_SELECTOR, wrapFocus } from '../../../../lib/focus-trap';
 import { card, outlineButton, SaveButton } from '../../ui';
 import { getTemplate, listTemplates, type TemplateErrorCode, type TemplateSummary } from '../embeds/templates/templates-api';
 import { cloneTemplateContent } from './clone-template';
@@ -50,6 +51,15 @@ function CloneTemplateDialog({ guildId, onClone, onClose }: { guildId: string; o
   const [selected, setSelected] = useState<string | null>(null);
   const [cloning, setCloning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Devolve o foco a quem abriu o diálogo quando ele fecha.
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -65,6 +75,14 @@ function CloneTemplateDialog({ guildId, onClone, onClose }: { guildId: string; o
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !cloning) onClose();
+      // Tab circula dentro do diálogo, sem ir para a página atrás dele.
+      if (event.key !== 'Tab' || dialogRef.current === null) return;
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)];
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const target = wrapFocus(items, active, event.shiftKey);
+      if (target === null) return;
+      event.preventDefault();
+      target.focus();
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -96,7 +114,7 @@ function CloneTemplateDialog({ guildId, onClone, onClose }: { guildId: string; o
         if (event.target === event.currentTarget && !cloning) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${card} flex max-h-[85vh] w-full max-w-[560px] flex-col gap-4 overflow-y-auto p-7`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${card} flex max-h-[85vh] w-full max-w-[560px] flex-col gap-4 overflow-y-auto p-7`}>
         <header className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
             <h2 id={titleId} className="text-[22px] font-semibold">Clonar de um template</h2>

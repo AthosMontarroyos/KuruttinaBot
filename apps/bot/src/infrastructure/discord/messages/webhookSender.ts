@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import type { WebhookIdentity } from '@kuruttina/message-templates';
 import { ownActions as defaultOwnActions, type OwnActions } from '#bot/application/logs/ownActions.js';
+import { log } from '#bot/infrastructure/logging/logger.js';
 
 /** Nome do webhook que o bot cria no canal; o que aparece na mensagem vem do `username` de cada envio. */
 const WEBHOOK_NAME = 'Kuruttina';
@@ -105,8 +106,17 @@ export function createWebhookSender(client: Client, own: Pick<OwnActions, 'recor
         }
       } catch (error) {
         if (error instanceof WebhookSendError) throw error;
-        if (apiCode(error) === 50013 || apiCode(error) === 50001) throw new WebhookSendError('webhook_missing_permission');
-        throw new WebhookSendError('webhook_failed');
+        const code = apiCode(error);
+        const failure: WebhookFailure = code === 50013 || code === 50001 ? 'webhook_missing_permission' : 'webhook_failed';
+        // Só o código numérico da API e o nome do erro: a mensagem do Discord pode trazer a URL com o token.
+        log('warn', 'webhook_send_failed', {
+          guildId: target.host.guild.id,
+          channelId: channel.id,
+          failure,
+          apiCode: typeof code === 'number' ? code : null,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+        throw new WebhookSendError(failure);
       }
     },
   };

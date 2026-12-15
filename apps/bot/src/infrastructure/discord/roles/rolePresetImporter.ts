@@ -59,7 +59,7 @@ function errorName(error: unknown): string {
  */
 function findEquivalent(guild: Guild, item: ImportItem, taken: ReadonlySet<string>): Role | 'repeated' | undefined {
   const matches = guild.roles.cache.filter((role) =>
-    !taken.has(role.id) && !role.managed && role.editable && role.id !== guild.id && role.name === item.name && role.color === item.color && role.permissions.bitfield === 0n);
+    !taken.has(role.id) && !role.managed && role.editable && role.id !== guild.id && role.name === item.name && role.colors.primaryColor === item.color && role.permissions.bitfield === 0n);
   if (matches.size > 1) return 'repeated';
   return matches.first();
 }
@@ -115,7 +115,7 @@ export function createRolePresetImporter(client: Client, database: RolePresetImp
         break;
       } else {
         try {
-          const role = await guild.roles.create({ name: item.name, color: item.color, permissions: [], hoist: false, mentionable: false, reason: AUDIT_REASON });
+          const role = await guild.roles.create({ name: item.name, colors: { primaryColor: item.color }, permissions: [], hoist: false, mentionable: false, reason: AUDIT_REASON });
           roleId = role.id;
         } catch (error) {
           const code = apiCode(error);

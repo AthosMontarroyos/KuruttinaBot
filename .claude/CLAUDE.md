@@ -29,7 +29,7 @@ Ao criar, alterar ou revisar mensagens ao usuário, inclusive em helpers, handle
 
 O design do site já está pronto e vive em artefatos do Claude. Quando o **Claude** for criar ou alterar interface em `apps/site`, trabalhe a partir deles: leia a tela correspondente e, se a mudança alterar aparência, fluxo ou criar tela nova, desenhe ou atualize no artefato e espere a aprovação do usuário antes de codar. Links, procedimento e mecânica de publicação em [design em artefatos](skills/website-developer/references/design-artifacts.md); leia ao tocar em UI.
 
-Esta regra é só do Claude: os artefatos ficam na conta dele, e outro agente no mesmo repositório (Cursor, Codex, Copilot) não é obrigado a segui-la nem tem acesso a eles. Não imponha esse fluxo a outro agente nem reverta o código dele por divergir do artefato; avise o usuário.
+Esta regra é só do Claude: os artefatos ficam na conta dele, e outro agente no mesmo repositório (Codex, Copilot) não é obrigado a segui-la nem tem acesso a eles. Não imponha esse fluxo a outro agente nem reverta o código dele por divergir do artefato; avise o usuário.
 
 ## Branches e PRs
 

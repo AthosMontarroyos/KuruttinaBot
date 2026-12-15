@@ -936,6 +936,22 @@ describe('fila de entrega de mensagens (etapa 1D)', () => {
     expect(await bot.deliveries.markFailed(pending!.id, 'channel_not_found')).toBe(false);
   });
 
+  it('não entrega de novo um pedido reivindicado, e um reivindicado antigo vira resultado desconhecido', async () => {
+    expect(await site.deliveries.create({
+      guildId: ids.guildId, channelId: '666948364507545600', templateName: 'uma-vez', requestedBy: ids.creatorId,
+    })).toEqual({ ok: true });
+    const [claimed] = await bot.deliveries.claimPending(10);
+    expect(claimed).toEqual(expect.objectContaining({ templateName: 'uma-vez' }));
+    // O markSent não veio (falhou ou o bot reiniciou): o próximo ciclo não pega o mesmo pedido.
+    expect(await bot.deliveries.claimPending(10)).toEqual([]);
+
+    await admin.query("UPDATE bot_private.message_deliveries SET claimed_at = now() - interval '6 minutes' WHERE id = $1", [claimed!.id]);
+    expect(await bot.deliveries.claimPending(10)).toEqual([]);
+    const row = await admin.query('SELECT status, error FROM bot_private.message_deliveries WHERE id = $1', [claimed!.id]);
+    expect(row.rows[0]).toEqual({ status: 'failed', error: 'unknown_outcome' });
+    expect(await bot.deliveries.markSent(claimed!.id)).toBe(false);
+  });
+
   it('grava a identidade de webhook do pedido e o bot a recebe ao reivindicar', async () => {
     expect(await site.deliveries.create({
       guildId: ids.guildId, channelId: '666948364507545600', templateName: 'com-webhook', requestedBy: ids.creatorId,

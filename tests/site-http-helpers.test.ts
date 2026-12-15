@@ -29,7 +29,7 @@ describe('site server helpers', () => {
   });
 
   it('runForGuild runs the work with the Discord ID only when the guild is authorized', async () => {
-    const work = vi.fn(async () => {});
+    const work = vi.fn(async (_discordId: string) => {});
     const ok = await call((_req, res) => {
       runForGuild(res, GUILD_ID, () => ({ status: 'ok', discordId: ACTOR_ID }), async (discordId) => {
         await work(discordId);
@@ -41,7 +41,7 @@ describe('site server helpers', () => {
   });
 
   it('runForGuild answers 401 or 404 and skips the work without access', async () => {
-    const work = vi.fn(async () => {});
+    const work = vi.fn(async (_discordId: string) => {});
     expect(await call((_req, res) => { runForGuild(res, GUILD_ID, () => ({ status: 'unauthenticated' }), work); }))
       .toEqual({ status: 401, body: { error: 'unauthenticated' } });
     await new Promise<void>((resolve) => server!.close(() => resolve()));

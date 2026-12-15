@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ChevronDownIcon } from '../../../../components/icons';
-import { FloatingNotice } from '../../../../components/FloatingNotice';
+import { useFloatingNotice } from '../../../../components/FloatingNotice';
 import { Switch } from '../../../../components/Switch';
 import { renderChannels } from '../../../../components/selectors/ChannelSelect';
 import { errorText, serverUnavailable, sessionExpired } from '../../../../lib/error-messages';
@@ -14,8 +14,6 @@ import { draftFromSaved, eventsMissingChannel, pendingChanges, savedFromConfigs,
 
 type Loaded = { saved: SavedState; draft: LogsDraft; channels: Channel[] };
 type LoadError = 'unauthenticated' | 'unavailable';
-type Notice = { id: number; leaving: boolean; text: string };
-
 const SAVE_ERRORS: Partial<Record<LogsErrorCode, string>> = {
   channel_required: 'Escolha um canal para cada evento ligado.',
   invalid_channel: 'Um dos canais escolhidos não existe mais. Escolha outro e salve de novo.',
@@ -154,9 +152,7 @@ function LogsView({ guildId }: { guildId: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const noticeSeq = useRef(0);
-  const noticeId = notice?.id;
+  const notice = useFloatingNotice();
 
   async function load() {
     setLoadError(null);
@@ -174,13 +170,6 @@ function LogsView({ guildId }: { guildId: string }) {
   }
 
   useEffect(() => { void load(); }, [guildId]);
-
-  useEffect(() => {
-    if (noticeId === undefined) return undefined;
-    const leaveAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? { ...current, leaving: true } : current)), 2200);
-    const clearAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? null : current)), 2520);
-    return () => { window.clearTimeout(leaveAt); window.clearTimeout(clearAt); };
-  }, [noticeId]);
 
   const header = (
     <>
@@ -223,11 +212,6 @@ function LogsView({ guildId }: { guildId: string }) {
     setError(null);
   }
 
-  function showNotice(text: string) {
-    noticeSeq.current += 1;
-    setNotice({ id: noticeSeq.current, leaving: false, text });
-  }
-
   async function save() {
     if (eventsMissingChannel(draft).length > 0) { setError(SAVE_ERRORS.channel_required ?? ''); return; }
     setSaving(true);
@@ -236,7 +220,7 @@ function LogsView({ guildId }: { guildId: string }) {
     setSaving(false);
     if (result.ok) {
       await load();
-      showNotice('Alterações salvas.');
+      notice.show('Alterações salvas.');
       return;
     }
     if (result.error === 'conflict') { setConflict(true); return; }
@@ -246,7 +230,7 @@ function LogsView({ guildId }: { guildId: string }) {
   return (
     <>
       {header}
-      {notice ? <FloatingNotice key={notice.id} motionClass={notice.leaving ? 'animate-notice-out' : 'animate-notice-in'}>{notice.text}</FloatingNotice> : null}
+      {notice.element}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={`${card} px-4 py-3`}><p className="text-[13px] text-muted">Eventos ligados</p><p className="text-2xl font-semibold">{enabledTotal} <span className="text-sm font-normal text-muted">de {LOG_EVENTS.length}</span></p></div>

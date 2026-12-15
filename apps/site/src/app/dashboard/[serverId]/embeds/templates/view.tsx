@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
-import { FloatingNotice } from '../../../../../components/FloatingNotice';
+import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS } from '../../../../../components/FloatingNotice';
 import { describeTemplateIssues } from '../../../../../components/message-editor/format-issue';
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
@@ -183,8 +183,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
 
   useEffect(() => {
     if (!saveConfirmed) return undefined;
-    const leaveAt = window.setTimeout(() => setSaveNoticeVisible(false), 2200);
-    const clearAt = window.setTimeout(() => setSaveConfirmed(false), 2520);
+    const leaveAt = window.setTimeout(() => setSaveNoticeVisible(false), NOTICE_LEAVE_MS);
+    const clearAt = window.setTimeout(() => setSaveConfirmed(false), NOTICE_CLEAR_MS);
     return () => {
       window.clearTimeout(leaveAt);
       window.clearTimeout(clearAt);

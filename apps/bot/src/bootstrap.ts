@@ -151,11 +151,9 @@ export async function startBot(correlationId: string): Promise<void> {
     const attachmentCopier = createAttachmentCopier(undefined, attachmentStore);
     const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier);
     stopOnFailure.push(() => logEvents.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
-    log('info', 'events_loaded', {
-      count: 6,
-      events: [Events.ClientReady, Events.InteractionCreate, Events.MessageCreate, Events.GuildMemberAdd, Events.GuildMemberRemove, Events.GuildMemberUpdate].join(', '),
-      correlationId,
-    });
+    // Lido do próprio client, para a contagem incluir os eventos de log registrados acima.
+    const listened = client.eventNames().map(String);
+    log('info', 'events_loaded', { count: listened.length, events: listened.join(', '), correlationId });
     // Poller da fila de entrega (etapa 1D): publica nos canais pedidos pelo site.
     const deliveryPoller = createDeliveryPoller(client, deliveryDatabasePort);
     // Importação de cargos pré-prontos: cria no servidor os cargos pedidos pelo painel e fecha o pedido no banco.

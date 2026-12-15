@@ -41,6 +41,23 @@ describe('remetente dos logs', () => {
     expect(send).toHaveBeenCalledTimes(6);
   });
 
+  it('depois de uma janela sem envio o canal volta a ter a rajada inteira', async () => {
+    vi.useFakeTimers();
+    const { sender, send } = setup();
+    for (let index = 0; index < 4; index += 1) sender.send(entry());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(send).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(6_000);
+    for (let index = 0; index < 4; index += 1) sender.send(entry());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(send).toHaveBeenCalledTimes(8);
+    sender.send(entry());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(send).toHaveBeenCalledTimes(8);
+    await vi.advanceTimersByTimeAsync(5_300);
+    expect(send).toHaveBeenCalledTimes(9);
+  });
+
   it('anexa as imagens como spoiler, sem repetir nome', async () => {
     const { sender, send } = setup();
     sender.send(entry({ key: 'message.delete', files: [{ name: 'foto.png', data: new Uint8Array([1]) }, { name: 'foto.png', data: new Uint8Array([2]) }] }));

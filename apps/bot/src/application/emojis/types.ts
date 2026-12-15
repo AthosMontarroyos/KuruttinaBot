@@ -8,9 +8,6 @@
 /** Limite oficial do Discord para Application/Guild Emojis, em bytes. */
 export const DISCORD_EMOJI_MAX_BYTES = 256 * 1024;
 
-/** Capacidade documentada de Application Emojis (2000 por aplicação). */
-export const DISCORD_APPLICATION_EMOJI_LIMIT = 2000;
-
 /** Formatos aceitos pelo Discord como upload de emoji. */
 export const SUPPORTED_EMOJI_IMAGE_FORMATS = ['png', 'jpeg', 'gif', 'webp', 'avif'] as const;
 export type SupportedEmojiImageFormat = (typeof SUPPORTED_EMOJI_IMAGE_FORMATS)[number];
@@ -187,15 +184,8 @@ export type EmojiSource =
       readonly contentType?: string | null | undefined;
     };
 
-export type EmojiDestination =
-  | {
-      readonly kind: 'application';
-      /** Autor da operação, só para auditoria. Não escolhe a aplicação de destino. */
-      readonly actorUserId?: string | undefined;
-      /** Guilda em que o comando foi executado, só para auditoria. */
-      readonly guildId?: string | undefined;
-    }
-  | { readonly kind: 'guild'; readonly guildId: string };
+/** Servidor que recebe o emoji. Application Emojis de produção entram só pelo workflow manual no GitHub. */
+export type EmojiDestination = { readonly kind: 'guild'; readonly guildId: string };
 
 export interface CreatedEmoji {
   readonly id: string;
@@ -204,6 +194,5 @@ export interface CreatedEmoji {
 
 /** Porte de criação/consulta de emojis no destino (implementado com discord.js). */
 export interface EmojiCreationPort {
-  countApplicationEmojis(): Promise<number>;
   create(destination: EmojiDestination, name: string, image: PreparedEmojiImage): Promise<CreatedEmoji>;
 }

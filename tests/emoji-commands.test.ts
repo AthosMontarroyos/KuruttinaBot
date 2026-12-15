@@ -702,7 +702,7 @@ describe('emoji add inputs', () => {
     const { importEmoji, service } = importService();
     const names: string[] = [];
     const reply = vi.fn(async () => undefined);
-    await createEmojiAddExecutor('guild')({
+    await createEmojiAddExecutor()({
       apiPing: 0,
       gatewayPing: 0,
       render: createRenderer(async () => ''),

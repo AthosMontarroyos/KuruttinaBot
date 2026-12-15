@@ -1,7 +1,6 @@
 import {
   DEFAULT_EMOJI_IMAGE_LIMITS,
   DEFAULT_EMOJI_QUEUE_LIMITS,
-  DISCORD_APPLICATION_EMOJI_LIMIT,
   EMOJI_NAME_PATTERN,
   EmojiImportError,
   emojiError,
@@ -61,10 +60,8 @@ export interface EmojiImportService {
 /**
  * Cria o caso de uso compartilhado de importação de emojis.
  *
- * O mesmo serviço atende os dois fluxos: cadastro nos Application Emojis do
- * bot de produção (`destination: 'application'`) e cadastro em um servidor
- * (`destination: 'guild'`). A escolha da aplicação de produção fica no
- * adapter; este módulo não recebe credenciais.
+ * Cadastra o emoji no servidor de destino. Application Emojis do bot de
+ * produção não passam por aqui: entram pelo workflow manual no GitHub.
  */
 export function createEmojiImportService(
   deps: EmojiImportDeps,
@@ -98,12 +95,6 @@ async function execute(
   }
   if (request.source.kind === 'attachment' && rejectsDeclaredContentType(request.source.contentType)) {
     throw emojiError('unsupported_format', 'O formato não é suportado. Use PNG, JPEG, GIF, WebP ou AVIF.');
-  }
-  if (request.destination.kind === 'application') {
-    const count = await deps.create.countApplicationEmojis();
-    if (count >= DISCORD_APPLICATION_EMOJI_LIMIT) {
-      throw emojiError('capacity_reached', 'O bot principal atingiu o limite de Application Emojis.');
-    }
   }
 
   const sourceBytes = await resolveSource(request.source, ref, deps.download, limits);

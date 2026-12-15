@@ -1,5 +1,5 @@
 import { PermissionFlagsBits, type Channel, type Client, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
-import { ACTION_VARIABLES, renderTemplate, validateWebhookIdentity, type MessageTemplate } from '@kuruttina/message-templates';
+import { ACTION_VARIABLES, readStoredTemplate, renderTemplate, validateWebhookIdentity, type MessageTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
@@ -41,6 +41,7 @@ const RENDER_FAILED = 'render_failed';
 const REQUESTER_NOT_FOUND = 'requester_not_found';
 const REQUESTER_MISSING_PERMISSION = 'requester_missing_permission';
 const INVALID_WEBHOOK = 'invalid_webhook';
+const INVALID_TEMPLATE = 'invalid_template';
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
@@ -136,7 +137,13 @@ export function createDeliveryPoller(
     let template: MessageTemplate;
     if (delivery.content !== null) {
       // Entrega avulsa do painel: o conteúdo pedido é o template e as variáveis são do membro que pediu.
-      template = delivery.content as MessageTemplate;
+      // A fila é entrada não confiável: o conteúdo passa pelo motor de novo.
+      const checkedContent = readStoredTemplate(delivery.content);
+      if (!checkedContent) {
+        await fail(delivery, INVALID_TEMPLATE);
+        return;
+      }
+      template = checkedContent;
     } else {
       if (delivery.templateName === null) {
         await fail(delivery, TEMPLATE_NOT_FOUND);

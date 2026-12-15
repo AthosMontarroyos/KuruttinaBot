@@ -233,6 +233,27 @@ describe('delivery poller', () => {
     expect(database.deliveries.markFailed).not.toHaveBeenCalled();
   });
 
+  it('fails with invalid_template when the queued content does not pass the template engine', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const membersFetch = vi.fn().mockResolvedValue({ user: { id: REQUESTER_ID } });
+    const channel = contentChannel(send, membersFetch);
+    const client = { isReady: () => true, channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: null } as never;
+    const database = makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValueOnce([
+          { id: 11, guildId: 'guild-1', channelId: 'channel-1', templateName: null, content: { content: 'sem embeds' }, requestedBy: REQUESTER_ID },
+        ]).mockResolvedValue([]),
+        markSent: vi.fn().mockResolvedValue(true),
+        markFailed: vi.fn().mockResolvedValue(true),
+      },
+    });
+
+    await runOneTick(client, database, 1);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(database.deliveries.markFailed).toHaveBeenCalledExactlyOnceWith(11, 'invalid_template');
+  });
+
   it('fails with requester_not_found when the requester is no longer in the server', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const membersFetch = vi.fn().mockRejectedValue(new Error('Unknown Member'));

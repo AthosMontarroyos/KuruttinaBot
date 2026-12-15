@@ -100,6 +100,17 @@ describe('member events', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'Tchau Ana' }));
   });
 
+  it('does not send stored content that fails the template engine, and logs only guild and event', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const guild = makeGuild({ 'channel-1': makeChannel(GUILD_ID, send) });
+    for (const content of [null, 'texto solto', { content: 'oi' }, { content: 'x'.repeat(2001), embeds: [], components: [] }]) {
+      await handleMemberEvent('join', makeMember(guild), makeDatabase({ join: { ...joinConfig, content } }));
+    }
+
+    expect(send).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('warn', 'stored_template_invalid', { guildId: GUILD_ID, source: 'join' });
+  });
+
   it('does not send when the event is disabled', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const guild = makeGuild({ 'channel-1': makeChannel(GUILD_ID, send) });

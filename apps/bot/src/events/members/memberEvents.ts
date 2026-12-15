@@ -1,5 +1,5 @@
 import type { Channel, Guild, GuildMember, GuildTextBasedChannel, PartialGuildMember } from 'discord.js';
-import { ACTION_VARIABLES, renderTemplate, type MessageTemplate } from '@kuruttina/message-templates';
+import { ACTION_VARIABLES, readStoredTemplate, renderTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from '#bot/infrastructure/discord/messages/actionValues.js';
 import { toCommandReply } from '#bot/infrastructure/discord/messages/toCommandReply.js';
@@ -56,7 +56,13 @@ export async function handleMemberEvent(
 
     // Quem entrou ou saiu é o usuário das variáveis `{user.*}`; `{guild.membercount}` já vem atualizado pelo discord.js.
     const values = actionValuesFor(member.guild, member.user);
-    const reply = toCommandReply(renderTemplate(config.content as MessageTemplate, ACTION_VARIABLES, values));
+    // O conteúdo salvo é entrada não confiável: só envia o que passa no motor de templates.
+    const template = readStoredTemplate(config.content);
+    if (!template) {
+      log('warn', 'stored_template_invalid', { guildId: member.guild.id, source: event });
+      return;
+    }
+    const reply = toCommandReply(renderTemplate(template, ACTION_VARIABLES, values));
     // Menção em embed nunca notifica; só a do texto da mensagem, e só deste membro.
     const content = typeof reply === 'string'
       ? { content: reply, allowedMentions: { parse: [] as const, users: [member.id] } }

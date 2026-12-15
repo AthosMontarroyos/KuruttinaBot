@@ -36,7 +36,7 @@ Para recriar o provisionamento, siga os passos abaixo. A migration cria `kurutti
 7. Grave `DATABASE_MIGRATION_URL` no mesmo config, somente para scripts de administração/release. Nome ausente ou valor vazio faz o deploy pular a migration. Nunca injete essa variável no bot nem no site.
 8. O startup valida conexão, o registro de ambiente e cada guilda cadastrada antes do Gateway. Um cadastro sem guildas é válido. `APP_ENV` continua distinguindo development de production. Um banco de development é rejeitado por um bot production porque `bot_settings.environment` não confere.
 
-Conexões remotas exigem TLS; sockets/hosts locais previstos só são aceitos na configuração development. A URL não pode carregar opções que sobrescrevam o TLS. O pool tem três conexões, timeout de conexão/statement/transação ociosa de cinco segundos e no máximo doze operações admitidas. O shutdown para novas execuções, aguarda as aceitas, desconecta Discord e fecha o pool, com prazo total de cinco segundos.
+Conexões remotas exigem TLS; sockets/hosts locais previstos só são aceitos na configuração development. A URL não pode carregar opções que sobrescrevam o TLS. O pool tem três conexões, timeout de conexão/statement/transação ociosa de cinco segundos e no máximo doze operações admitidas. As roles `kuruttina_bot` e `kuruttina_site` têm JIT desligado: as consultas são pequenas, e a compilação do JIT numa tabela ainda sem estatísticas pode passar do timeout. O shutdown para novas execuções, aguarda as aceitas, desconecta Discord e fecha o pool, com prazo total de cinco segundos.
 
 ## Migrations e cadastro administrativo
 

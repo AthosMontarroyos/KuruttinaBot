@@ -254,6 +254,10 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       expect(await wrong.getStaffRole(ids.creatorId, ids.guildId)).toBeNull();
     } finally { await wrong.close(); }
   });
+  it('turns JIT off for both runtime roles', async () => {
+    expect((await runtime.query('SHOW jit')).rows).toEqual([{ jit: 'off' }]);
+    expect((await siteRuntime.query('SHOW jit')).rows).toEqual([{ jit: 'off' }]);
+  });
   it('denies absent, wrong, forged and cross-guild identities', async () => {
     for (const user of ['', '123456789012345678', "' OR true --"]) expect(await database.getStaffRole(user, ids.guildId)).toBeNull();
     expect(await database.getStaffRole(ids.creatorId, '123456789012345678')).toBeNull();

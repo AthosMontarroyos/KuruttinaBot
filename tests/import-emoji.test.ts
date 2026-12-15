@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createEmojiImportService, type EmojiImportDeps } from '../apps/bot/src/application/emojis/importEmoji.js';
 import {
   DEFAULT_EMOJI_IMAGE_LIMITS,
-  DISCORD_APPLICATION_EMOJI_LIMIT,
   EmojiImportError,
   emojiError,
   type CompressedImage,
@@ -27,7 +26,6 @@ interface DepsStub {
   readonly deps: EmojiImportDeps;
   readonly download: ReturnType<typeof vi.fn>;
   readonly create: {
-    countApplicationEmojis: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
   };
   readonly processor: EmojiImageProcessor;
@@ -35,7 +33,6 @@ interface DepsStub {
 
 function depsStub(): DepsStub {
   const download = vi.fn(async () => PNG_BYTES);
-  const countApplicationEmojis = vi.fn(async () => 10);
   const createEmoji = vi.fn(
     async (_destination: EmojiDestination, name: string, _image: PreparedEmojiImage) => ({
       id: '41771983429993937',
@@ -46,11 +43,11 @@ function depsStub(): DepsStub {
     inspect: vi.fn(async () => ({ format: 'png' as const, width: 100, height: 100, frames: 1, totalDurationMs: 0 })),
     compress: vi.fn(async () => COMPRESSION),
   };
-  const create: EmojiCreationPort = { countApplicationEmojis, create: createEmoji };
+  const create: EmojiCreationPort = { create: createEmoji };
   return {
     deps: { download, processor, create },
     download,
-    create: { countApplicationEmojis, create: createEmoji },
+    create: { create: createEmoji },
     processor,
   };
 }
@@ -60,25 +57,25 @@ async function expectErrorCode(promise: Promise<unknown>, code: string): Promise
   await expect(promise).rejects.toMatchObject({ code });
 }
 
+const DESTINATION: EmojiDestination = { kind: 'guild', guildId: '123456789012345678' };
 const GUILD_EMOJI_URL = 'https://cdn.discordapp.com/emojis/123456789012345678.gif?size=128&quality=lossless';
 const GUILD_EMOJI_URL_PNG = 'https://cdn.discordapp.com/emojis/123456789012345678.png?size=128&quality=lossless';
 
 describe('importação de emojis', () => {
-  it('importa emoji de guild para os Application Emojis do bot', async () => {
+  it('importa emoji de outro servidor para o servidor de destino', async () => {
     const stub = depsStub();
     const service = createEmojiImportService(stub.deps);
 
     const result = await service.importEmoji({
       source: { kind: 'guild-emoji', ref: '<a:festinha:123456789012345678>' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
     });
 
     expect(stub.download).toHaveBeenCalledWith(GUILD_EMOJI_URL, {
       maxBytes: DEFAULT_EMOJI_IMAGE_LIMITS.maxInputBytes,
       timeoutMs: DEFAULT_EMOJI_IMAGE_LIMITS.downloadTimeoutMs,
     });
-    expect(stub.create.countApplicationEmojis).toHaveBeenCalledTimes(1);
-    expect(stub.create.create).toHaveBeenCalledWith({ kind: 'application' }, 'festinha', expect.anything());
+    expect(stub.create.create).toHaveBeenCalledWith(DESTINATION, 'festinha', expect.anything());
     expect(result.created).toEqual({ id: '41771983429993937', name: 'festinha' });
     expect(result.image.sourceBytes).toBe(PNG_BYTES.byteLength);
   });
@@ -92,7 +89,7 @@ describe('importação de emojis', () => {
 
     await service.importEmoji({
       source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
     });
 
     const urls = stub.download.mock.calls.map((call: unknown[]) => call[0]);
@@ -106,12 +103,12 @@ describe('importação de emojis', () => {
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<a:x:123>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'invalid_source',
     );
     expect(stub.download).not.toHaveBeenCalled();
-    expect(stub.create.countApplicationEmojis).not.toHaveBeenCalled();
+    expect(stub.create.create).not.toHaveBeenCalled();
   });
 
   it('valida nome explícito antes de qualquer rede', async () => {
@@ -121,7 +118,7 @@ describe('importação de emojis', () => {
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
         name: 'nome com espaço',
       }),
       'invalid_name',
@@ -136,7 +133,7 @@ describe('importação de emojis', () => {
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '123456789012345678' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'invalid_name',
     );
@@ -149,7 +146,7 @@ describe('importação de emojis', () => {
 
     const result = await service.importEmoji({
       source: { kind: 'guild-emoji', ref: '123456789012345678' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
       name: 'legal_emoji',
     });
 
@@ -163,7 +160,7 @@ describe('importação de emojis', () => {
 
     const result = await service.importEmoji({
       source: { kind: 'attachment', url: 'https://media.discordapp.net/attachments/1/2/party_cat.png' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
     });
 
     expect(stub.download).toHaveBeenCalledWith('https://media.discordapp.net/attachments/1/2/party_cat.png', {
@@ -180,7 +177,7 @@ describe('importação de emojis', () => {
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'attachment', url: 'https://media.discordapp.net/attachments/1/2/party-cat.png' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'invalid_name',
     );
@@ -193,7 +190,7 @@ describe('importação de emojis', () => {
 
     const result = await service.importEmoji({
       source: { kind: 'attachment', url: 'https://media.discordapp.net/attachments/1/2/party-cat.png' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
       name: 'party_cat',
     });
 
@@ -211,7 +208,7 @@ describe('importação de emojis', () => {
         url: 'https://media.discordapp.net/attachments/1/2/party-cat.png',
         filename: 'party_cat.png',
       },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
     });
 
     expect(result.created.name).toBe('party_cat');
@@ -229,7 +226,7 @@ describe('importação de emojis', () => {
           filename: 'huge.png',
           size: DEFAULT_EMOJI_IMAGE_LIMITS.maxInputBytes + 1,
         },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'input_too_large',
     );
@@ -248,7 +245,7 @@ describe('importação de emojis', () => {
           filename: 'party_cat.png',
           contentType: 'application/pdf',
         },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'unsupported_format',
     );
@@ -269,46 +266,13 @@ describe('importação de emojis', () => {
           filename: 'icon.svg',
           contentType: 'image/svg+xml',
         },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
         name: 'icon',
       }),
       'unsupported_format',
     );
     expect(stub.download).toHaveBeenCalledTimes(1);
     expect(stub.processor.inspect).not.toHaveBeenCalled();
-  });
-
-  it('falha barato quando o bot principal está no limite de Application Emojis', async () => {
-    const stub = depsStub();
-    stub.create.countApplicationEmojis.mockResolvedValue(DISCORD_APPLICATION_EMOJI_LIMIT);
-    const service = createEmojiImportService(stub.deps);
-
-    await expectErrorCode(
-      service.importEmoji({
-        source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-        destination: { kind: 'application' },
-      }),
-      'capacity_reached',
-    );
-    expect(stub.download).not.toHaveBeenCalled();
-    expect(stub.create.create).not.toHaveBeenCalled();
-  });
-
-  it('não consulta a cota do bot para destino em servidor', async () => {
-    const stub = depsStub();
-    const service = createEmojiImportService(stub.deps);
-
-    await service.importEmoji({
-      source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-      destination: { kind: 'guild', guildId: '123456789012345678' },
-    });
-
-    expect(stub.create.countApplicationEmojis).not.toHaveBeenCalled();
-    expect(stub.create.create).toHaveBeenCalledWith(
-      { kind: 'guild', guildId: '123456789012345678' },
-      'stats',
-      expect.anything(),
-    );
   });
 
   it('propaga falha de download', async () => {
@@ -319,7 +283,7 @@ describe('importação de emojis', () => {
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'download_failed',
     );
@@ -339,12 +303,12 @@ describe('importação de emojis', () => {
 
     const first = service.importEmoji({
       source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-      destination: { kind: 'application' },
+      destination: DESTINATION,
     });
     await expectErrorCode(
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       'queue_full',
     );
@@ -360,11 +324,11 @@ describe('importação de emojis', () => {
     const [first, second] = [
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<:stats:123456789012345678>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
       service.importEmoji({
         source: { kind: 'guild-emoji', ref: '<:festinha:1234567890123456789>' },
-        destination: { kind: 'application' },
+        destination: DESTINATION,
       }),
     ];
 

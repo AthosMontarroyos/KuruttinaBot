@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson } from './http-utils.js';
+import { readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -131,7 +131,7 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
       const reusableGuild = reusableMatch[1] ?? '';
       if (authorize(req, res, reusableGuild) === undefined) return true;
-      void handleReusable(res, reusableGuild).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+      void handleReusable(res, reusableGuild).catch((error: unknown) => { sendUnavailable(res, error); });
       return true;
     }
     const match = importPath.exec(path);
@@ -140,7 +140,7 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
     const run = (work: (discordId: string) => Promise<void>) => {
       const authorization = authorize(req, res, guildId);
       if (authorization === undefined) return;
-      void work(authorization.discordId).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
     };
 
     if (id === undefined) {

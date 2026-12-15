@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 import { isLogEventKey } from './log-events.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
@@ -101,7 +101,7 @@ export function createLogsApi(config: SiteConfig, auth: Auth, database: Database
     const run = (work: (discordId: string) => Promise<void>) => {
       const authorization = rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
       if (authorization === undefined) return;
-      void work(authorization.discordId).catch(() => { if (!res.headersSent) sendJson(res, 503, { error: 'unavailable' }); });
+      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
     };
     if (req.method === 'GET' || req.method === 'HEAD') { run(() => handleList(res, guildId)); return true; }
     if (req.method === 'PUT') {

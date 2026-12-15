@@ -13,7 +13,8 @@ import { createAutoRoleApi } from './auto-role.js';
 import { createGuildApi } from './guild.js';
 import { createTemplatesApi } from './templates.js';
 import type { readSiteConfig } from './config.js';
-import { isDashboardServerPath } from './http-utils.js';
+import { beginRequest, isDashboardServerPath, sendUnavailable } from './http-utils.js';
+import { siteLog } from './log.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 const iconPaths = [
@@ -102,7 +103,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   await Promise.all(iconPaths.map(async (pathname) => {
     assets.set(pathname, { type: 'image/svg+xml', body: await readPublicFile(staticDirectory, pathname) });
   }));
-  const database = createDatabase(config.database, config.target);
+  const database = createDatabase(config.database, config.target, (diagnostic) => siteLog('error', 'site_database_failed', { ...diagnostic }));
   const sessionStore = config.sessionStore === 'database' ? databaseSessionStore(database.siteSessions)
     : config.sessionFile ? fileSessionStore(config.sessionFile) : memorySessionStore;
   const auth = await createAuth(config, loadActiveDevId ?? (() => database.getActiveDevUserId()), sessionStore);
@@ -125,6 +126,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   };
   const server = createServer({ requestTimeout: 10_000, maxHeaderSize: 8192 }, async (req, res) => {
     const [path = '', search = ''] = (req.url ?? '').split('?');
+    beginRequest(res, req.method, path);
     // Só o painel carrega imagens de qualquer https: a prévia das mensagens mostra os links que o administrador cola.
     const imageSources = path === '/dashboard' || isDashboardServerPath(path) ? 'https:' : `${config.assetsOrigin} https://cdn.discordapp.com`;
     res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' ${imageSources}; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
@@ -142,7 +144,8 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     if (logsApi.handle(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
     if (pageRoutes.has(path) || isDashboardServerPath(path)) {
-      const body = renderPage(await pageImages());
+      let body: string;
+      try { body = renderPage(await pageImages()); } catch (error: unknown) { sendUnavailable(res, error); return; }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;

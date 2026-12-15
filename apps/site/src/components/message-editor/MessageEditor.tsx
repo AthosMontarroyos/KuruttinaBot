@@ -7,6 +7,7 @@ import { TemplateGuide } from './TemplateGuide';
 import { PreviewProvider } from './preview-values';
 import { ChatMessage, MessagePreview } from './ChatMessagePreview';
 import { LIMITS, emptyEmbed, isSavedRow, parseState, record, toTemplate, type EditorState } from './message-model';
+import { ErrorMessage } from '../ErrorMessage';
 
 type MessageEditorProps = {
   /** JSON do modelo de mensagem (`{ content?, embeds, components }`) com que o editor começa; vazio para uma mensagem nova. */
@@ -94,7 +95,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
             {sendPanel ? <button type="button" className={tab(panel === 'send')} aria-pressed={panel === 'send'} onClick={() => setPanel('send')}>Enviar</button> : null}
           </div>
         </div>
-        {modeError ? <p role="alert" className="text-sm text-red-600">{modeError}</p> : null}
+        {modeError ? <ErrorMessage message={modeError} /> : null}
         {panel === 'variables' ? (
           <TemplateGuide />
         ) : panel === 'send' ? (

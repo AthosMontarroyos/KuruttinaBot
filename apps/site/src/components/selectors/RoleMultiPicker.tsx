@@ -5,6 +5,7 @@ import { type GuildListError, type Role } from '../../lib/guild-api';
 import { guildListProblem } from './ResourceSelect';
 import { RoleMark } from './RoleMark';
 import { listAssignableRoles } from './RoleSelect';
+import { ErrorMessage } from '../ErrorMessage';
 
 type RoleMultiPickerProps = {
   /** Servidor cujos cargos são listados. */
@@ -28,7 +29,7 @@ const PANEL_WIDTH = 360;
 const PANEL_GAP = 6;
 const PANEL_MARGIN = 12;
 const PANEL_MAX_HEIGHT = 420;
-const chipButton = 'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted hover:text-red-600 disabled:opacity-50';
+const chipButton = 'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted hover:text-danger disabled:opacity-50';
 
 function PlusIcon() {
   return (
@@ -139,7 +140,7 @@ function RoleMultiPicker({ guildId, value, onChange, anchor, onClose, label = 'C
 
       {state.status === 'failed' ? (
         <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="text-sm text-red-600">{guildListProblem(state.error)}</p>
+          <ErrorMessage message={guildListProblem(state.error)} />
           <button type="button" className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-border" onClick={() => void reload()}>Tentar de novo</button>
         </div>
       ) : null}

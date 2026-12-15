@@ -13,7 +13,7 @@ O comando `/message template` e toda a fiação criada só para ele foram removi
 ## Impacto
 
 - O motor de validação e a persistência não são exclusivos do bot: o site precisa deles sem importar nada de dentro de `apps/bot` (fronteira entre apps). O motor (`limits`, `template`, `render`, `templateAdmin`) foi extraído para o pacote compartilhado `packages/message-templates`, no mesmo formato JavaScript/JSDoc de `packages/database`. `apps/bot/src/application/messages/catalog.ts` continua no bot (falas do bot) e importa os tipos desse pacote.
-- O site ganhou uma role de runtime própria, `kuruttina_site`, separada de `kuruttina_bot` (privilégios mínimos por capacidade: o site não tem `SELECT` em `bot_settings`/`bot_staff`). As policies de RLS de `bot_private.message_templates` valem para as duas roles, então bot e site veem os mesmos templates por servidor. Registrado em `packages/database/migrations/20261027230812_site_template_role.sql`.
+- O site ganhou uma role de runtime própria, `kuruttina_site`, separada de `kuruttina_bot` (privilégios mínimos por capacidade: o site não tem `SELECT` em `bot_settings`/`bot_staff`). As policies de RLS de `bot_private.message_templates` valem para as duas roles, então bot e site veem os mesmos templates por servidor. Registrado em `packages/database/migrations/20261027230812_site_template_role.sql`. Desde `20261215020000_message_templates_bot_read_only.sql`, `kuruttina_bot` só tem `SELECT` em `message_templates`: escrever é só do site.
 
 ## Atualização — 29 de outubro de 2026
 

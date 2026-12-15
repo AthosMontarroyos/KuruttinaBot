@@ -44,12 +44,24 @@ export function readDatabaseConfig(env, target, purpose = 'runtime', expectedUse
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (local && target !== 'development') throw invalid();
   const ca = readCertificate(env.DATABASE_CA, 'DATABASE_CA');
-  return Object.freeze({
+  // A senha fica não enumerável: o pool a recebe explícita, mas JSON.stringify, spread e util.inspect da configuração não a expõem.
+  return Object.freeze(withHiddenField({
     host: url.hostname.replace(/^\[|\]$/gu, ''), port: Number(url.port || 5432),
-    user, password, database,
-    ssl: local ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
+    user, database,
+    ssl: local ? /** @type {const} */ (false) : { rejectUnauthorized: /** @type {const} */ (true), ...(ca ? { ca } : {}) },
     connectionTimeoutMillis: 5000, statement_timeout: 5000,
     idle_in_transaction_session_timeout: 5000,
     options: '-c search_path=pg_catalog,bot_private',
-  });
+  }, 'password', password));
+}
+
+/**
+ * Define um campo só de leitura e não enumerável.
+ * @template {object} T @template {string} K @template V
+ * @param {T} target @param {K} key @param {V} value
+ * @returns {T & { readonly [P in K]: V }}
+ */
+function withHiddenField(target, key, value) {
+  Object.defineProperty(target, key, { value, enumerable: false });
+  return /** @type {T & { readonly [P in K]: V }} */ (target);
 }

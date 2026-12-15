@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../../lib/api-request.js';
 
 type TemplateSummary = { name: string; buttonCount: number; menuCount: number; version: number; updatedAt: string; folderId: number | null; folderName: string | null };
 type TemplateDetail = {

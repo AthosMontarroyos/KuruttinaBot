@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de auto role (`/api/guilds/:guildId/auto-role`). Mesmo formato de erro de
  * `member-events-api.ts`: o código vem do servidor e desconhecido vira `unknown`.

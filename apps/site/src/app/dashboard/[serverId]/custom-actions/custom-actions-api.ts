@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de ações personalizadas (`/api/guilds/:guildId/custom-buttons` e `/custom-selects`).
  * Mesmo formato de erro de `role-groups-api.ts`: o código vem do servidor e desconhecido vira `unknown`.

@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de grupos de cargos (`/api/guilds/:guildId/role-groups`) e das categorias que os organizam
  * (`/api/guilds/:guildId/role-group-categories`). Mesmo formato de erro

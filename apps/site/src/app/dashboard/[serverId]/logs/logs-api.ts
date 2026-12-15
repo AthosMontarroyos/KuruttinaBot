@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API dos logs (`/api/guilds/:guildId/logs`). Mesmo formato de erro de `member-events-api.ts`: o código
  * vem do servidor e desconhecido vira `unknown`.

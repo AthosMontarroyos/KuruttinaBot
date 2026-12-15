@@ -1,4 +1,4 @@
-import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de importação de cargos pré-prontos (`/api/guilds/:guildId/role-preset-imports`). Mesmo formato de
  * erro de `role-groups-api.ts`: o código vem do servidor e desconhecido vira `unknown`. O corpo do pedido leva só os

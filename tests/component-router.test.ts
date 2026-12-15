@@ -76,7 +76,7 @@ describe('component router', () => {
     await handleComponentInteraction(interaction as never, port, emoji);
 
     expect(interaction.reply).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ content: 'Isso só funciona em servidor.' }),
+      expect.objectContaining({ content: '[ops] Isso só funciona em servidor.' }),
     );
     expect(port.findComponent).not.toHaveBeenCalled();
   });

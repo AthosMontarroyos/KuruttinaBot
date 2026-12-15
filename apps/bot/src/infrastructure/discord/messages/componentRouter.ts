@@ -136,7 +136,7 @@ async function process(
 ): Promise<void> {
   const { customId, guildId } = interaction;
   if (!guildId) {
-    await replyEphemeral(interaction, 'Isso só funciona em servidor.');
+    await replyEphemeral(interaction, withEmojis(await emoji('ops'), 'Isso só funciona em servidor.'));
     return;
   }
   // Confirma o clique antes de ler o banco: o Discord só espera 3 s. As respostas seguintes

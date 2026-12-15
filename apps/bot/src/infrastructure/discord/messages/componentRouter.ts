@@ -100,7 +100,15 @@ export async function handleComponentInteraction(
   emoji: CommandContext['emoji'],
 ): Promise<void> {
   if (inProgress >= MAX_CONCURRENT) {
-    await replyEphemeral(interaction, withEmojis(await emoji('coffee'), 'Já estou ocupada. Tente de novo em instantes.'));
+    // Fora do try principal: sem este catch, uma interação expirada viraria rejeição não tratada.
+    try {
+      await replyEphemeral(interaction, withEmojis(await emoji('coffee'), 'Já estou ocupada. Tente de novo em instantes.'));
+    } catch (error) {
+      log('error', 'component_busy_reply_failed', {
+        customId: interaction.customId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
     return;
   }
   inProgress++;

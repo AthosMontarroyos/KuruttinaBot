@@ -99,7 +99,14 @@ export class CommandsHandler {
   }
 
   async execute(commandName: string, context: CommandContext, routePath: readonly string[] = []): Promise<void> {
-    if (!this.accepting) return;
+    if (!this.accepting) {
+      // Desligando: responde em vez de deixar a interação expirar sem resposta. Falha aqui não atrasa o desligamento.
+      try {
+        await context.acknowledge();
+        await context.reply(withEmojis(await context.emoji('coffee'), 'Estou reiniciando agora. Tente de novo em instantes.'));
+      } catch { /* o cliente pode já estar fechando */ }
+      return;
+    }
     const resolution = this.resolve(commandName, routePath);
     const command = resolution.status === 'unknown' ? undefined : resolution.command;
     if (this.pending.size >= 64 || (command?.access.kind === 'staff' && this.pending.size >= 12)) {

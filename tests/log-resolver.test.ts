@@ -464,6 +464,16 @@ describe('resolvedor de logs: webhooks', () => {
     expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.delete', actor: { kind: 'user', id: moderator } })]);
   });
 
+  it('webhook criado pelo bot para um envio do painel: credita quem pediu o envio', async () => {
+    const requester = '555555555555555555';
+    const { resolver, delivered, ownActions } = setup();
+    ownActions.recorderFor(guildId, requester).note('webhook_create', channelId);
+    record('webhook_create', { createdAt: clock - 100, executorId: botId, channelId });
+    resolver.submit(candidate('webhook.update', { channelId, values: { channel: `<#${channelId}>` } }));
+    await settle();
+    expect(delivered).toEqual([expect.objectContaining({ key: 'webhook.create', actor: { kind: 'user', id: requester } })]);
+  });
+
   it('entrada de outro canal, ou sem canal conhecido, não explica a mudança deste canal', async () => {
     const { resolver, delivered } = setup();
     const otherChannel = '1422623678205657999';

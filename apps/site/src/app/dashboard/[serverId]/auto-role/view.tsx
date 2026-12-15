@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
-import { FloatingNotice } from '../../../../components/FloatingNotice';
+import { useFloatingNotice } from '../../../../components/FloatingNotice';
 import { SegmentedControl } from '../../../../components/SegmentedControl';
 import { SwitchField } from '../../../../components/Switch';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
@@ -47,8 +47,6 @@ type TabData = {
 type Data = Record<AutoRoleTarget, TabData>;
 
 /** Aviso flutuante no canto da tela; `leaving` começa a animação de saída antes de sumir. */
-type Notice = { id: number; leaving: boolean; text: string };
-
 type LoadError = 'unauthenticated' | 'unavailable';
 
 function settingsEqual(a: Settings, b: Settings): boolean {
@@ -118,9 +116,7 @@ function AutoRoleView({ guildId }: { guildId: string }) {
   const [roles, setRoles] = useState<Role[] | null>(null);
   const [active, setActive] = useState<AutoRoleTarget>('member');
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const noticeSeq = useRef(0);
-  const noticeId = notice?.id;
+  const notice = useFloatingNotice();
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
 
   async function load() {
@@ -142,16 +138,6 @@ function AutoRoleView({ guildId }: { guildId: string }) {
     return () => { cancelled = true; };
   }, [guildId]);
 
-  useEffect(() => {
-    if (noticeId === undefined) return undefined;
-    const leaveAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? { ...current, leaving: true } : current)), 2200);
-    const clearAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? null : current)), 2520);
-    return () => {
-      window.clearTimeout(leaveAt);
-      window.clearTimeout(clearAt);
-    };
-  }, [noticeId]);
-
   function patchTab(target: AutoRoleTarget, patch: Partial<TabData>) {
     setData((current) => (current ? { ...current, [target]: { ...current[target], ...patch } } : current));
   }
@@ -162,11 +148,6 @@ function AutoRoleView({ guildId }: { guildId: string }) {
       const tab = current[target];
       return { ...current, [target]: { ...tab, draft: { ...tab.draft, ...patch }, error: null } };
     });
-  }
-
-  function showNotice(text: string) {
-    noticeSeq.current += 1;
-    setNotice({ id: noticeSeq.current, leaving: false, text });
   }
 
   async function save(target: AutoRoleTarget) {
@@ -183,7 +164,7 @@ function AutoRoleView({ guildId }: { guildId: string }) {
       return;
     }
     patchTab(target, { version: result.data.version, saved: draft, submitting: false, error: null });
-    showNotice('Alterações salvas.');
+    notice.show('Alterações salvas.');
   }
 
   function pickTarget(target: AutoRoleTarget) {
@@ -197,10 +178,6 @@ function AutoRoleView({ guildId }: { guildId: string }) {
       <p className="text-[15px] text-muted">Escolha os cargos que a Kuruttina entrega sozinha a quem entra no servidor.</p>
     </>
   );
-
-  const floating = notice ? (
-    <FloatingNotice key={notice.id} motionClass={notice.leaving ? 'animate-notice-out' : 'animate-notice-in'}>{notice.text}</FloatingNotice>
-  ) : null;
 
   if (loadError) {
     return (
@@ -238,7 +215,7 @@ function AutoRoleView({ guildId }: { guildId: string }) {
 
   return (
     <>
-      {floating}
+      {notice.element}
       {header}
 
       <SegmentedControl

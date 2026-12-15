@@ -20,7 +20,8 @@ export function isDashboardServerPath(path: string): boolean {
   return id !== undefined && isDiscordSnowflake(id);
 }
 
-type GuildAuthorization =
+/** Resultado de `auth.getAuthorizedGuild`: sem sessão, sessão sem acesso ao servidor, ou o Discord ID de quem pediu. */
+export type GuildAuthorization =
   | { readonly status: 'unauthenticated' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'ok'; readonly discordId: string };

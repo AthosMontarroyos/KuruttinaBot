@@ -5,7 +5,7 @@
  * Cada operação abre sua própria transação e nunca concatena identificadores.
  * @typedef {{eventKey: string, enabled: boolean, channelId: string|null, version: number, updatedAt: Date}} GuildLogEventConfig */
 
-import { withGuildTransaction } from './transaction.js';
+import { withGuildTransaction, withTransaction } from './transaction.js';
 
 /** @param {unknown} error @returns {error is {code: string}} */
 function hasCode(error) {
@@ -35,6 +35,16 @@ export async function list(client, guildId) {
       [guildId],
     );
     return result.rows.map(toConfig);
+  });
+}
+
+/** Servidores com algum dos eventos ligado e com canal, numa consulta só para todos os servidores.
+ * Passa por uma função SECURITY DEFINER: a RLS do bot só lê o próprio servidor, e a função devolve só o ID.
+ * @param {import('pg').PoolClient} client @param {readonly string[]} eventKeys @returns {Promise<string[]>} */
+export async function enabledGuilds(client, eventKeys) {
+  return withTransaction(client, async (tx) => {
+    const result = await tx.query('SELECT guild_id FROM bot_private.guilds_with_log_events($1::text[]) AS guild_id', [[...eventKeys]]);
+    return result.rows.map((row) => row.guild_id);
   });
 }
 

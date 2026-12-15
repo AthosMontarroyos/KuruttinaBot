@@ -1991,6 +1991,28 @@ describe('configuração dos logs do servidor (site grava, bot só lê)', () => 
     expect(await bot.guildLogs.get(ids.guildId, 'member.leave')).toBeNull();
   });
 
+  it('lista numa consulta os servidores com algum evento pedido ligado e com canal, sem dar o resto ao bot', async () => {
+    await site.guildLogs.save({ guildId: ids.guildId, eventKey: 'server.template_update', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    await site.guildLogs.save({ guildId: otherGuild, eventKey: 'server.template_delete', expectedVersion: null, enabled: true, channelId, actorId: ids.creatorId });
+    expect(await bot.guildLogs.enabledGuilds(['server.template_create', 'server.template_update', 'server.template_delete']))
+      .toEqual([ids.guildId, otherGuild].sort());
+    expect(await bot.guildLogs.enabledGuilds(['server.template_update'])).toEqual([ids.guildId]);
+    expect(await bot.guildLogs.enabledGuilds(['member.join'])).toEqual([]);
+    await site.guildLogs.save({ guildId: otherGuild, eventKey: 'server.template_delete', expectedVersion: 1, enabled: false, channelId, actorId: ids.creatorId });
+    expect(await bot.guildLogs.enabledGuilds(['server.template_delete'])).toEqual([]);
+    await expect(site.guildLogs.enabledGuilds(['server.template_update'])).rejects.toMatchObject({ code: '42501' });
+    const definition = await admin.query(`
+      SELECT p.prosecdef AS security_definer, p.proconfig, owner.rolname AS owner
+      FROM pg_proc AS p
+      JOIN pg_namespace AS namespace ON namespace.oid = p.pronamespace
+      JOIN pg_roles AS owner ON owner.oid = p.proowner
+      WHERE namespace.nspname = 'bot_private' AND p.proname = 'guilds_with_log_events'
+    `);
+    expect(definition.rows).toEqual([{ security_definer: true, proconfig: ['search_path=pg_catalog'], owner: 'kuruttina_owner' }]);
+    const publicAccess = await admin.query("SELECT has_function_privilege('public', 'bot_private.guilds_with_log_events(text[])', 'EXECUTE') AS ok");
+    expect(publicAccess.rows[0]?.ok).toBe(false);
+  });
+
   it('o banco recusa ligar sem canal e chave fora do formato', async () => {
     await expect(site.guildLogs.save({ guildId: ids.guildId, eventKey: 'member.join', expectedVersion: null, enabled: true, channelId: null, actorId: ids.creatorId }))
       .rejects.toMatchObject({ code: '23514' });

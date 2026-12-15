@@ -1,9 +1,10 @@
 import type { LogEventKey } from './events.js';
 
-/** Porta mínima da configuração: só a leitura da lista do servidor. */
+/** Porta mínima da configuração: só leitura (a lista do servidor e os servidores com certos eventos ligados). */
 export interface LogConfigPort {
   readonly guildLogs: {
     list(guildId: string): Promise<ReadonlyArray<{ readonly eventKey: string; readonly enabled: boolean; readonly channelId: string | null }>>;
+    enabledGuilds(eventKeys: readonly string[]): Promise<readonly string[]>;
   };
 }
 
@@ -14,6 +15,8 @@ export interface LogConfig {
   isActive(guildId: string): Promise<boolean>;
   /** Se o canal recebe algum log do servidor. Apagar mensagem nele nunca gera outro log. */
   isLogChannel(guildId: string, channelId: string): Promise<boolean>;
+  /** Servidores com algum destes eventos ligado e com canal, numa consulta só; `null` quando a leitura falhou. */
+  guildsWith(keys: readonly LogEventKey[]): Promise<ReadonlySet<string> | null>;
 }
 
 const TTL_MS = 30_000;
@@ -61,5 +64,13 @@ export function createLogConfig(port: LogConfigPort, onFailure: (error: unknown)
     destination: async (guildId, key) => (await load(guildId)).byKey.get(key) ?? null,
     isActive: async (guildId) => (await load(guildId)).byKey.size > 0,
     isLogChannel: async (guildId, channelId) => [...(await load(guildId)).byKey.values()].includes(channelId),
+    guildsWith: async (keys) => {
+      try {
+        return new Set(await port.guildLogs.enabledGuilds(keys));
+      } catch (error: unknown) {
+        onFailure(error);
+        return null;
+      }
+    },
   };
 }

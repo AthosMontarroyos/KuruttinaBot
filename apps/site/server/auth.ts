@@ -11,8 +11,14 @@ type PublicSessionUser = { label: string; avatarUrl: string | null };
 type DiscordGuild = { id?: unknown; name?: unknown; icon?: unknown; banner?: unknown; owner?: unknown; permissions?: unknown; approximate_member_count?: unknown };
 
 const discordApi = 'https://discord.com/api/v10';
-const sessionCookie = 'kuruttina_session';
-const oauthCookie = 'kuruttina_oauth';
+/**
+ * Nomes dos cookies. Em https usam o prefixo `__Host-`, que o navegador só aceita com Secure,
+ * Path=/ e sem Domain: nenhum subdomínio consegue plantar ou trocar o cookie.
+ */
+export function cookieNames(siteUrl: string): { readonly session: string; readonly oauth: string } {
+  const prefix = siteUrl.startsWith('https:') ? '__Host-' : '';
+  return { session: `${prefix}kuruttina_session`, oauth: `${prefix}kuruttina_oauth` };
+}
 const renewStepMs = 60 * 60 * 1000;
 const oauthTtlSeconds = 10 * 60;
 const maxPending = 50;
@@ -93,6 +99,7 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     return store.remove(key, sessions).catch(() => {});
   };
   const pending = new Map<string, { verifier: string; expires: number }>();
+  const { session: sessionCookie, oauth: oauthCookie } = cookieNames(config.siteUrl);
   const cookieAttributes = (maxAge: number, sameSite: 'Strict' | 'Lax'): string => `HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${maxAge}${config.siteUrl.startsWith('https:') ? '; Secure' : ''}`;
 
   const prune = (): void => {

@@ -20,7 +20,7 @@ vi.mock('../apps/bot/src/handlers/DeploymentsHandler.js', () => ({
 vi.mock('../apps/bot/src/infrastructure/logging/logger.js', () => ({ configureLogger: vi.fn(), log: vi.fn() }));
 vi.mock('discord.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('discord.js')>();
-  return { ...actual, Client: class { once = vi.fn(); on = vi.fn(); login = mocks.login; destroy = mocks.destroy; } };
+  return { ...actual, Client: class { once = vi.fn(); on = vi.fn(); isReady = () => false; login = mocks.login; destroy = mocks.destroy; } };
 });
 import { startBot } from '../apps/bot/src/bootstrap.js';
 import { log } from '../apps/bot/src/infrastructure/logging/logger.js';
@@ -59,6 +59,12 @@ describe('database lifecycle at startup and shutdown', () => {
     expect(mocks.close).toHaveBeenCalledOnce();
     expect(mocks.destroy).toHaveBeenCalledOnce();
     expect(process.listeners('SIGTERM')).toEqual(originalTerm);
+  });
+  it('stops the background timers if Discord login fails, so the process can exit', async () => {
+    vi.useFakeTimers();
+    mocks.login.mockRejectedValue(new Error('Login failed'));
+    await expect(startBot('test')).rejects.toThrow('Login failed');
+    expect(vi.getTimerCount()).toBe(0);
   });
   it('logs safe database diagnostics with the startup correlation ID', async () => {
     const diagnostic = { operation: 'get_settings', stage: 'connect', errorCode: '28P01', reason: 'authentication_failed' };

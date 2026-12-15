@@ -49,13 +49,18 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
     return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
   }
 
-  /** Confere que todos os cargos existem no servidor e podem ser dados à mão. Responde o erro e devolve `false` se não. */
+  /**
+   * Confere que todos os cargos existem no servidor e podem ser dados à mão, sem permissão de administração ou
+   * moderação (mesma lista do auto role). Responde o erro e devolve `false` se não.
+   */
   async function assertAssignableRoles(res: ServerResponse, guildId: string, roleIds: readonly string[]): Promise<boolean> {
     if (roleIds.length === 0) return true;
     const result = await discord.listRoles(guildId);
     if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return false; }
-    const assignable = new Set(result.items.filter((role) => !role.managed).map((role) => role.id));
-    if (roleIds.some((roleId) => !assignable.has(roleId))) { sendJson(res, 422, { error: 'invalid_roles' }); return false; }
+    const byId = new Map(result.items.map((role) => [role.id, role]));
+    const roles = roleIds.map((roleId) => byId.get(roleId));
+    if (roles.some((role) => role === undefined || role.managed)) { sendJson(res, 422, { error: 'invalid_roles' }); return false; }
+    if (roles.some((role) => role?.dangerous)) { sendJson(res, 422, { error: 'dangerous_role' }); return false; }
     return true;
   }
 

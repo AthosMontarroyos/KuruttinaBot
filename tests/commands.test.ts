@@ -210,6 +210,8 @@ describe('commands', () => {
   it('contains failed prefix replies at the event boundary', async () => {
     const reply = vi.fn().mockRejectedValue(new Error('Cannot send'));
     await expect(handleMessageCreate(message('k!ping', reply), new CommandsHandler([pingCommand]))).resolves.toBeUndefined();
+    // A resposta do comando falhou e a mensagem de erro também; nada escapa.
+    expect(reply).toHaveBeenCalledTimes(2);
   });
 
   it('guides a bare root command once with the book emoji', async () => {
@@ -254,7 +256,7 @@ describe('commands', () => {
     await Promise.all(hanging);
   });
 
-  it.each(['k!example', 'K!example'])('stays quiet when %s throws', async (content) => {
+  it.each(['k!example', 'K!example'])('answers %s with the same failure message as slash when it throws', async (content) => {
     const reply = vi.fn().mockResolvedValue(undefined);
     const handler = new CommandsHandler([{
       data: new SlashCommandBuilder().setName('example').setDescription('Example'),
@@ -264,7 +266,11 @@ describe('commands', () => {
       execute: async () => { throw new Error('private detail'); },
     }]);
     await expect(handleMessageCreate(message(content, reply), handler)).resolves.toBeUndefined();
-    expect(reply).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledExactlyOnceWith({
+      content: '❌ Não consegui executar este comando. Tente de novo daqui a pouco.',
+      failIfNotExists: false,
+    });
+    expect(JSON.stringify(reply.mock.calls)).not.toContain('private detail');
   });
 });
 
@@ -298,6 +304,23 @@ describe('command access policy', () => {
       name: 'CommandLoadError',
       message: expect.stringContaining('missing-access'),
     });
+  });
+
+  it('acknowledges a denial before looking up its emoji', async () => {
+    const acknowledge = vi.fn().mockResolvedValue(undefined);
+    const emoji = vi.fn(async (name: string) => {
+      expect(acknowledge).toHaveBeenCalled();
+      return `<:${name}:${name}-id>`;
+    });
+    const reply = vi.fn().mockResolvedValue(undefined);
+    await new CommandsHandler([guardedCommand(vi.fn())]).execute('guardado', {
+      ...guildContext(reply),
+      acknowledge,
+      emoji,
+      memberPermissions: new PermissionsBitField(),
+    });
+    expect(emoji).toHaveBeenCalled();
+    expect(acknowledge).toHaveBeenCalledOnce();
   });
 
   it('blocks a guild command before its executor when permission context is unavailable', async () => {

@@ -13,6 +13,7 @@ import { ACTION_VARIABLES, validateTemplate, type MessageTemplate } from '@kurut
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
+import { respondUnlessChannelInGuild } from './channel-check.js';
 import type { DiscordBot } from './discord.js';
 import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
@@ -125,12 +126,8 @@ export function createMemberEventsApi(config: SiteConfig, auth: Auth, database: 
     return parsed;
   }
 
-  /** Confere que o canal existe no servidor, na mesma lista do seletor. Falha do Discord responde 409 ou 503. */
   async function assertChannelExists(res: ServerResponse, guildId: string, channelId: string): Promise<boolean> {
-    const result = await discord.listChannels(guildId);
-    if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return false; }
-    if (!result.items.some((channel) => channel.id === channelId)) { sendJson(res, 422, { error: 'invalid_channel' }); return false; }
-    return true;
+    return respondUnlessChannelInGuild(res, discord, guildId, channelId);
   }
 
   async function handleList(res: ServerResponse, guildId: string): Promise<void> {

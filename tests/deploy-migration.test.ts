@@ -284,6 +284,22 @@ describe('compose database env', () => {
   });
 });
 
+describe('pasta dos anexos do log', () => {
+  it('só o bot monta a pasta noexec do host, sem o Compose criá-la, em prd e no dev da VPS', () => {
+    const production = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
+    const devVps = readFileSync(new URL('../ops/compose.dev-vps.yaml', import.meta.url), 'utf8');
+    for (const [source, folder] of [[production, '/srv/kuruttina-log-files/prd'], [devVps, '/srv/kuruttina-log-files/dev']] as const) {
+      const bot = serviceBlock(source, 'bot');
+      expect(bot).toContain(`source: ${folder}`);
+      expect(bot).toContain('target: /var/lib/kuruttina/log-files');
+      expect(bot).toContain('create_host_path: false');
+      expect(serviceBlock(source, 'site')).not.toContain('kuruttina-log-files');
+    }
+    expect(serviceBlock(devVps, 'bot')).toContain('volumes: !override');
+    expect(production).not.toMatch(/^volumes:/mu);
+  });
+});
+
 describe('consulta de segredo ausente', () => {
   it('publish-commands não usa doppler secrets get', () => {
     const source = readFileSync(new URL('../.github/workflows/publish-commands.yml', import.meta.url), 'utf8');

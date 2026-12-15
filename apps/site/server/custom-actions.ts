@@ -144,8 +144,11 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
     if (refs.roles.size > 0) {
       const items = await discordItems(res, () => discord.listRoles(guildId));
       if (items === undefined) return false;
-      const assignable = new Set(items.filter((role) => !role.managed).map((role) => role.id));
-      if ([...refs.roles].some((id) => !assignable.has(id))) { sendJson(res, 422, { error: 'invalid_reference' }); return false; }
+      const byId = new Map(items.map((role) => [role.id, role]));
+      const roles = [...refs.roles].map((id) => byId.get(id));
+      if (roles.some((role) => role === undefined || role.managed)) { sendJson(res, 422, { error: 'invalid_reference' }); return false; }
+      // Mesma regra do auto role: botão e menu não dão nem tiram cargo de administração ou moderação.
+      if (roles.some((role) => role?.dangerous)) { sendJson(res, 422, { error: 'dangerous_role' }); return false; }
     }
 
     // Grupos e categorias de cargos vivem no banco do próprio servidor (a RLS já isola); o bot lê na hora do clique.

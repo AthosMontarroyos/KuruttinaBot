@@ -10,6 +10,7 @@ import { createTemplateAdminService, TemplateAdminError, validateWebhookIdentity
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
+import { respondUnlessChannelInGuild } from './channel-check.js';
 import type { DiscordBot } from './discord.js';
 import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
@@ -329,6 +330,8 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     }
     const record = await service.getTemplate(guildId, name);
     if (record === null) { sendJson(res, 404, { error: 'not_found' }); return; }
+    // O bot também barra canal de fora, mas o painel responde já, sem entrar na fila.
+    if (!(await respondUnlessChannelInGuild(res, discord, guildId, channelId))) return;
     const result = await database.deliveries.create({ guildId, channelId, templateName: name, requestedBy: actorId, ...(identity ? { webhook: identity } : {}) });
     if (!result.ok) { sendJson(res, 409, { error: result.code }); return; }
     sendJson(res, 202, { ok: true });

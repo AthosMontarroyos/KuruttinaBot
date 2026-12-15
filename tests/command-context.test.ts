@@ -71,6 +71,25 @@ describe('shared command adapters', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('reuses the application emoji list across commands for five minutes, without caching a failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const fetch = vi.fn()
+        .mockRejectedValueOnce(new Error('Discord unavailable'))
+        .mockResolvedValue({ find: () => ({ toString: () => '<:lock:7>' }) });
+      const application = { emojis: { fetch } };
+      expect(await createEmojiResolver(application)('lock')).toBe('🔒');
+      expect(await createEmojiResolver(application)('lock')).toBe('<:lock:7>');
+      expect(await createEmojiResolver(application)('lock')).toBe('<:lock:7>');
+      expect(fetch).toHaveBeenCalledTimes(2);
+      vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+      await createEmojiResolver(application)('lock');
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('prefers the application emoji over its unicode fallback', async () => {
     const fetch = vi.fn(async () => ({
       find: (predicate: (emoji: { name: string | null }) => boolean) =>

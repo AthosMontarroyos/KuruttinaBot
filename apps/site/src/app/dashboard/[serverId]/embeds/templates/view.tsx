@@ -504,7 +504,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
               key={view.kind === 'edit' ? view.name : 'create'}
               initialJson={form.contentJson}
               onChange={(contentJson) => setForm((current) => ({ ...current, contentJson }))}
-              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} contentJson={form.contentJson} />}
+              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} contentJson={savedBaseline?.contentJson ?? form.contentJson} />}
               {...(view.kind === 'edit' && view.panel ? { initialPanel: view.panel } : {})}
             />
           )}

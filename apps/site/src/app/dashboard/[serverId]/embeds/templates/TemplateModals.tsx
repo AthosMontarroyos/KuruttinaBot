@@ -206,6 +206,7 @@ function SendPanel({
   guildId: string;
   templateName: string | null;
   unsaved: boolean;
+  /** Conteúdo salvo do modelo, o mesmo que o bot envia; a prévia do perfil do webhook mostra ele, não o rascunho. */
   contentJson: string;
 }) {
   const [channelId, setChannelId] = useState('');

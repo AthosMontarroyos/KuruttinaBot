@@ -61,6 +61,7 @@ function configErrorText(code: CustomActionErrorCode, fallback: string): string 
     invalid_functions: INVALID_TEXT,
     invalid_options: INVALID_TEXT,
     invalid_reference: 'Um template, canal ou cargo escolhido não existe mais. Revise as funções.',
+    dangerous_role: 'Botões e menus não podem dar nem tirar cargos com permissões de administração ou moderação. Troque o cargo.',
     bot_not_in_guild: 'O bot não está neste servidor.',
     invalid_name: fallback,
     quota: fallback,

@@ -1,4 +1,4 @@
-import { MessageFlags } from 'discord.js';
+import { PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { MessageTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
@@ -33,10 +33,11 @@ interface FakeRole {
   readonly id: string;
   readonly managed: boolean;
   readonly editable: boolean;
+  readonly permissions: { readonly bitfield: bigint };
 }
 
-function role(id: string, options: { managed?: boolean; editable?: boolean } = {}): FakeRole {
-  return { id, managed: options.managed ?? false, editable: options.editable ?? true };
+function role(id: string, options: { managed?: boolean; editable?: boolean; permissions?: bigint } = {}): FakeRole {
+  return { id, managed: options.managed ?? false, editable: options.editable ?? true, permissions: { bitfield: options.permissions ?? 0n } };
 }
 
 function makeMember(roles: readonly FakeRole[], voiceChannelId: string | null = null) {
@@ -125,7 +126,7 @@ function followUpContents(interaction: ReturnType<typeof makeInteraction>): stri
   return vi.mocked(interaction.followUp).mock.calls.map(([payload]) => (payload as { content: string }).content);
 }
 
-const PARTIAL_ROLES = '[ops] Não consegui alterar alguns cargos (estão acima do meu cargo ou são de integração).';
+const PARTIAL_ROLES = '[ops] Não consegui alterar alguns cargos (estão acima do meu cargo, são de integração ou têm permissão de administração ou moderação).';
 
 describe('runComponentFunctions', () => {
   it('defers the click once, before any other call', async () => {
@@ -330,6 +331,21 @@ describe('runComponentFunctions', () => {
     expect(member.roles.remove).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: ROLE_A })]);
     expect(member.roles.add).not.toHaveBeenCalled();
     expect(followUpContents(interaction)).toEqual([PARTIAL_ROLES]);
+  });
+
+  it('never gives or takes a role with administration or moderation permissions', async () => {
+    const admin = role(ROLE_B, { permissions: PermissionFlagsBits.Administrator });
+    const giver = makeMember([]);
+    const giveInteraction = makeInteraction(makeGuild({ roles: [role(ROLE_A), admin], member: giver }));
+    await run(giveInteraction, [{ type: 'add_roles', config: { roleIds: [ROLE_A, ROLE_B] } }]);
+    expect(giver.roles.add).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: ROLE_A })]);
+    expect(followUpContents(giveInteraction)).toEqual([PARTIAL_ROLES]);
+
+    const holder = makeMember([admin]);
+    const setInteraction = makeInteraction(makeGuild({ roles: [role(ROLE_A), admin], member: holder }));
+    await run(setInteraction, [{ type: 'set_roles', config: { roleIds: [ROLE_A] } }]);
+    expect(holder.roles.add).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: ROLE_A })]);
+    expect(holder.roles.remove).not.toHaveBeenCalled();
   });
 
   it('add_roles reports the roles it could not change and still adds the others', async () => {

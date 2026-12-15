@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
-import { FloatingNotice } from '../../../../components/FloatingNotice';
+import { useFloatingNotice } from '../../../../components/FloatingNotice';
 import { SegmentedControl } from '../../../../components/SegmentedControl';
 import { SwitchField } from '../../../../components/Switch';
 import { ChannelSelect } from '../../../../components/selectors/ChannelSelect';
@@ -67,8 +67,6 @@ type TabData = {
 type Data = Record<MemberEventKind, TabData>;
 
 /** Aviso flutuante no canto da tela; `leaving` começa a animação de saída antes de sumir. */
-type Notice = { id: number; leaving: boolean; text: string };
-
 type LoadError = 'unauthenticated' | 'unavailable';
 
 function settingsEqual(a: Settings, b: Settings): boolean {
@@ -113,12 +111,10 @@ function MemberEventsView({ guildId }: { guildId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [active, setActive] = useState<MemberEventKind>('join');
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const notice = useFloatingNotice();
   const [cloning, setCloning] = useState(false);
   /** Soma 1 a cada clonagem para remontar o editor com a mensagem nova. */
   const [cloneSeq, setCloneSeq] = useState(0);
-  const noticeSeq = useRef(0);
-  const noticeId = notice?.id;
 
   async function load() {
     setLoadError(null);
@@ -132,16 +128,6 @@ function MemberEventsView({ guildId }: { guildId: string }) {
 
   useEffect(() => { void load(); }, [guildId]);
 
-  useEffect(() => {
-    if (noticeId === undefined) return undefined;
-    const leaveAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? { ...current, leaving: true } : current)), 2200);
-    const clearAt = window.setTimeout(() => setNotice((current) => (current && current.id === noticeId ? null : current)), 2520);
-    return () => {
-      window.clearTimeout(leaveAt);
-      window.clearTimeout(clearAt);
-    };
-  }, [noticeId]);
-
   function patchTab(event: MemberEventKind, patch: Partial<TabData>) {
     setData((current) => (current ? { ...current, [event]: { ...current[event], ...patch } } : current));
   }
@@ -152,11 +138,6 @@ function MemberEventsView({ guildId }: { guildId: string }) {
       const tab = current[event];
       return { ...current, [event]: { ...tab, draft: { ...tab.draft, ...patch }, error: null } };
     });
-  }
-
-  function showNotice(text: string) {
-    noticeSeq.current += 1;
-    setNotice({ id: noticeSeq.current, leaving: false, text });
   }
 
   async function save(event: MemberEventKind) {
@@ -185,7 +166,7 @@ function MemberEventsView({ guildId }: { guildId: string }) {
       return;
     }
     patchTab(event, { version: result.data.version, saved: draft, submitting: false, error: null });
-    showNotice('Alterações salvas.');
+    notice.show('Alterações salvas.');
   }
 
   /** Envia o rascunho atual como teste, sem precisar salvar antes. */
@@ -209,14 +190,14 @@ function MemberEventsView({ guildId }: { guildId: string }) {
       return;
     }
     patchTab(event, { testing: false });
-    showNotice('Mensagem de teste enviada. Ela chega ao canal em instantes.');
+    notice.show('Mensagem de teste enviada. Ela chega ao canal em instantes.');
   }
 
   function applyClone(event: MemberEventKind, contentJson: string) {
     updateDraft(event, { contentJson });
     setCloneSeq((value) => value + 1);
     setCloning(false);
-    showNotice('Template clonado. Salve para usar esta mensagem.');
+    notice.show('Template clonado. Salve para usar esta mensagem.');
   }
 
   const header = (
@@ -225,10 +206,6 @@ function MemberEventsView({ guildId }: { guildId: string }) {
       <p className="text-[15px] text-muted">Escolha o canal e a mensagem enviada quando alguém entra ou sai do servidor.</p>
     </>
   );
-
-  const floating = notice ? (
-    <FloatingNotice key={notice.id} motionClass={notice.leaving ? 'animate-notice-out' : 'animate-notice-in'}>{notice.text}</FloatingNotice>
-  ) : null;
 
   if (loadError) {
     return (
@@ -261,7 +238,7 @@ function MemberEventsView({ guildId }: { guildId: string }) {
 
   return (
     <>
-      {floating}
+      {notice.element}
       {header}
 
       <SegmentedControl

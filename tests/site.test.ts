@@ -23,7 +23,7 @@ describe('site configuration', () => {
       homeMoonUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp',
       homeMoonGlowUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoonGlow.webp',
       database: {
-        host: 'db.internal', port: 5432, user: 'kuruttina_site', password: 'test-pw', database: 'kuruttina',
+        host: 'db.internal', port: 5432, user: 'kuruttina_site', database: 'kuruttina',
         ssl: { rejectUnauthorized: true },
         connectionTimeoutMillis: 5000, statement_timeout: 5000, idle_in_transaction_session_timeout: 5000,
         options: '-c search_path=pg_catalog,bot_private',
@@ -104,6 +104,15 @@ describe('mock login configuration', () => {
     expect(JSON.stringify({ ...config })).not.toContain('test-secret');
     expect(inspect(config, { depth: 5 })).not.toContain('test-secret');
     expect(Object.keys(config)).not.toContain('botToken');
+  });
+  it('keeps the OAuth secret and the database password readable but out of serialization, spread and inspection', () => {
+    const config = readSiteConfig({ ...production, DISCORD_BOT_ID: '123456789012345678', DISCORD_CLIENT_SECRET: 'oauth-secret' });
+    expect(config.oauth?.clientSecret).toBe('oauth-secret');
+    expect(config.database.password).toBe('test-pw');
+    for (const text of [JSON.stringify(config), JSON.stringify({ ...config, ...config.oauth, ...config.database }), inspect(config, { depth: 5 })]) {
+      expect(text).not.toContain('oauth-secret');
+      expect(text).not.toContain('test-pw');
+    }
   });
 });
 

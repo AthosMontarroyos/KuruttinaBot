@@ -35,9 +35,11 @@ function readBotToken(env: NodeJS.ProcessEnv): string | undefined {
 function readDiscordOAuth(env: NodeJS.ProcessEnv, siteUrl: string) {
   const clientId = env.DISCORD_BOT_ID?.trim() ?? '';
   const clientSecret = env.DISCORD_CLIENT_SECRET?.trim() ?? '';
-  return /^[1-9][0-9]{16,19}$/u.test(clientId) && clientSecret
-    ? { clientId, clientSecret, redirectUri: `${siteUrl}/auth/callback` }
-    : undefined;
+  if (!/^[1-9][0-9]{16,19}$/u.test(clientId) || !clientSecret) return undefined;
+  // O secret fica não enumerável, como o token do bot: o login o lê, mas a configuração serializada não o expõe.
+  const oauth = { clientId, redirectUri: `${siteUrl}/auth/callback` };
+  Object.defineProperty(oauth, 'clientSecret', { value: clientSecret, enumerable: false });
+  return Object.freeze(oauth as typeof oauth & { readonly clientSecret: string });
 }
 
 // Onde as sessões do login ficam guardadas para sobreviver a reinícios e deploys.

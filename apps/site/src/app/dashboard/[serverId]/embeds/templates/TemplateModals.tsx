@@ -107,6 +107,8 @@ const WEBHOOK_AVATAR_HINT = 'Use um link https:// de imagem (png, jpg, webp ou g
 function deliveryErrorMessage(error: TemplateErrorCode): string {
   return errorText(error, {
     invalid_channel_id: 'Escolha um canal.',
+    invalid_channel: 'Esse canal não existe mais neste servidor. Escolha outro.',
+    bot_not_in_guild: 'A Kuruttina não está mais neste servidor.',
     invalid_webhook_name: WEBHOOK_NAME_HINT,
     invalid_webhook_avatar: WEBHOOK_AVATAR_HINT,
     not_found: 'Esse modelo de mensagem não existe mais.',

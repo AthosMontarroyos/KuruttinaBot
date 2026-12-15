@@ -1,5 +1,4 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { validateCommandAccess } from '#bot/command-system/access.js';
 import type {
   ChatInputCommand,
   CommandAccess,
@@ -71,9 +70,6 @@ async function confirmation(
 
 async function execute(context: CommandContext): Promise<void> {
   await context.acknowledge();
-
-  const accessError = await validateCommandAccess(access, context);
-  if (accessError) { await context.reply(accessError); return; }
 
   const args = context.options ? parseSlashTarget(context.options) : parseUntimeoutPrefixArgs(context.rawArgs ?? '');
   if (!args.ok) {

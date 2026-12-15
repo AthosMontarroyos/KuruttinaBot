@@ -1,5 +1,6 @@
 import { PermissionFlagsBits, type Guild } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
+import { runCommand } from './helpers/run-command.js';
 import { command as kickCommand, parseKickPrefixArgs } from '../apps/bot/src/commands/mod/kick.js';
 import type { CommandContext, CommandReply, GuildMemberProfile, MemberModerationPort } from '../apps/bot/src/command-system/types.js';
 import { createEmojiResolver } from '../apps/bot/src/infrastructure/discord/commands/commandContext.js';
@@ -108,7 +109,7 @@ describe('kick command', () => {
   it('kicks the member and publishes the confirmation embed', async () => {
     const guild = moderation();
     const ctx = context({ memberModeration: guild });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
 
     expect(guild.kick).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: motivo claro`);
     const message = sentMessage(ctx);
@@ -132,7 +133,7 @@ describe('kick command', () => {
       rawArgs: `<@${TARGET}>`,
       emoji: createEmojiResolver({ emojis: { fetch: vi.fn().mockRejectedValue(new Error('Unavailable')) } }),
     });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     const message = sentMessage(ctx);
     expect(message).toMatchObject({
       content: '✅ Pronto. `Alvo` foi expulso deste servidor.',
@@ -153,7 +154,7 @@ describe('kick command', () => {
       options: [{ name: 'membro', value: TARGET }, { name: 'motivo', value: '  aviso  ' }],
       memberModeration: guild,
     });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(guild.kick).toHaveBeenCalledWith(TARGET, `Moderador ${ACTOR}: aviso`);
   });
 
@@ -164,7 +165,7 @@ describe('kick command', () => {
   ])('rejects prefix input %j before any kick', async (rawArgs, emoji, text) => {
     const guild = moderation();
     const ctx = context({ rawArgs, memberModeration: guild });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(replyText(ctx.reply)).toBe(`<:${emoji}:${emoji}-id> ${text}`);
     expect(guild.kick).not.toHaveBeenCalled();
   });
@@ -188,7 +189,7 @@ describe('kick command', () => {
     for (const entry of cases) {
       const guild = moderation({ ...(entry.members ? { members: entry.members } : {}) });
       const ctx = context({ rawArgs: entry.rawArgs, memberModeration: guild });
-      await kickCommand.execute(ctx);
+      await runCommand(kickCommand, ctx);
       expect(replyText(ctx.reply)).toBe(entry.text);
       expect(guild.kick).not.toHaveBeenCalled();
     }
@@ -204,14 +205,14 @@ describe('kick command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: TARGET });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(guild.kick).toHaveBeenCalledOnce();
   });
 
   it('reports a member who is not in the server', async () => {
     const guild = moderation({ members: { [TARGET]: null } });
     const ctx = context({ memberModeration: guild });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Não encontrei esse membro neste servidor.');
     expect(guild.kick).not.toHaveBeenCalled();
   });
@@ -219,7 +220,7 @@ describe('kick command', () => {
   it('reports a member who leaves before the kick completes', async () => {
     const guild = moderation({ kick: vi.fn(async () => 'missing' as const) });
     const ctx = context({ memberModeration: guild });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:search:search-id> Não encontrei esse membro neste servidor.');
     expect(ctx.sendMessage).not.toHaveBeenCalled();
   });
@@ -229,7 +230,7 @@ describe('kick command', () => {
       kick: vi.fn(async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); }),
     });
     const ctx = context({ memberModeration: guild });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:ops:ops-id> Não consegui expulsar esse membro. Tente de novo daqui a pouco.');
     expect(replyText(ctx.reply)).not.toContain('50013');
   });
@@ -240,7 +241,7 @@ describe('kick command', () => {
       memberModeration: guild,
       memberPermissions: { has: (permission) => permission !== PermissionFlagsBits.KickMembers },
     });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     expect(replyText(ctx.reply)).toBe('<:Disappointed:Disappointed-id> Você precisa da permissão **Expulsar membros** neste servidor.');
     expect(guild.kick).not.toHaveBeenCalled();
   });
@@ -253,7 +254,7 @@ describe('kick command', () => {
       },
     });
     const ctx = context({ memberModeration: guild, rawArgs: `<@${TARGET}> moti\`vo` });
-    await kickCommand.execute(ctx);
+    await runCommand(kickCommand, ctx);
     const message = sentMessage(ctx) as Exclude<CommandReply, string>;
     expect(message.content).toContain('`Alvo`');
     expect(message.embeds[0]?.fields?.[2]?.value).toBe('`motivo`');

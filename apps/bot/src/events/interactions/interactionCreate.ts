@@ -9,7 +9,7 @@ import {
 } from 'discord.js';
 import type { EmojiAttachment } from '#bot/application/emojis/types.js';
 import { parseHelpCustomId } from '#bot/command-system/helpReply.js';
-import { withEmojis } from '#bot/command-system/responses.js';
+import { commandFailureMessage, withEmojis } from '#bot/command-system/responses.js';
 import type { CommandReply, CommandContext, HasPermission } from '#bot/command-system/types.js';
 import type { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { createChannelContext, createEmojiResolver, createRenderer, type CommandClientPort } from '#bot/infrastructure/discord/commands/commandContext.js';
@@ -17,7 +17,6 @@ import { handleComponentInteraction, type ComponentActionPort } from '#bot/infra
 import { handleHelpButton } from '#bot/infrastructure/discord/messages/helpNavigation.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
-const failureMessage = 'Não consegui executar este comando. Tente de novo daqui a pouco.';
 
 export interface InteractionCommandPort {
   readonly client: CommandClientPort;
@@ -110,7 +109,7 @@ async function respondToFailure(
   if (!interaction.isDeferred() && !interaction.isReplied()) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   }
-  const content = withEmojis(await emoji('error'), failureMessage);
+  const content = withEmojis(await emoji('error'), commandFailureMessage);
   if (interaction.isDeferred()) {
     await interaction.editReply(content);
   } else if (interaction.isReplied()) {

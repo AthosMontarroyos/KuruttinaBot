@@ -210,6 +210,8 @@ describe('commands', () => {
   it('contains failed prefix replies at the event boundary', async () => {
     const reply = vi.fn().mockRejectedValue(new Error('Cannot send'));
     await expect(handleMessageCreate(message('k!ping', reply), new CommandsHandler([pingCommand]))).resolves.toBeUndefined();
+    // A resposta do comando falhou e a mensagem de erro também; nada escapa.
+    expect(reply).toHaveBeenCalledTimes(2);
   });
 
   it('guides a bare root command once with the book emoji', async () => {
@@ -254,7 +256,7 @@ describe('commands', () => {
     await Promise.all(hanging);
   });
 
-  it.each(['k!example', 'K!example'])('stays quiet when %s throws', async (content) => {
+  it.each(['k!example', 'K!example'])('answers %s with the same failure message as slash when it throws', async (content) => {
     const reply = vi.fn().mockResolvedValue(undefined);
     const handler = new CommandsHandler([{
       data: new SlashCommandBuilder().setName('example').setDescription('Example'),
@@ -264,7 +266,11 @@ describe('commands', () => {
       execute: async () => { throw new Error('private detail'); },
     }]);
     await expect(handleMessageCreate(message(content, reply), handler)).resolves.toBeUndefined();
-    expect(reply).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledExactlyOnceWith({
+      content: '❌ Não consegui executar este comando. Tente de novo daqui a pouco.',
+      failIfNotExists: false,
+    });
+    expect(JSON.stringify(reply.mock.calls)).not.toContain('private detail');
   });
 });
 

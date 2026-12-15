@@ -67,6 +67,20 @@ export async function readJsonBody(req: IncomingMessage, maxBytes: number): Prom
   return text.trim() === '' ? undefined : JSON.parse(text);
 }
 
+/**
+ * Lê o corpo JSON e responde sozinho quando não dá para seguir: 413 `too_large` acima do limite e 422 `invalid_json`
+ * para JSON malformado. Devolve `undefined` nesses casos; outra falha (conexão) propaga.
+ */
+export async function readJsonBodyOrRespond(req: IncomingMessage, res: ServerResponse, maxBytes: number): Promise<{ body: unknown } | undefined> {
+  try {
+    return { body: await readJsonBody(req, maxBytes) };
+  } catch (error) {
+    if (error instanceof Error && error.message === 'body_too_large') { sendJson(res, 413, { error: 'too_large' }); return undefined; }
+    if (error instanceof SyntaxError) { sendJson(res, 422, { error: 'invalid_json' }); return undefined; }
+    throw error;
+  }
+}
+
 /** ID e rota de cada pedido, para ligar o log ao erro que o usuário vê. */
 const requestContexts = new WeakMap<ServerResponse, { readonly requestId: string; readonly route: string }>();
 

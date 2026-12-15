@@ -12,7 +12,7 @@ import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import { respondUnlessChannelInGuild } from './channel-check.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -237,8 +237,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleCreate(req: IncomingMessage, res: ServerResponse, guildId: string, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 40_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 40_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { name, contentJson, folderId } = body as { name?: unknown; contentJson?: unknown; folderId?: unknown };
     if (typeof name !== 'string' || typeof contentJson !== 'string') { sendJson(res, 422, { error: 'invalid_json' }); return; }
@@ -261,8 +262,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleUpdate(req: IncomingMessage, res: ServerResponse, guildId: string, name: string, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 40_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 40_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { expectedVersion, contentJson, folderId } = body as { expectedVersion?: unknown; contentJson?: unknown; folderId?: unknown };
     if (typeof expectedVersion !== 'number' || !Number.isInteger(expectedVersion) || typeof contentJson !== 'string') {
@@ -288,8 +290,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleMoveTemplate(req: IncomingMessage, res: ServerResponse, guildId: string, name: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 2_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 2_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { folderId } = body as { folderId?: unknown };
     if (folderId !== null && (typeof folderId !== 'number' || !Number.isInteger(folderId) || folderId <= 0)) {
@@ -313,8 +316,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleRequestDelivery(req: IncomingMessage, res: ServerResponse, guildId: string, name: string, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 2_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 2_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { channelId, webhook } = body as { channelId?: unknown; webhook?: unknown };
     if (!isDiscordSnowflake(channelId)) { sendJson(res, 422, { error: 'invalid_channel_id' }); return; }
@@ -345,8 +349,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleCreateFolder(req: IncomingMessage, res: ServerResponse, guildId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 2_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 2_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { name } = body as { name?: unknown };
     if (typeof name !== 'string') { sendJson(res, 422, { error: 'invalid_json' }); return; }
@@ -360,8 +365,9 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
   }
 
   async function handleRenameFolder(req: IncomingMessage, res: ServerResponse, guildId: string, id: number): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 2_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 2_000);
+    if (!read) return;
+    const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const { name } = body as { name?: unknown };
     if (typeof name !== 'string') { sendJson(res, 422, { error: 'invalid_json' }); return; }

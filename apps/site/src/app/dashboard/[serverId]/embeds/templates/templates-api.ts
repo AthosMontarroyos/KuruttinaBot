@@ -23,6 +23,7 @@ type TemplateErrorCode =
   | 'invalid_webhook_name'
   | 'invalid_webhook_avatar'
   | 'too_large'
+  | 'invalid_json'
   | 'validation'
   | 'duplicate'
   | 'conflict'
@@ -52,6 +53,7 @@ async function parseError(response: Response): Promise<{ error: TemplateErrorCod
       'invalid_webhook_name',
       'invalid_webhook_avatar',
       'too_large',
+      'invalid_json',
       'validation',
       'duplicate',
       'conflict',

@@ -10,6 +10,7 @@ import { SwitchField } from '../../../../../components/Switch';
 import { errorText } from '../../../../../lib/error-messages';
 import { card, outlineButton, SaveButton } from '../../../ui';
 import { requestDelivery, type TemplateErrorCode } from '../../../../../lib/templates-api';
+import { ErrorMessage } from '../../../../../components/ErrorMessage';
 
 type FolderForm = { name: string; error: string | null; submitting: boolean };
 
@@ -39,7 +40,7 @@ function NewFolderForm({
         <SaveButton saving={form.submitting} savingLabel="Criando…" onClick={onSubmit}>Criar pasta</SaveButton>
         <button className={outlineButton} type="button" onClick={onCancel}>Cancelar</button>
       </div>
-      {form.error ? <p role="alert" className="text-sm text-red-600">{form.error}</p> : null}
+      {form.error ? <ErrorMessage message={form.error} /> : null}
     </div>
   );
 }
@@ -70,7 +71,7 @@ function RenameFolderForm({
       />
       <SaveButton saving={form.submitting} onClick={onSubmit}>Salvar</SaveButton>
       <button className={outlineButton} type="button" onClick={onCancel}>Cancelar</button>
-      {form.error ? <p role="alert" className="w-full text-sm text-red-600">{form.error}</p> : null}
+      {form.error ? <div className="w-full"><ErrorMessage message={form.error} /></div> : null}
     </div>
   );
 }
@@ -161,7 +162,7 @@ function WebhookOptions({
           aria-describedby="webhook-name-hint"
           onChange={(event) => onName(event.target.value)}
         />
-        <p id="webhook-name-hint" className={`text-[13px] ${nameError ? 'text-red-600' : 'text-muted'}`}>{WEBHOOK_NAME_HINT}</p>
+        <p id="webhook-name-hint" className={`text-[13px] ${nameError ? 'text-danger' : 'text-muted'}`}>{WEBHOOK_NAME_HINT}</p>
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="webhook-avatar" className="text-sm font-medium">Foto (link da imagem)</label>
@@ -176,7 +177,7 @@ function WebhookOptions({
           aria-describedby="webhook-avatar-hint"
           onChange={(event) => onAvatarUrl(event.target.value)}
         />
-        <p id="webhook-avatar-hint" className={`text-[13px] ${avatarError ? 'text-red-600' : 'text-muted'}`}>
+        <p id="webhook-avatar-hint" className={`text-[13px] ${avatarError ? 'text-danger' : 'text-muted'}`}>
           {avatarError ? WEBHOOK_AVATAR_HINT : 'Opcional. Só links https:// de imagem (png, jpg, webp ou gif), sem variáveis. O Discord baixa a imagem desse link: use só fontes em que você confia. O bot não confere o conteúdo.'}
         </p>
       </div>
@@ -262,7 +263,7 @@ function SendPanel({
           disabled={submitting}
         />
       ) : null}
-      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+      {error ? <ErrorMessage message={error} /> : null}
       {success ? <p className="text-sm text-muted">{success}</p> : null}
       <div>
         <SaveButton saving={submitting} savingLabel="Enviando…" onClick={() => void send()}>Enviar</SaveButton>

@@ -467,7 +467,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
         />
       ) : null}
 
-      {moveError ? <p role="alert" className="text-sm text-red-600">{moveError}</p> : null}
+      {moveError ? <ErrorMessage message={moveError} /> : null}
 
       {deleteFolderTarget ? (
         <DeleteFolderDialog

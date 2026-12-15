@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GuildListError } from '../../lib/guild-api';
 import { sessionExpired } from '../../lib/error-messages';
+import { ErrorMessage } from '../ErrorMessage';
 
 /** Resultado da leitura da lista; o tipo do erro é livre (canais e cargos usam `GuildListError`). */
 type ResourceList<Item, E> = { ok: true; items: Item[] } | { ok: false; error: E };
@@ -104,7 +105,7 @@ function ResourceSelect<Item, E = GuildListError>({
       ) : null}
       {state.status === 'failed' ? (
         <>
-          <p role="alert" className="text-sm text-red-600">{describeError ? describeError(state.error) : problem(state.error as GuildListError)}</p>
+          <ErrorMessage message={describeError ? describeError(state.error) : problem(state.error as GuildListError)} />
           {manualPlaceholder === undefined ? (
             <div>{retryButton}</div>
           ) : (

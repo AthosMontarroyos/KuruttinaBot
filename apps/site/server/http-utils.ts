@@ -38,6 +38,26 @@ export function rejectUnlessGuildAuthorized(
   return { discordId: authorization.discordId };
 }
 
+/**
+ * Confere o acesso ao servidor como `rejectUnlessGuildAuthorized` e roda `work` com o Discord ID de quem pediu.
+ * Falha inesperada em `work` responde 503 com o requestId.
+ */
+export function runForGuild(
+  res: ServerResponse,
+  guildId: string,
+  authorize: () => GuildAuthorization,
+  work: (discordId: string) => Promise<void>,
+): void {
+  const authorization = rejectUnlessGuildAuthorized(res, guildId, authorize);
+  if (authorization === undefined) return;
+  void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
+}
+
+/** Leitura do Discord que falhou: 409 se o bot saiu do servidor, 503 se o Discord não respondeu. */
+export function sendDiscordFailure(res: ServerResponse, reason: 'unavailable' | 'bot_not_in_guild'): void {
+  sendJson(res, reason === 'bot_not_in_guild' ? 409 : 503, { error: reason });
+}
+
 /** Mutation só segue quando o `Origin` é o da Home. Responde 403 e devolve false caso contrário. */
 export function requireSameOrigin(req: IncomingMessage, res: ServerResponse, siteUrl: string): boolean {
   if (req.headers.origin === siteUrl) return true;

@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { readJsonBodyOrRespond, requireSameOrigin, runForGuild, sendDiscordFailure, sendJson } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -41,10 +41,6 @@ function parseBody(body: unknown): { ok: true; value: ValidBody } | { ok: false;
 }
 
 export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
-  function authorize(req: IncomingMessage, res: ServerResponse, guildId: string): { discordId: string } | undefined {
-    return rejectUnlessGuildAuthorized(res, guildId, () => auth.getAuthorizedGuild(req, guildId));
-  }
-
   const serialize = (entry: Awaited<ReturnType<Database['rolePresetImports']['get']>> & object) => ({
     ...entry,
     createdAt: entry.createdAt.toISOString(),
@@ -59,7 +55,7 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
   /** Cargos do servidor que a importação reaproveita (o painel marca essas cores como “Já existe”). */
   async function handleReusable(res: ServerResponse, guildId: string): Promise<void> {
     const result = await discord.listReusableRoles(guildId);
-    if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return; }
+    if (!result.ok) { sendDiscordFailure(res, result.reason); return; }
     sendJson(res, 200, { items: result.items });
   }
 
@@ -87,14 +83,14 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
 
     // Gerenciar servidor dá acesso ao painel, mas criar cargos é de quem pode gerenciar cargos (item N11 da revisão).
     const permission = await discord.canManageRoles(guildId, actorId);
-    if (!permission.ok) { sendJson(res, permission.reason === 'bot_not_in_guild' ? 409 : 503, { error: permission.reason }); return; }
+    if (!permission.ok) { sendDiscordFailure(res, permission.reason); return; }
     if (!permission.allowed) { sendJson(res, 403, { error: 'missing_manage_roles' }); return; }
 
     // O Discord aceita 250 cargos por servidor. Cargo que o bot reaproveita (mesma regra dele) não ocupa vaga; os
     // cargos que pedidos ainda abertos vão criar já estão reservados.
     const [listed, reusable, recent] = await Promise.all([discord.listRoles(guildId), discord.listReusableRoles(guildId), database.rolePresetImports.listRecent(guildId, 10)]);
     for (const result of [listed, reusable]) {
-      if (!result.ok) { sendJson(res, result.reason === 'bot_not_in_guild' ? 409 : 503, { error: result.reason }); return; }
+      if (!result.ok) { sendDiscordFailure(res, result.reason); return; }
     }
     if (!listed.ok || !reusable.ok) return;
     const existing = new Set(reusable.items.map((role) => roleKey(role.name, role.color)));
@@ -131,18 +127,13 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
     if (reusableMatch) {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
       const reusableGuild = reusableMatch[1] ?? '';
-      if (authorize(req, res, reusableGuild) === undefined) return true;
-      void handleReusable(res, reusableGuild).catch((error: unknown) => { sendUnavailable(res, error); });
+      runForGuild(res, reusableGuild, () => auth.getAuthorizedGuild(req, reusableGuild), () => handleReusable(res, reusableGuild));
       return true;
     }
     const match = importPath.exec(path);
     if (!match) return false;
     const [, guildId = '', id] = match;
-    const run = (work: (discordId: string) => Promise<void>) => {
-      const authorization = authorize(req, res, guildId);
-      if (authorization === undefined) return;
-      void work(authorization.discordId).catch((error: unknown) => { sendUnavailable(res, error); });
-    };
+    const run = (work: (discordId: string) => Promise<void>) => runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), work);
 
     if (id === undefined) {
       if (req.method === 'GET' || req.method === 'HEAD') { run(() => handleList(res, guildId)); return true; }

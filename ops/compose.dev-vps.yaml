@@ -8,6 +8,13 @@ services:
     image: kuruttina-dev-bot
     environment:
       APP_ENV: development
+    # Mesma pasta noexec da produção, em subpasta própria (dev nunca lê os anexos de prd).
+    volumes: !override
+      - type: bind
+        source: /srv/kuruttina-log-files/dev
+        target: /var/lib/kuruttina/log-files
+        bind:
+          create_host_path: false
   site:
     container_name: kuruttina-dev-site
     image: kuruttina-dev-site

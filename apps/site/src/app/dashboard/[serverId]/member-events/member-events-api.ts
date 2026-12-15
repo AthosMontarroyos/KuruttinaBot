@@ -1,3 +1,4 @@
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
 /**
  * Cliente da API de entrada e saída (`/api/guilds/:guildId/member-events`). Mesmo formato de erro
  * de `role-groups-api.ts`: o código vem do servidor e desconhecido vira `unknown`.
@@ -52,25 +53,11 @@ const knownErrors: MemberEventErrorCode[] = [
   'invalid_channel', 'conflict', 'bot_not_in_guild', 'quota', 'unavailable',
 ];
 
-async function request<T>(method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown): Promise<MemberEventResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
-  try {
-    const json = (await response.json()) as T & { error?: string; details?: ValidationDetail[] };
-    if (response.ok) return { ok: true, data: json };
-    const error = knownErrors.find((known) => known === json.error) ?? 'unknown';
-    return Array.isArray(json.details) ? { ok: false, error, details: json.details } : { ok: false, error };
-  } catch {
-    return response.ok ? { ok: true, data: undefined as T } : { ok: false, error: 'unavailable' };
-  }
+async function request<T>(method: ApiMethod, path: string, body?: unknown): Promise<MemberEventResult<T>> {
+  const result = await apiRequest<T, MemberEventErrorCode>(knownErrors, method, path, body);
+  if (result.ok) return result;
+  const { details } = result.body;
+  return Array.isArray(details) ? { ok: false, error: result.error, details: details as ValidationDetail[] } : { ok: false, error: result.error };
 }
 
 const base = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}/member-events`;

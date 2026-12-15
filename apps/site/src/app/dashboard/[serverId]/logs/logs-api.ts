@@ -1,3 +1,4 @@
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request';
 /**
  * Cliente da API dos logs (`/api/guilds/:guildId/logs`). Mesmo formato de erro de `member-events-api.ts`: o código
  * vem do servidor e desconhecido vira `unknown`.
@@ -30,30 +31,16 @@ const knownErrors: LogsErrorCode[] = [
   'invalid_channel', 'conflict', 'bot_not_in_guild', 'unavailable',
 ];
 
-async function request<T>(method: 'GET' | 'PUT', guildId: string, body?: unknown): Promise<LogsResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/logs`, {
-      method,
-      credentials: 'same-origin',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
-  try {
-    const json = (await response.json()) as T & { error?: string; saved?: SavedLog[]; conflicts?: string[] };
-    if (response.ok) return { ok: true, data: json };
-    const error = knownErrors.find((known) => known === json.error) ?? 'unknown';
-    return {
-      ok: false,
-      error,
-      ...(Array.isArray(json.saved) ? { saved: json.saved } : {}),
-      ...(Array.isArray(json.conflicts) ? { conflicts: json.conflicts } : {}),
-    };
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
+async function request<T>(method: ApiMethod, guildId: string, body?: unknown): Promise<LogsResult<T>> {
+  const result = await apiRequest<T, LogsErrorCode>(knownErrors, method, `/api/guilds/${encodeURIComponent(guildId)}/logs`, body);
+  if (result.ok) return result;
+  const { saved, conflicts } = result.body;
+  return {
+    ok: false,
+    error: result.error,
+    ...(Array.isArray(saved) ? { saved: saved as SavedLog[] } : {}),
+    ...(Array.isArray(conflicts) ? { conflicts: conflicts as string[] } : {}),
+  };
 }
 
 export function listLogs(guildId: string) {

@@ -1,3 +1,4 @@
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de ações personalizadas (`/api/guilds/:guildId/custom-buttons` e `/custom-selects`).
  * Mesmo formato de erro de `role-groups-api.ts`: o código vem do servidor e desconhecido vira `unknown`.
@@ -38,24 +39,9 @@ const knownErrors: CustomActionErrorCode[] = [
   'unauthenticated', 'not_found', 'invalid_name', 'quota', 'duplicate', 'conflict', 'invalid_functions', 'invalid_options', 'invalid_reference', 'dangerous_role', 'bot_not_in_guild', 'too_large', 'invalid_json', 'unavailable',
 ];
 
-async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<CustomActionResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
-  try {
-    const json = (await response.json()) as T & { error?: string };
-    if (response.ok) return { ok: true, data: json };
-    return { ok: false, error: knownErrors.find((known) => known === json.error) ?? 'unknown' };
-  } catch {
-    return response.ok ? { ok: true, data: undefined as T } : { ok: false, error: 'unavailable' };
-  }
+async function request<T>(method: ApiMethod, path: string, body?: unknown): Promise<CustomActionResult<T>> {
+  const result = await apiRequest<T, CustomActionErrorCode>(knownErrors, method, path, body);
+  return result.ok ? result : { ok: false, error: result.error };
 }
 
 const base = (guildId: string, kind: CustomActionKind) => `/api/guilds/${encodeURIComponent(guildId)}/custom-${kind}`;

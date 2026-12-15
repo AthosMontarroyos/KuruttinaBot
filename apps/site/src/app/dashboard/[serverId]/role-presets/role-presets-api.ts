@@ -1,3 +1,4 @@
+import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
 /**
  * Cliente da API de importação de cargos pré-prontos (`/api/guilds/:guildId/role-preset-imports`). Mesmo formato de
  * erro de `role-groups-api.ts`: o código vem do servidor e desconhecido vira `unknown`. O corpo do pedido leva só os
@@ -52,25 +53,11 @@ const knownErrors: RolePresetErrorCode[] = [
   'role_limit', 'quota', 'too_large', 'bot_not_in_guild', 'missing_manage_roles', 'unavailable',
 ];
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<RolePresetResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
-  try {
-    const json = (await response.json()) as T & { error?: string; free?: number };
-    if (response.ok) return { ok: true, data: json };
-    const error = knownErrors.find((known) => known === json.error) ?? 'unknown';
-    return typeof json.free === 'number' ? { ok: false, error, free: json.free } : { ok: false, error };
-  } catch {
-    return { ok: false, error: 'unavailable' };
-  }
+async function request<T>(method: ApiMethod, path: string, body?: unknown): Promise<RolePresetResult<T>> {
+  const result = await apiRequest<T, RolePresetErrorCode>(knownErrors, method, path, body);
+  if (result.ok) return result;
+  const { free } = result.body;
+  return typeof free === 'number' ? { ok: false, error: result.error, free } : { ok: false, error: result.error };
 }
 
 const base = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}/role-preset-imports`;

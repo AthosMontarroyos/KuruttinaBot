@@ -1,6 +1,6 @@
 import { Client, Events, GatewayIntentBits, Options, Partials } from 'discord.js';
 import { createDatabase } from '@kuruttina/database';
-import type { ComponentAction, MessageTemplate } from '@kuruttina/message-templates';
+import { readStoredTemplate, type ComponentAction } from '@kuruttina/message-templates';
 import { createEmojiImportService } from '#bot/application/emojis/importEmoji.js';
 import { createLogConfig } from '#bot/application/logs/config.js';
 import { ownActions } from '#bot/application/logs/ownActions.js';
@@ -85,8 +85,7 @@ export async function startBot(correlationId: string): Promise<void> {
       productionEmojiDispatch,
     );
     // Adapta `database.templates` ao formato que o roteador de componentes e o
-    // poller de entregas esperam: o conteúdo persistido já passou pela
-    // validação do motor de templates (etapa 1C), então o cast é seguro aqui.
+    // poller de entregas esperam. O conteúdo salvo é validado de novo ao ler.
     const componentPort: ComponentActionPort = {
       findComponent: async (guildId, customId) => {
         const component = await database.templates.findComponent(guildId, customId);
@@ -94,7 +93,14 @@ export async function startBot(correlationId: string): Promise<void> {
       },
       getTemplate: async (guildId, name) => {
         const record = await database.templates.getContent(guildId, name);
-        return record ? { content: record.content as MessageTemplate } : null;
+        if (!record) return null;
+        // O conteúdo do banco é entrada não confiável: um template que não passa na validação conta como ausente.
+        const content = readStoredTemplate(record.content);
+        if (!content) {
+          log('warn', 'stored_template_invalid', { guildId, source: 'template' });
+          return null;
+        }
+        return { content };
       },
       getRoleGroups: (guildId) => database.roleGroups.list(guildId),
       getButtonConfig: (guildId, id) => database.customActionsConfig.getButton(guildId, id),

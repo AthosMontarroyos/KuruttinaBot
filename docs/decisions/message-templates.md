@@ -23,6 +23,7 @@ O motor ficava em `apps/bot/src/application/messages/` (`limits.ts`, `template.t
 
 - Nova API pura em `application/`; nenhum comportamento existente muda.
 - Quem salvar templates (etapa futura) deve chamar `validateTemplate` e `checkGuildQuota` antes de persistir, e `renderTemplate` só com template validado.
+- O bot valida de novo o que lê do banco e da fila (`readStoredTemplate`, desde 15 de dezembro de 2026): template salvo, mensagem de entrada e saída e entrega avulsa. Conteúdo que não passa não é enviado; a entrega fecha com `invalid_template` e o resto registra `stored_template_invalid` (servidor e origem, sem conteúdo).
 - `renderTemplate` mantém chave não declarada como texto literal e valor ausente como texto vazio.
 
 ## Controles

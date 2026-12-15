@@ -4,8 +4,8 @@ import { ChannelSelect } from '../../../../components/selectors/ChannelSelect';
 import { SwitchField } from '../../../../components/Switch';
 import { VoiceChannelSelect } from '../../../../components/selectors/VoiceChannelSelect';
 import { errorText } from '../../../../lib/error-messages';
-import { listTemplates, type TemplateErrorCode } from '../embeds/templates/templates-api';
-import { listRoleGroupCategories, listRoleGroups, type RoleGroupErrorCode } from '../role-groups/role-groups-api';
+import { listAllTemplates, type TemplateErrorCode } from '../../../../lib/templates-api';
+import { listRoleGroupCategories, listRoleGroups, type RoleGroupErrorCode } from '../../../../lib/role-groups-api';
 import type { CustomFunction } from './custom-actions-api';
 
 type FunctionFieldKind = 'template' | 'channel' | 'voice_channel' | 'roles' | 'role_group' | 'role_category' | 'boolean';
@@ -15,7 +15,6 @@ export type FunctionTypeMeta = { label: string; description: string; fields: rea
 /** Catálogo de tipos de função, na ordem do seletor. */
 export const functionTypeMeta: Record<string, FunctionTypeMeta> = CUSTOM_FUNCTION_TYPES;
 
-const MAX_TEMPLATE_PAGES = 20;
 const control = 'min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60';
 const compactOutline = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface disabled:opacity-50';
 
@@ -48,19 +47,9 @@ export function rolesOnlyFieldKey(type: string): string | null {
 
 type TemplateList = { status: 'loading' } | { status: 'ready'; names: string[] } | { status: 'failed'; error: TemplateErrorCode };
 
-/** Lê todas as páginas de templates (25 por página) até o cursor acabar. */
 async function loadAllTemplateNames(guildId: string): Promise<TemplateList> {
-  const names: string[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_TEMPLATE_PAGES; page += 1) {
-    const result = await listTemplates(guildId, cursor);
-    if (!result.ok) return { status: 'failed', error: result.error };
-    names.push(...result.data.items.map((template) => template.name));
-    const next = result.data.nextCursor;
-    if (next === null || next === cursor) break;
-    cursor = next;
-  }
-  return { status: 'ready', names };
+  const result = await listAllTemplates(guildId);
+  return result.ok ? { status: 'ready', names: result.data.map((template) => template.name) } : { status: 'failed', error: result.error };
 }
 
 function TemplateField({ guildId, label, value, disabled, onChange }: { guildId: string; label: string; value: string; disabled: boolean; onChange: (name: string) => void }) {

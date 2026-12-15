@@ -24,7 +24,7 @@ import {
   type TemplateErrorCode,
   type TemplateSummary,
   type ValidationDetail,
-} from './templates-api';
+} from '../../../../../lib/templates-api';
 
 const NO_FOLDER_KEY = '__no_folder__';
 

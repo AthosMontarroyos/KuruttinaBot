@@ -6,26 +6,14 @@ import { ErrorMessage } from '../../../../components/ErrorMessage';
 import { Modal } from '../../../../components/Modal';
 import { errorText } from '../../../../lib/error-messages';
 import { card, outlineButton, SaveButton } from '../../ui';
-import { getTemplate, listTemplates, type TemplateErrorCode, type TemplateSummary } from '../embeds/templates/templates-api';
+import { getTemplate, listAllTemplates, type TemplateErrorCode, type TemplateSummary } from '../../../../lib/templates-api';
 import { cloneTemplateContent } from './clone-template';
-
-const MAX_TEMPLATE_PAGES = 20;
 
 type TemplateList = { status: 'loading' } | { status: 'ready'; items: TemplateSummary[] } | { status: 'failed'; error: TemplateErrorCode };
 
-/** Lê todas as páginas de templates (25 por página) até o cursor acabar. */
 async function loadAllTemplates(guildId: string): Promise<TemplateList> {
-  const items: TemplateSummary[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_TEMPLATE_PAGES; page += 1) {
-    const result = await listTemplates(guildId, cursor);
-    if (!result.ok) return { status: 'failed', error: result.error };
-    items.push(...result.data.items);
-    const next = result.data.nextCursor;
-    if (next === null || next === cursor) break;
-    cursor = next;
-  }
-  return { status: 'ready', items };
+  const result = await listAllTemplates(guildId);
+  return result.ok ? { status: 'ready', items: result.data } : { status: 'failed', error: result.error };
 }
 
 function componentsNote(template: TemplateSummary): string | null {

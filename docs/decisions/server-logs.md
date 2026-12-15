@@ -1,6 +1,6 @@
 # Logs do servidor
 
-Status — 6 de dezembro de 2026: aprovada pelo responsável pelo projeto durante o planejamento. O catálogo, as falas e as regras estão em `apps/bot/src/application/logs/`; a configuração no banco está em `bot_private.guild_log_events`. A página de configuração no site (etapa 3) ainda não existe: por ora a tabela só é preenchida pelo painel futuro ou à mão.
+Status — 6 de dezembro de 2026: aprovada pelo responsável pelo projeto durante o planejamento. O catálogo, as falas e as regras estão em `apps/bot/src/application/logs/`; a configuração no banco está em `bot_private.guild_log_events`. A página Logs do painel do site (`apps/site/src/app/dashboard/[serverId]/logs/`, API `apps/site/server/logs.ts`) escolhe o canal e liga ou desliga cada evento.
 
 ## Decisão
 
@@ -37,7 +37,5 @@ Novos intents: `GuildModeration`, `GuildVoiceStates`, `GuildInvites`, `GuildExpr
 
 ## Pendente
 
-- Página de configuração no site (etapa 3).
-- O emoji `voice` existe na aplicação (confirmado pelo responsável), mas o [catálogo de emojis](../project/emoji-catalog.md) ainda não o lista; quem mantém o catálogo deve incluí-lo.
 - Os grupos de permissões de canal e cargo alterados abrem com `sucess` (✅), `error` (❌) e `neutral` (➖) mais a palavra (Permitidas, Negadas, Neutras, Removidas), por decisão do responsável de priorizar a leitura rápida do log. `neutral` ainda não existe nas aplicações Discord: o resolver devolve só o ➖ Unicode. O Agente Responsável por Ops pode criar o emoji `neutral` e listá-lo no [catálogo](../project/emoji-catalog.md); até lá nada quebra. Nos valores, o emoji é escrito como `{emoji:nome}` e resolvido ao enviar.
 - A atribuição de cada evento a um nível de cor ainda é a proposta registrada em `events.ts`.

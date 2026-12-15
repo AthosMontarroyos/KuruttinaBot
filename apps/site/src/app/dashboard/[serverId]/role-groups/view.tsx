@@ -15,6 +15,7 @@ import {
   renameRoleGroupCategory, reorderRoleGroupCategories, updateRoleGroup,
   type RoleGroup, type RoleGroupCategory, type RoleGroupErrorCode,
 } from '../../../../lib/role-groups-api';
+import { ErrorMessage } from '../../../../components/ErrorMessage';
 
 const MAX_ROLES = 25;
 
@@ -376,7 +377,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
             <ListPreview roleIds={draft.roleIds} rolesById={rolesById} onRemove={draft.submitting ? undefined : removeRole} />
           </div>
 
-          {draft.error ? <p role="alert" className="text-sm text-red-600">{draft.error}</p> : null}
+          {draft.error ? <ErrorMessage message={draft.error} /> : null}
 
           <div className="flex flex-wrap gap-2">
             <SaveButton saving={draft.submitting} onClick={() => void save()}>Salvar grupo</SaveButton>

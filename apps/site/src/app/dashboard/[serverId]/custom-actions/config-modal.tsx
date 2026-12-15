@@ -14,6 +14,7 @@ import {
   type CustomFunction,
 } from './custom-actions-api';
 import { defaultFunctionConfig, FunctionConfigEditor, functionTypeMeta, readRoleIds, rolesOnlyFieldKey } from './function-config';
+import { ErrorMessage } from '../../../../components/ErrorMessage';
 
 export const compactPrimaryButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border-0 bg-button px-3 text-sm font-semibold text-button-text hover:bg-secondary';
 export const compactOutlineButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface';
@@ -381,7 +382,7 @@ function LoadError({ code, onRetry }: { code: CustomActionErrorCode; onRetry: ()
 function SaveError({ code }: { code: CustomActionErrorCode }) {
   return (
     <div className="flex flex-col items-start gap-2">
-      <p role="alert" className="text-sm text-red-600">{configErrorText(code, SAVE_FALLBACK)}</p>
+      <ErrorMessage message={configErrorText(code, SAVE_FALLBACK)} />
       {code === 'unauthenticated' ? (
         <button className={primaryButton} type="button" onClick={() => location.assign('/login')}>Entrar de novo</button>
       ) : null}
@@ -718,7 +719,7 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
               </div>
             </div>
 
-            {!labelsValid ? <p aria-live="polite" className="text-sm text-red-600">{DUPLICATE_OPTION_TEXT}</p> : null}
+            {!labelsValid ? <p aria-live="polite" className="text-sm text-danger">{DUPLICATE_OPTION_TEXT}</p> : null}
 
             {options.length === 0 ? <p className="text-sm text-muted">Nenhuma opção criada ainda.</p> : null}
 

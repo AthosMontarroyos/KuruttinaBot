@@ -67,6 +67,18 @@ function channelIdOf(extra: unknown): string | null {
   return null;
 }
 
+const WEBHOOK_KINDS: ReadonlySet<AuditKind> = new Set(['webhook_create', 'webhook_update', 'webhook_delete']);
+
+/** O webhook alvo da entrada: o discord.js o monta com o canal (da lista de webhooks da resposta, ou de `channel_id`
+ * nas mudanças quando ele já foi apagado). */
+function webhookChannelOf(target: unknown): string | null {
+  if (target !== null && typeof target === 'object' && 'channelId' in target) {
+    const channelId = (target as { channelId?: unknown }).channelId;
+    if (typeof channelId === 'string') return channelId;
+  }
+  return null;
+}
+
 function countOf(extra: unknown): number | null {
   if (extra !== null && typeof extra === 'object' && 'count' in extra) {
     const count = Number((extra as { count: unknown }).count);
@@ -104,9 +116,9 @@ export function createAuditEvidence(client: Client): LogEvidence {
         id: entry.id,
         kind,
         executorId: entry.executorId,
-        // Em apagar em massa o alvo é o canal; o canal da entrada é o próprio alvo.
+        // Em apagar em massa o alvo é o canal; o canal da entrada é o próprio alvo. Em webhook, o canal vem do webhook.
         targetId: entry.targetId,
-        channelId: kind === 'message_bulk_delete' ? entry.targetId : channelIdOf(entry.extra),
+        channelId: kind === 'message_bulk_delete' ? entry.targetId : WEBHOOK_KINDS.has(kind) ? webhookChannelOf(entry.target) : channelIdOf(entry.extra),
         count: countOf(entry.extra),
         reason: entry.reason,
         changes: entry.changes.map((change) => change.key),

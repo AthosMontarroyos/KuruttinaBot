@@ -1,11 +1,16 @@
+import { createHash } from 'node:crypto';
 import { StickerFormatType, type Message, type PartialMessage } from 'discord.js';
 import type { LogFile } from '#bot/application/logs/types.js';
+import type { AttachmentStore, StoredFile } from './attachmentStore.js';
 
-/** Maior imagem copiada; acima disso o log só descreve o arquivo. */
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
-/** Um log do Discord aceita poucos MB; o total anexado fica bem abaixo do limite de upload. */
-const MAX_SEND_BYTES = 8 * 1024 * 1024;
-const MAX_SEND_FILES = 4;
+/** Maior arquivo copiado; acima disso o log só descreve o arquivo. */
+const MAX_FILE_BYTES = 10_000_000;
+/** Total anexado a um log: abaixo do limite de envio do Discord para bots (10 MiB). */
+const MAX_SEND_BYTES = 10_000_000;
+const MAX_SEND_FILES = 10;
+/** Sufixo dos arquivos que não são imagem: dois cliques não abrem o arquivo com o programa do tipo original. */
+export const BLOCKED_SUFFIX = '.bloqueado';
+const BLOCKED_WARNING = 'Arquivo que não é imagem sai com .bloqueado no nome: não abra; confira o SHA-256 no VirusTotal.';
 const DOWNLOAD_TIMEOUT_MS = 8_000;
 const MAX_PARALLEL = 3;
 const MAX_WAITING = 50;
@@ -14,13 +19,31 @@ export type Download = (url: string) => Promise<Uint8Array | null>;
 
 export interface AttachmentCopier {
   /**
-   * Copia as imagens de uma mensagem que acabou de ser apagada e descreve todos os anexos. A cópia vive só na memória,
-   * o tempo de o log ser montado e enviado; nada é guardado. Nunca lança.
+   * Reúne os anexos de uma mensagem que acabou de ser apagada: a cópia guardada quando ela chegou (qualquer tipo) ou,
+   * sem cópia, a imagem baixada agora do Discord. Descreve todos. Nunca lança.
    */
   collect(message: Message | PartialMessage): Promise<{ files: LogFile[]; description: string }>;
+  /** Guarda os anexos de uma mensagem que acabou de chegar, para o log reenviar se ela for apagada. Nunca lança. */
+  keep?(message: Message): Promise<void>;
 }
 
 const isImage = (contentType: string | null | undefined): boolean => contentType?.startsWith('image/') === true;
+
+/**
+ * Tipo de imagem pelos primeiros bytes. Nome, extensão e tipo informados por quem mandou não decidem nada: só um PNG,
+ * JPEG, GIF ou WebP de verdade volta como imagem (com a extensão certa); o resto vai com `.bloqueado`.
+ */
+export function imageExtension(data: Uint8Array): string | null {
+  const starts = (...bytes: number[]): boolean => bytes.every((byte, index) => data[index] === byte);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'png';
+  if (starts(0xff, 0xd8, 0xff)) return 'jpg';
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'gif';
+  if (starts(0x52, 0x49, 0x46, 0x46) && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50) return 'webp';
+  return null;
+}
+
+const stem = (name: string): string => name.replace(/\.[^.]*$/u, '') || 'imagem';
+const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -42,7 +65,7 @@ export const downloadAttachment: Download = async (url) => {
   }
 };
 
-export function createAttachmentCopier(download: Download = downloadAttachment): AttachmentCopier {
+export function createAttachmentCopier(download: Download = downloadAttachment, store?: AttachmentStore): AttachmentCopier {
   let active = 0;
   const waiting: Array<() => void> = [];
 
@@ -70,32 +93,52 @@ export function createAttachmentCopier(download: Download = downloadAttachment):
   }
 
   return {
+    async keep(message) {
+      if (!store) return;
+      await store.keep(message.id, [...message.attachments.values()].map((file) => ({ id: file.id, url: file.url, size: file.size })));
+    },
     async collect(message) {
       try {
         const lines: string[] = [];
         const files: LogFile[] = [];
         let budget = MAX_SEND_BYTES;
+        let blocked = false;
+        const stored = new Map<string, StoredFile>((store ? await store.take(message.id) : []).map((file) => [file.attachmentId, file]));
         for (const file of message.attachments.values()) {
           const label = `${file.name} · ${formatSize(file.size)}`;
-          if (!isImage(file.contentType)) {
-            lines.push(`${label} · só imagens são copiadas`);
-            continue;
+          const saved = stored.get(file.id);
+          let data: Uint8Array | null = saved?.data ?? null;
+          if (!saved) {
+            if (file.size > MAX_FILE_BYTES) {
+              lines.push(`${label} · grande demais para copiar`);
+              continue;
+            }
+            if (!isImage(file.contentType)) {
+              lines.push(`${label} · ${store ? 'não foi guardado quando chegou' : 'só imagens são copiadas'}`);
+              continue;
+            }
+            data = await fetchImage(file);
+            if (!data) {
+              lines.push(`${label} · imagem não pôde ser recuperada`);
+              continue;
+            }
           }
-          if (file.size > MAX_FILE_BYTES) {
-            lines.push(`${label} · grande demais para copiar`);
-            continue;
-          }
-          const data = await fetchImage(file);
-          if (!data) {
-            lines.push(`${label} · imagem não pôde ser recuperada`);
-          } else if (files.length >= MAX_SEND_FILES || data.byteLength > budget) {
-            lines.push(`${label} · não anexada, o log já tem arquivos demais`);
+          if (!data) continue;
+          const extension = imageExtension(data);
+          if (files.length >= MAX_SEND_FILES || data.byteLength > budget) {
+            lines.push(`${label} · não anexado, o log já tem arquivos demais`);
+          } else if (extension) {
+            budget -= data.byteLength;
+            files.push({ name: `${stem(file.name)}.${extension}`, data });
+            lines.push(`${label} · imagem anexada abaixo, oculta`);
           } else {
             budget -= data.byteLength;
-            files.push({ name: file.name, data });
-            lines.push(`${label} · imagem anexada abaixo, oculta`);
+            blocked = true;
+            files.push({ name: `${file.name}${BLOCKED_SUFFIX}`, data });
+            lines.push(`${label} · anexado abaixo como ${BLOCKED_SUFFIX} · SHA-256 ${saved?.sha256 ?? sha256(data)}`);
           }
         }
+        if (blocked) lines.unshift(BLOCKED_WARNING);
         // Figurinhas: a imagem (PNG, APNG ou GIF) vem do CDN como qualquer anexo. A animada em Lottie é um JSON, sem
         // imagem para copiar, então só o nome aparece.
         for (const sticker of message.stickers?.values() ?? []) {

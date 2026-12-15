@@ -300,6 +300,23 @@ describe('command access policy', () => {
     });
   });
 
+  it('acknowledges a denial before looking up its emoji', async () => {
+    const acknowledge = vi.fn().mockResolvedValue(undefined);
+    const emoji = vi.fn(async (name: string) => {
+      expect(acknowledge).toHaveBeenCalled();
+      return `<:${name}:${name}-id>`;
+    });
+    const reply = vi.fn().mockResolvedValue(undefined);
+    await new CommandsHandler([guardedCommand(vi.fn())]).execute('guardado', {
+      ...guildContext(reply),
+      acknowledge,
+      emoji,
+      memberPermissions: new PermissionsBitField(),
+    });
+    expect(emoji).toHaveBeenCalled();
+    expect(acknowledge).toHaveBeenCalledOnce();
+  });
+
   it('blocks a guild command before its executor when permission context is unavailable', async () => {
     const execute = vi.fn().mockResolvedValue(undefined);
     const reply = vi.fn().mockResolvedValue(undefined);

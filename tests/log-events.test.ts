@@ -738,6 +738,25 @@ describe('castigo que termina sozinho', () => {
     expect(submitted.filter((candidate) => candidate.key === 'moderation.untimeout')).toHaveLength(0);
   });
 
+  it('vários castigos usam um timer só e cada um avisa no seu fim, mesmo tirando o mais próximo', async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { submitted, emit } = setup();
+    const other = (id: string, until: number | null) => ({ ...member(until), id });
+    await emit(Events.GuildMemberUpdate, other('101', null), other('101', 1_090_000));
+    const timers = vi.getTimerCount();
+    await emit(Events.GuildMemberUpdate, other('102', null), other('102', 1_030_000));
+    await emit(Events.GuildMemberUpdate, other('103', null), other('103', 1_060_000));
+    expect(vi.getTimerCount()).toBe(timers);
+    await emit(Events.GuildMemberUpdate, other('102', 1_030_000), other('102', null));
+    const expired = (): string[] => submitted.filter((candidate) => candidate.key === 'moderation.timeout_expired').map((candidate) => candidate.subjectId ?? '');
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(expired()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(expired()).toEqual(['103']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(expired()).toEqual(['103', '101']);
+  });
+
   it('ao ligar, retoma os castigos em andamento dos membros que o bot tem em memória', async () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const cache = new Map<string, unknown>([[userId, { id: userId, communicationDisabledUntilTimestamp: 1_000_000 + 10_000 }], ['2', { id: '2', communicationDisabledUntilTimestamp: null }]]);

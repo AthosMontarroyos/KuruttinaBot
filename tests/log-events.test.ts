@@ -191,8 +191,15 @@ describe('Gateway para candidatos de log', () => {
 
   it('cargo de aplicativo traz o id do bot para casar com o log do aplicativo', async () => {
     const { submitted, emit } = setup();
-    await emit(Events.GuildRoleCreate, { id: '55', name: 'Helper', color: 0, managed: true, tags: { botId: botUserId }, guild: { id: guildId } });
+    await emit(Events.GuildRoleCreate, { id: '55', name: 'Helper', colors: { primaryColor: 0 }, managed: true, tags: { botId: botUserId }, guild: { id: guildId } });
     expect(submitted).toEqual([expect.objectContaining({ key: 'role.create', subjectId: botUserId, meta: { managed: true, botId: botUserId } })]);
+  });
+
+  it('mudança de cor do cargo usa a cor principal', async () => {
+    const { submitted, emit } = setup();
+    const role = { id: '56', name: 'Staff', hoist: false, mentionable: false, permissions: { bitfield: 0n }, guild: { id: guildId } };
+    await emit(Events.GuildRoleUpdate, { ...role, colors: { primaryColor: 0 } }, { ...role, colors: { primaryColor: 0x722f37 } });
+    expect(submitted).toEqual([expect.objectContaining({ key: 'role.update', values: expect.objectContaining({ changes: 'Cor: Padrão → #722f37' }) })]);
   });
 
   it('uma falha em um tratador não derruba os outros nem lança', async () => {

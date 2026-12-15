@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { ChannelType, Collection, Events, type Client } from 'discord.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLogConfig } from '../apps/bot/src/application/logs/config.js';
+import { createLogConfig, type LogConfig } from '../apps/bot/src/application/logs/config.js';
 import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js';
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
 import { registerLogEvents } from '../apps/bot/src/events/logs/logEvents.js';
@@ -16,7 +16,7 @@ function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id
   const client = new EventEmitter() as unknown as Client;
   Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
   const submitted: LogCandidate[] = [];
-  const config = { destination: async () => null, isActive: async () => true, isLogChannel: async (_guildId: string, channelId: string) => channelId === logChannel };
+  const config = { destination: async () => null, isActive: async () => true, isLogChannel: async (_guildId: string, channelId: string) => channelId === logChannel, guildsWith: async () => new Set<string>() };
   registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, attachments);
   const emit = async (event: string, ...args: unknown[]) => {
     (client as unknown as EventEmitter).emit(event, ...args);
@@ -206,7 +206,7 @@ describe('Gateway para candidatos de log', () => {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId } });
     const submit = vi.fn();
-    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false, isLogChannel: async () => false }, noAttachments);
+    registerLogEvents(client, { submit, stop: () => undefined, pendingCount: () => 0 }, { destination: async () => null, isActive: async () => false, isLogChannel: async () => false, guildsWith: async () => new Set<string>() }, noAttachments);
     (client as unknown as EventEmitter).emit(Events.GuildBanAdd, { guild: { id: guildId }, user: { id: userId }, reason: null });
     await Promise.resolve();
     await Promise.resolve();
@@ -244,7 +244,7 @@ describe('cache da configuração dos logs', () => {
       { eventKey: 'member.leave', enabled: false, channelId: '1' },
       { eventKey: 'voice.join', enabled: true, channelId: null },
     ]);
-    const config = createLogConfig({ guildLogs: { list } }, () => undefined, () => clock);
+    const config = createLogConfig({ guildLogs: { list, enabledGuilds: async () => [] } }, () => undefined, () => clock);
     const [first, second] = await Promise.all([config.destination(guildId, 'member.join'), config.destination(guildId, 'member.leave')]);
     expect(first).toBe('1');
     expect(second).toBeNull();
@@ -257,11 +257,22 @@ describe('cache da configuração dos logs', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
+  it('servidores com certos logs ligados: uma consulta, e falha vira null com aviso', async () => {
+    const onFailure = vi.fn();
+    const enabledGuilds = vi.fn(async () => [guildId]);
+    const config = createLogConfig({ guildLogs: { list: async () => [], enabledGuilds } }, onFailure);
+    expect(await config.guildsWith(['server.template_create'])).toEqual(new Set([guildId]));
+    expect(enabledGuilds).toHaveBeenCalledWith(['server.template_create']);
+    enabledGuilds.mockRejectedValueOnce(new Error('banco fora'));
+    expect(await config.guildsWith(['server.template_create'])).toBeNull();
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
   it('falha de leitura desliga os logs por pouco tempo e avisa, sem lançar', async () => {
     let clock = 0;
     const onFailure = vi.fn();
     const list = vi.fn(async () => { throw new Error('banco fora'); });
-    const config = createLogConfig({ guildLogs: { list } }, onFailure, () => clock);
+    const config = createLogConfig({ guildLogs: { list, enabledGuilds: async () => [] } }, onFailure, () => clock);
     expect(await config.isActive(guildId)).toBe(false);
     expect(await config.isActive(guildId)).toBe(false);
     expect(list).toHaveBeenCalledTimes(1);
@@ -311,7 +322,7 @@ describe('anexos guardados ao chegar', () => {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map() } });
     const keep = vi.fn(async () => undefined);
-    const config = { destination: async (_guild: string, key: string) => (key === 'message.delete' ? destination : null), isActive: async () => true, isLogChannel: async (_guild: string, channel: string) => channel === logChannel };
+    const config = { destination: async (_guild: string, key: string) => (key === 'message.delete' ? destination : null), isActive: async () => true, isLogChannel: async (_guild: string, channel: string) => channel === logChannel, guildsWith: async () => new Set<string>() };
     registerLogEvents(client, { submit: () => undefined, stop: () => undefined, pendingCount: () => 0 }, config, { ...noAttachments, keep });
     const emit = async (...args: unknown[]) => {
       (client as unknown as EventEmitter).emit(Events.MessageCreate, ...args);
@@ -489,11 +500,11 @@ describe('convite usado na entrada e modelo do servidor', () => {
   afterEach(() => { vi.useRealTimers(); });
   // A leitura de convites espera uma janela de 1 s para juntar entradas simultâneas.
   const settle = (): Promise<void> => vi.advanceTimersByTimeAsync(1_100).then(() => undefined);
-  function build(guilds: Array<Record<string, unknown>>, destination: string | null = '555') {
+  function build(guilds: Array<Record<string, unknown>>, destination: string | null = '555', guildsWith: LogConfig['guildsWith'] = async () => new Set(guilds.map((guild) => guild.id as string))) {
     const client = new EventEmitter() as unknown as Client;
     Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
     const submitted: LogCandidate[] = [];
-    const config = { destination: async () => destination, isActive: async () => true, isLogChannel: async () => false };
+    const config = { destination: async () => destination, isActive: async () => true, isLogChannel: async () => false, guildsWith };
     registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
     const emit = async (event: string, ...args: unknown[]) => {
       (client as unknown as EventEmitter).emit(event, ...args);
@@ -633,6 +644,50 @@ describe('convite usado na entrada e modelo do servidor', () => {
       vi.useRealTimers();
     }
   });
+
+  it('modelo do servidor: uma consulta ao banco por leitura e só os servidores que ligaram o log são lidos', async () => {
+    vi.useFakeTimers();
+    try {
+      const otherId = '223456789012345678';
+      const fetchWanted = vi.fn(async () => new Collection());
+      const fetchOther = vi.fn(async () => new Collection());
+      const member = { me: { permissions: { has: () => true } }, cache: new Map() };
+      const wanted = { id: guildId, members: member, invites: { fetch: async () => new Collection() }, fetchTemplates: fetchWanted };
+      const other = { id: otherId, members: member, invites: { fetch: async () => new Collection() }, fetchTemplates: fetchOther };
+      const guildsWith = vi.fn(async () => new Set([guildId, '323456789012345678']));
+      const { client } = build([wanted, other], '555', guildsWith);
+      (client as unknown as EventEmitter).emit(Events.ClientReady);
+      await vi.advanceTimersByTimeAsync(16_000);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(guildsWith).toHaveBeenCalledTimes(2);
+      expect(guildsWith).toHaveBeenCalledWith(['server.template_create', 'server.template_update', 'server.template_delete']);
+      expect(fetchWanted).toHaveBeenCalledTimes(2);
+      expect(fetchOther).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('modelo do servidor: banco fora pula a leitura e não perde a mudança seguinte', async () => {
+    vi.useFakeTimers();
+    try {
+      let current: Array<{ code: string; name: string; description: string | null; updatedTimestamp: number; creatorId: string }> = [];
+      let databaseDown = false;
+      const guild = { id: guildId, members: { me: { permissions: { has: () => true } }, cache: new Map() }, invites: { fetch: async () => new Collection() }, fetchTemplates: async () => new Collection(current.map((template) => [template.code, template])) };
+      const { submitted, client } = build([guild], '555', async () => (databaseDown ? null : new Set([guildId])));
+      (client as unknown as EventEmitter).emit(Events.ClientReady);
+      await vi.advanceTimersByTimeAsync(16_000);
+      databaseDown = true;
+      current = [{ code: 'tpl', name: 'Base', description: null, updatedTimestamp: 1, creatorId: userId }];
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(submitted).toEqual([]);
+      databaseDown = false;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(submitted.map((candidate) => candidate.key)).toEqual(['server.template_create']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('castigo que termina sozinho', () => {
@@ -695,7 +750,7 @@ describe('desligamento dos logs', () => {
     const member = { id: userId, communicationDisabledUntilTimestamp: Date.now() + 60_000 };
     const guild = { id: guildId, members: { cache: new Map([[userId, member]]) } };
     Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map([[guildId, guild]]) } });
-    const config = { destination: async () => null, isActive: async () => true, isLogChannel: async () => false };
+    const config = { destination: async () => null, isActive: async () => true, isLogChannel: async () => false, guildsWith: async () => new Set<string>() };
     const logs = registerLogEvents(client, { submit: () => undefined, stop: () => undefined, pendingCount: () => 0 }, config, noAttachments);
     (client as unknown as EventEmitter).emit(Events.ClientReady, client);
     expect(vi.getTimerCount()).toBe(3);

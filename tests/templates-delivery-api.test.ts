@@ -73,7 +73,7 @@ describe('POST /templates/:name/deliveries with a webhook identity', () => {
     ['photo with credentials', { name: 'Lua', avatarUrl: 'https://u:p@exemplo.com/a.png' }, 'invalid_webhook_avatar'],
     ['photo that is not an image', { name: 'Lua', avatarUrl: 'https://exemplo.com/a.exe' }, 'invalid_webhook_avatar'],
     ['photo with a variable', { name: 'Lua', avatarUrl: 'https://exemplo.com/{user.avatar}.png' }, 'invalid_webhook_avatar'],
-    ['extra field', { name: 'Lua', token: 'x' }, 'invalid_webhook_name'],
+    ['extra field', { name: 'Lua', token: 'x' }, 'invalid_json'],
   ])('rejects %s with 422 and queues nothing', async (_label, webhook, code) => {
     const { create, post } = await start();
     expect(await post({ channelId: CHANNEL_ID, webhook })).toEqual({ status: 422, body: { error: code } });
@@ -82,8 +82,8 @@ describe('POST /templates/:name/deliveries with a webhook identity', () => {
 
   it('rejects a webhook that is not an object', async () => {
     const { create, post } = await start();
-    expect((await post({ channelId: CHANNEL_ID, webhook: 'Lua' })).status).toBe(422);
-    expect((await post({ channelId: CHANNEL_ID, webhook: ['Lua'] })).status).toBe(422);
+    expect(await post({ channelId: CHANNEL_ID, webhook: 'Lua' })).toEqual({ status: 422, body: { error: 'invalid_json' } });
+    expect(await post({ channelId: CHANNEL_ID, webhook: ['Lua'] })).toEqual({ status: 422, body: { error: 'invalid_json' } });
     expect(create).not.toHaveBeenCalled();
   });
 

@@ -320,7 +320,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     if (webhook !== undefined && webhook !== null) {
       const fields = typeof webhook === 'object' && !Array.isArray(webhook) ? (webhook as Record<string, unknown>) : null;
       if (fields === null || Object.keys(fields).some((key) => key !== 'name' && key !== 'avatarUrl')) {
-        sendJson(res, 422, { error: 'invalid_webhook_name' });
+        sendJson(res, 422, { error: 'invalid_json' });
         return;
       }
       const checked = validateWebhookIdentity(fields);

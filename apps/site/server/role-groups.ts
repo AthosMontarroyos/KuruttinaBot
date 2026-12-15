@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
-import { isDiscordSnowflake, readJsonBody, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
+import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
 type Auth = Awaited<ReturnType<typeof createAuth>>;
@@ -65,8 +65,9 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
   }
 
   async function readBody(req: IncomingMessage, res: ServerResponse): Promise<ValidBody | undefined> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 4_000); } catch { sendJson(res, 413, { error: 'too_large' }); return undefined; }
+    const read = await readJsonBodyOrRespond(req, res, 4_000);
+    if (!read) return undefined;
+    const body = read.body;
     const parsed = parseBody(body);
     if (!parsed.ok) { sendJson(res, 422, { error: parsed.error }); return undefined; }
     return parsed.value;
@@ -104,8 +105,9 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
   }
 
   async function handleUpdate(req: IncomingMessage, res: ServerResponse, guildId: string, id: number, actorId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 4_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 4_000);
+    if (!read) return;
+    const body = read.body;
     const expectedVersion = (body as { expectedVersion?: unknown } | null)?.expectedVersion;
     if (typeof expectedVersion !== 'number' || !Number.isInteger(expectedVersion) || expectedVersion < 1) {
       sendJson(res, 422, { error: 'invalid_json' });
@@ -128,8 +130,9 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
   }
 
   async function readCategoryName(req: IncomingMessage, res: ServerResponse): Promise<string | undefined> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 1_000); } catch { sendJson(res, 413, { error: 'too_large' }); return undefined; }
+    const read = await readJsonBodyOrRespond(req, res, 1_000);
+    if (!read) return undefined;
+    const body = read.body;
     const name = (body as { name?: unknown } | null)?.name;
     const trimmed = typeof name === 'string' ? name.trim() : '';
     if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH) { sendJson(res, 422, { error: 'invalid_category_name' }); return undefined; }
@@ -159,8 +162,9 @@ export function createRoleGroupsApi(config: SiteConfig, auth: Auth, database: Da
 
   /** PUT na coleção: corpo `{ ids }` com todas as categorias do servidor na nova ordem. */
   async function handleCategoryReorder(req: IncomingMessage, res: ServerResponse, guildId: string): Promise<void> {
-    let body: unknown;
-    try { body = await readJsonBody(req, 1_000); } catch { sendJson(res, 413, { error: 'too_large' }); return; }
+    const read = await readJsonBodyOrRespond(req, res, 1_000);
+    if (!read) return;
+    const body = read.body;
     const ids = (body as { ids?: unknown } | null)?.ids;
     if (!Array.isArray(ids) || ids.length > MAX_CATEGORIES || !ids.every((value) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
       sendJson(res, 422, { error: 'invalid_json' });

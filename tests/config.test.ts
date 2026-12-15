@@ -57,6 +57,13 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...base, GITHUB_WORKFLOW_TOKEN: '   ' }).githubWorkflowToken).toBeUndefined();
     expect(loadConfig({ ...base, GITHUB_WORKFLOW_TOKEN: 'bad token' }).githubWorkflowToken).toBeUndefined();
   });
+  it('reads LOG_FILES_DIR only as an absolute path, and leaves it out when unset', () => {
+    expect(loadConfig(base).logFilesDir).toBeUndefined();
+    expect(loadConfig({ ...base, LOG_FILES_DIR: ' /var/lib/kuruttina/log-files/ ' }).logFilesDir).toBe('/var/lib/kuruttina/log-files/');
+    expect(() => loadConfig({ ...base, LOG_FILES_DIR: 'relativo/pasta' })).toThrow('LOG_FILES_DIR');
+    expect(() => loadConfig({ ...base, LOG_FILES_DIR: '/' })).toThrow('LOG_FILES_DIR');
+    expect(selectBotEnvironment({ ...base, LOG_FILES_DIR: '/x' })).toEqual({ ...base, LOG_FILES_DIR: '/x' });
+  });
   it('requires the unsuffixed token and ignores suffixed names', () => {
     const production = {
       ...base,

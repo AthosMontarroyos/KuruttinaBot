@@ -349,6 +349,19 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   });
 
   // Mensagens
+  // Anexos são guardados ao chegar (só onde o log de mensagem apagada está ligado, fora dos canais de log): depois que a
+  // mensagem some, o Discord apaga o arquivo e o log não teria o que reenviar.
+  on(Events.MessageCreate, (message: Message) => {
+    const keep = attachments.keep;
+    if (!keep || !message.guildId || message.attachments.size === 0 || message.author.id === client.user?.id) return;
+    const guildId = message.guildId;
+    void (async () => {
+      const wanted = (await Promise.all([config.destination(guildId, 'message.delete'), config.destination(guildId, 'message.delete_by_moderator')])).some(Boolean);
+      if (!wanted || await config.isLogChannel(guildId, message.channelId)) return;
+      await keep.call(attachments, message);
+    })().catch(() => log('error', 'log_event_failed', { event: Events.MessageCreate, errorName: 'AttachmentKeepFailed' }));
+  });
+
   on(Events.MessageDelete, (message: Message | PartialMessage) => {
     if (!message.guildId || message.author?.id === client.user?.id) return;
     const guildId = message.guildId;
@@ -361,7 +374,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       // Apagar um log do próprio bot não gera outro log. Mensagem do bot já é ignorada acima; num canal de log, a que
       // chega sem autor é um log que saiu do cache. A de outra pessoa continua sendo registrada.
       if (!message.author && await config.isLogChannel(guildId, channelOfMessage)) return;
-      // As imagens são copiadas agora, antes que o arquivo suma, e seguem só no log; nada fica guardado.
+      // A cópia guardada quando a mensagem chegou (ou a imagem baixada agora) segue no log e é apagada do disco.
       const kept = await attachments.collect(message);
       const replyTo = replyLink ? await describeReply(message, replyLink) : undefined;
       submit({

@@ -1,6 +1,6 @@
 import { readDatabaseConfig } from '@kuruttina/database';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { isAbsolute, normalize, resolve } from 'node:path';
 import { parse } from 'dotenv';
 import { loadAppConfig, type AppEnv } from '@kuruttina/config';
 
@@ -16,6 +16,11 @@ export type BotConfig = Readonly<{
    * Quando presente, não é enumerável, para não sair em `JSON.stringify`.
    */
   githubWorkflowToken?: string;
+  /**
+   * Pasta onde os anexos ficam guardados por 24 h para o log de mensagem apagada (`LOG_FILES_DIR`, caminho absoluto).
+   * Ausente: nada é guardado e o log só tenta copiar imagens na hora da exclusão.
+   */
+  logFilesDir?: string;
 }>;
 
 const configurationError = (message: string): Error => Object.assign(new Error(message), { name: 'BotConfigurationError' });
@@ -27,6 +32,7 @@ const botEnvironmentNames = [
   'DATABASE_URL',
   'DATABASE_CA',
   'GITHUB_WORKFLOW_TOKEN',
+  'LOG_FILES_DIR',
 ] as const;
 
 /** Mantém só as variáveis do bot. O sufixo de ambiente não escolhe o nome. */
@@ -82,6 +88,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = loadBotEnvironment()): BotCo
     activeCredential: readCredential(env),
     database: readDatabaseConfig(env, target),
   };
+  const logFilesDir = env['LOG_FILES_DIR']?.trim();
+  if (logFilesDir) {
+    if (!isAbsolute(logFilesDir) || normalize(logFilesDir) === '/') throw configurationError('LOG_FILES_DIR must be an absolute path other than /');
+    Object.assign(config, { logFilesDir: normalize(logFilesDir) });
+  }
   const githubWorkflowToken = readOptionalSecret(env, 'GITHUB_WORKFLOW_TOKEN');
   if (githubWorkflowToken !== undefined) {
     // Fora de enumeração: stringify e espalhamento não levam o PAT.

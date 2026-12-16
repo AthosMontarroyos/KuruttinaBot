@@ -162,8 +162,8 @@ function CloneTemplateDialog({ guildId, onClone, onClose }: { guildId: string; o
       {error ? <ErrorMessage message={error} /> : null}
 
       <footer className="flex flex-wrap justify-end gap-3">
-        <button className={outlineButton} type="button" disabled={cloning} onClick={onClose}>Cancelar</button>
         <SaveButton saving={cloning} savingLabel="Clonando…" disabled={selected === null} onClick={() => void clone()}>Clonar</SaveButton>
+        <button className={outlineButton} type="button" disabled={cloning} onClick={onClose}>Cancelar</button>
       </footer>
     </Modal>
   );

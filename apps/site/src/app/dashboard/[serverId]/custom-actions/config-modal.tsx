@@ -247,7 +247,7 @@ export function FunctionList({ guildId, functions, onChange, disabled = false }:
           return (
             <span key={`${index}-${fn.type}`} data-function-chip="" className="inline-flex min-h-8 items-center gap-1 rounded-full border border-control py-0.5 pl-3 pr-1 text-sm">
               {incomplete ? (
-                <span role="img" aria-label="Configuração incompleta" title="Configuração incompleta" className="inline-block size-2 shrink-0 rounded-full bg-amber-500" />
+                <span role="img" aria-label="Configuração incompleta" title="Configuração incompleta" className="inline-block size-2 shrink-0 rounded-full bg-warning" />
               ) : null}
               <span>{label}</span>
               <button
@@ -436,9 +436,9 @@ function ConfigModalShell({
           title="Fechar"
           disabled={saving}
           onClick={requestClose}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-border disabled:opacity-50"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-border bg-transparent text-muted hover:border-text hover:text-text disabled:opacity-50"
         >
-          <CloseIcon className="size-4" />
+          <CloseIcon className="size-5" />
         </button>
       </header>
 

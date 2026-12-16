@@ -401,7 +401,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
     );
   }
 
-  const groups = groupByFolder(folders, items);
+  // Sem modelos, as pastas continuam à vista (para renomear, apagar ou receber o próximo modelo), mas "Sem pasta" some.
+  const groups = groupByFolder(folders, items).filter((group) => items.length > 0 || group.folderId !== null);
   const folderKeys = groups.filter((group) => group.folderId !== null).map((group) => group.key);
   const allFoldersCollapsed = folderKeys.length > 0 && folderKeys.every((key) => collapsedFolders.has(key));
   const editing = view.kind === 'create' || view.kind === 'edit';
@@ -543,11 +544,12 @@ function TemplatesView({ guildId }: { guildId: string }) {
         />
       ) : null}
 
-      {editing ? null : items.length === 0 ? (
+      {!editing && items.length === 0 ? (
         <div className={`${card} flex flex-col items-center gap-3 px-6 py-12 text-center`}>
           <p className="max-w-[420px] text-sm leading-6 text-muted">Nenhum modelo de mensagem criado ainda neste servidor.</p>
         </div>
-      ) : (
+      ) : null}
+      {editing || groups.length === 0 ? null : (
         <div className="flex flex-col gap-6">
           {folderKeys.length > 0 ? (
             <div className="-mb-4 flex justify-end">

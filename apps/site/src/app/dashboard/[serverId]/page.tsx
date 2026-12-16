@@ -247,7 +247,10 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
           ) : section === 'logs' ? (
             <LogsView guildId={guild.id} />
           ) : (
-            <RoleGroupsView guildId={guild.id} />
+            <>
+              <h1 className="text-[28px] font-semibold">Cargos</h1>
+              <RoleGroupsView guildId={guild.id} />
+            </>
           )}
         </GuildIdProvider>
       </main>

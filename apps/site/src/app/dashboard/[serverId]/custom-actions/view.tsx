@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { errorText } from '../../../../lib/error-messages';
-import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, primaryButton, StatusSkeleton } from '../../ui';
+import { card, dangerIconButton, primaryButton, StatusSkeleton, TrashIcon } from '../../ui';
 import { createCustomAction, deleteCustomAction, listCustomActions, type CustomAction, type CustomActionErrorCode, type CustomActionKind } from './custom-actions-api';
 import { ButtonConfigModal, SelectConfigModal } from './config-modal';
-import { CloseIcon } from '../../../../components/icons';
+import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { NameForm } from '../../../../components/NameForm';
 
 const MAX_ITEMS = 50;
@@ -38,7 +38,6 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
 
   const titleId = `custom-actions-${kind}-title`;
   const inputId = `custom-action-name-${kind}`;
-  const cancelRef = useRef<HTMLButtonElement>(null);
 
   async function load() {
     setLoadError(null);
@@ -48,10 +47,6 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
   }
 
   useEffect(() => { void load(); }, [guildId, kind]);
-
-  useEffect(() => {
-    if (deleteTarget) cancelRef.current?.focus();
-  }, [deleteTarget]);
 
   const trimmed = name.trim();
   const atLimit = items !== null && items.length >= MAX_ITEMS;
@@ -137,50 +132,40 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
           <p className="text-sm text-muted">Nenhuma ação criada ainda.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-control" aria-label={title}>
-            {items.map((item) => {
-              const confirming = deleteTarget?.id === item.id;
-              return (
-                <li key={item.id} className="flex min-h-11 items-center justify-between gap-3 px-3">
-                  {confirming ? (
-                    <div
-                      role="group"
-                      aria-label={`Confirmar remoção de ${item.name}`}
-                      className="flex min-w-0 flex-1 items-center justify-between gap-3"
-                      onKeyDown={(event) => { if (event.key === 'Escape') cancelRemove(); }}
-                    >
-                      <span className="min-w-0 truncate text-sm">{`Apagar “${item.name}”?`}</span>
-                      <div className="flex shrink-0 gap-2">
-                        <button className={compactPrimaryButton} type="button" disabled={deleting} onClick={() => void confirmRemove()}>Apagar</button>
-                        <button ref={cancelRef} className={compactOutlineButton} type="button" disabled={deleting} onClick={cancelRemove}>Cancelar</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="min-w-0 cursor-pointer truncate bg-transparent p-0 text-left text-sm font-medium text-text hover:underline"
-                        aria-label={`Configurar ${item.name}`}
-                        onClick={() => setConfigTarget(item)}
-                      >
-                        {item.name}
-                      </button>
-                      <button
-                        className={compactDangerIconButton}
-                        type="button"
-                        aria-label={`Remover ${item.name}`}
-                        title="Remover"
-                        onClick={() => { setDeleteError(null); setDeleteTarget(item); }}
-                      >
-                        <CloseIcon className="size-4" />
-                      </button>
-                    </>
-                  )}
-                </li>
-              );
-            })}
+            {items.map((item) => (
+              <li key={item.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-1">
+                <button
+                  type="button"
+                  className="min-w-0 cursor-pointer truncate bg-transparent p-0 text-left text-sm font-medium text-text hover:underline"
+                  aria-label={`Configurar ${item.name}`}
+                  onClick={() => setConfigTarget(item)}
+                >
+                  {item.name}
+                </button>
+                <button
+                  className={dangerIconButton}
+                  type="button"
+                  aria-label={`Apagar ${item.name}`}
+                  title="Apagar"
+                  onClick={() => { setDeleteError(null); setDeleteTarget(item); }}
+                >
+                  <TrashIcon />
+                </button>
+              </li>
+            ))}
           </ul>
         )}
-        {deleteError?.text ? <p role="alert" className="text-sm text-danger">{deleteError.text}</p> : null}
+        {deleteTarget ? (
+          <ConfirmDialog
+            titleId={`delete-custom-action-${kind}-title`}
+            title={`Apagar “${deleteTarget.name}”?`}
+            description="Modelos que usam esta ação ficam sem ela. Essa ação não pode ser desfeita."
+            error={deleteError?.text ?? null}
+            busy={deleting}
+            onConfirm={() => void confirmRemove()}
+            onCancel={cancelRemove}
+          />
+        ) : null}
       </>
     );
   }

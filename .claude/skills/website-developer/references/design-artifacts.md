@@ -14,7 +14,7 @@ Vale **somente quando o Claude estiver trabalhando**. Os artefatos ficam na cont
 Cada tela é um arquivo `project/*.dc.html`; `project/canvas.json` lista páginas, ordem e posições. A ordem das páginas segue a da lateral do painel.
 
 - [Kuruttina — Home](https://claude.ai/artifact/EQTpe4ukbPY5KhjtX8ZkmP): Home, Comandos, Módulos (vazia), Termos (vazia), Painel de controle (escolha de servidor) e Mobile Components (a roleta do celular, que no celular substitui a barra superior).
-- [Kuruttina — Painel do servidor](https://claude.ai/artifact/KBW335o3MkvZpmzi4g7HLQ): Visão geral, Mensagens, Entrada e saída, Cargos e Components (seletores, seletores avançados, controles de formulário, feedback e diálogos).
+- [Kuruttina — Painel do servidor](https://claude.ai/artifact/GNgyuzGpjNRWEGaZtbWGoP): Mensagens (modelos e pastas), Cargos (formulário do grupo com a lista ordenada), Logs e Components (abas, listas que recolhem, formulário de nome, apagar e confirmar, ícones, campo e botões compactos). Refeito em 16/12/2026 depois que o anterior foi apagado; Visão geral e Entrada e saída ainda não foram redesenhadas nele.
 - [Design System](https://claude.ai/artifact/Y2HRdEM97Ag26dG7pPZFGy): paleta, contraste, tema escuro (preto e branco puros) e a capa editorial (`HomeCover` e `Cover`).
 
 ## Procedimento

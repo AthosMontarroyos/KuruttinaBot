@@ -5,6 +5,7 @@ import { useGuild } from '../../lib/guild-context';
 import { EmojiGlyph } from './EmojiGlyph';
 import { EmojiPanel, type EmojiValue } from './EmojiPanel';
 import { useDismiss } from '../../lib/dismiss';
+import { discordButton } from '../message-editor/discord-styles';
 
 export type { EmojiValue } from './EmojiPanel';
 
@@ -22,7 +23,6 @@ export type EmojiPickerProps = {
 };
 
 const triggerClass = 'inline-flex size-5 shrink-0 items-center justify-center rounded text-white/80 hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
-const actionButton = 'rounded bg-[#383a40] px-3 py-1 text-sm font-medium text-[#dbdee1] hover:bg-[#4e5058] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#383a40] disabled:hover:text-[#dbdee1]';
 
 export { emojiImageUrl } from './EmojiGlyph';
 
@@ -108,7 +108,7 @@ export function EmojiPicker({ guildId, value, onChange, disabled = false, open, 
         >
           <EmojiPanel guildId={guildId} autoFocusSearch guildName={guild?.name ?? null} guildIconUrl={guild?.iconUrl ?? null} onSelect={apply} />
           {value !== null ? (
-            <button type="button" className={`${actionButton} w-full`} onClick={() => apply(null)}>Remover emoji</button>
+            <button type="button" className={`${discordButton} w-full`} onClick={() => apply(null)}>Remover emoji</button>
           ) : null}
         </div>
       ) : null}

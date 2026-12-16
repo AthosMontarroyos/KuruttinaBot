@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ButtonRowEditor } from './ButtonEditor';
 import { SelectRowEditor } from './SelectEditor';
 import { newSelectCustomId, record, rowItems, text } from './message-model';
+import { discordButton } from './discord-styles';
 
 type ActionRowsProps = {
   rows: unknown[];
@@ -14,7 +15,6 @@ type ActionRowsProps = {
 type EditingButton = { row: number; button: number };
 
 const headerButton = 'flex size-7 shrink-0 items-center justify-center rounded text-[#b5bac1] hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#b5bac1]';
-const choiceButton = 'rounded bg-[#383a40] px-3 py-1 text-sm font-medium text-[#dbdee1] hover:bg-[#4e5058] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2]';
 
 /** Nome do tipo da linha no cabeçalho; `null` para pendente ou formato desconhecido. */
 function typeLabel(kind: string): string | null {
@@ -64,8 +64,8 @@ export function ActionRows({ rows, onChange }: ActionRowsProps) {
                 />
               ) : pending ? (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={choiceButton} onClick={() => replace(index, { kind: 'buttons', buttons: [] })}>+ Botão</button>
-                  <button type="button" className={choiceButton} onClick={() => replace(index, { kind: 'select', menu: { customId: newSelectCustomId(), options: [] } })}>+ Menu de seleção</button>
+                  <button type="button" className={discordButton} onClick={() => replace(index, { kind: 'buttons', buttons: [] })}>+ Botão</button>
+                  <button type="button" className={discordButton} onClick={() => replace(index, { kind: 'select', menu: { customId: newSelectCustomId(), options: [] } })}>+ Menu de seleção</button>
                 </div>
               ) : kind === 'select' ? (
                 <SelectRowEditor row={row} onChange={(next) => replace(index, next)} />

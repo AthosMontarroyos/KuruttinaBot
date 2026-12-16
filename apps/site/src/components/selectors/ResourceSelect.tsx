@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState, type CSSProperties, type React
 import type { GuildListError } from '../../lib/guild-api';
 import { sessionExpired } from '../../lib/error-messages';
 import { ErrorMessage } from '../ErrorMessage';
+import { field, outlineButton } from '../../app/dashboard/ui';
 
 /** Resultado da leitura da lista; o tipo do erro é livre (canais e cargos usam `GuildListError`). */
 type ResourceList<Item, E> = { ok: true; items: Item[] } | { ok: false; error: E };
@@ -34,7 +35,6 @@ type ResourceSelectProps<Item, E = GuildListError> = {
   missingLabel?: (items: Item[], value: string) => string | null;
 };
 
-const control = 'min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60';
 
 function problem(error: GuildListError): string {
   switch (error) {
@@ -83,7 +83,7 @@ function ResourceSelect<Item, E = GuildListError>({
   }
 
   const retryButton = (
-    <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent px-4 text-sm font-medium text-text hover:bg-surface" onClick={() => void reload()}>Tentar de novo</button>
+    <button type="button" className={`${outlineButton} shrink-0`} onClick={() => void reload()}>Tentar de novo</button>
   );
 
   return (
@@ -96,7 +96,7 @@ function ResourceSelect<Item, E = GuildListError>({
         state.items.length === 0 ? (
           <p className="text-sm text-muted">{emptyMessage}</p>
         ) : (
-          <select id={id} className={control} style={valueStyle?.(state.items, value)} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+          <select id={id} className={field} style={valueStyle?.(state.items, value)} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
             <option className="bg-surface text-text" value="">{placeholder}</option>
             {missingOption(state.items)}
             {renderOptions(state.items)}
@@ -112,7 +112,7 @@ function ResourceSelect<Item, E = GuildListError>({
             <div className="flex gap-2">
               <input
                 id={id}
-                className={control}
+                className={field}
                 type="text"
                 inputMode="numeric"
                 placeholder={manualPlaceholder}

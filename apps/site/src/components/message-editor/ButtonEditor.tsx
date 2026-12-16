@@ -8,6 +8,7 @@ import { buttonStyles } from './ComponentsPreview';
 import { LIMITS, record, text } from './message-model';
 import { useDismiss } from '../../lib/dismiss';
 import { CloseIcon, GearIcon } from '../icons';
+import { discordButton, discordField, discordLabel, discordPopover } from './discord-styles';
 
 type Button = Record<string, unknown>;
 type ButtonStyle = 'primary' | 'secondary' | 'success' | 'danger' | 'link';
@@ -23,11 +24,8 @@ const STYLE_OPTIONS: { style: ButtonStyle; label: string }[] = [
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-const addButtonClass = 'rounded bg-[#383a40] px-3 py-1 text-sm font-medium text-[#dbdee1] hover:bg-[#4e5058] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#383a40] disabled:hover:text-[#dbdee1]';
 const pillClass = 'inline-flex items-center gap-1.5 rounded px-2 py-1 text-sm font-medium focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#5865f2]';
 const pillIconClass = 'inline-flex size-5 shrink-0 items-center justify-center rounded text-white/80 hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white';
-const fieldInput = 'min-h-8 w-full rounded bg-[#1e1f22] px-2 text-sm text-[#dbdee1] outline outline-1 focus:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-60';
-const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wide text-[#b5bac1]';
 
 /** Id do botão no Discord: `kt:b:` seguido de 8 caracteres `[a-z0-9]` aleatórios. */
 export function newCustomId(): string {
@@ -148,7 +146,7 @@ export function ButtonRowEditor({ buttons, editing, onEditing, onChange }: Butto
         type="button"
         disabled={full}
         title={full ? `Máximo de ${LIMITS.buttonsPerRow} botões por linha` : undefined}
-        className={addButtonClass}
+        className={discordButton}
         onClick={add}
       >
         + Botão
@@ -243,14 +241,14 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
           id={`${id}-popover`}
           role="dialog"
           aria-label="Configurar botão"
-          className="absolute left-0 top-full z-10 mt-2 flex w-[220px] flex-col gap-3 rounded-[8px] border border-white/10 bg-[#111214] p-3 text-left text-[#dbdee1] shadow-2xl"
+          className={`${discordPopover} w-[220px]`}
         >
           <div className="flex flex-col gap-0.5">
-            <label htmlFor={`${id}-estilo`} className={fieldLabel}>ESTILO</label>
+            <label htmlFor={`${id}-estilo`} className={discordLabel}>ESTILO</label>
             <select
               id={`${id}-estilo`}
               value={styleValue}
-              className={`${fieldInput} outline-[#4e5058]`}
+              className={`${discordField} outline-[#4e5058]`}
               onChange={(event) => {
                 const option = STYLE_OPTIONS.find((item) => item.style === event.target.value);
                 if (option !== undefined) onChange(withStyle(button, option.style));
@@ -264,7 +262,7 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
 
           {isLink ? (
             <div className="flex flex-col gap-0.5">
-              <label htmlFor={`${id}-url`} className={fieldLabel}>URL</label>
+              <label htmlFor={`${id}-url`} className={discordLabel}>URL</label>
               <input
                 id={`${id}-url`}
                 type="url"
@@ -272,7 +270,7 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
                 value={url}
                 aria-invalid={urlInvalid ? true : undefined}
                 aria-describedby={urlInvalid ? `${id}-url-erro` : undefined}
-                className={`${fieldInput} ${urlInvalid ? 'outline-red-400' : 'outline-[#4e5058]'}`}
+                className={`${discordField} ${urlInvalid ? 'outline-red-400' : 'outline-[#4e5058]'}`}
                 onChange={(event) => onChange({ ...button, url: event.target.value })}
               />
               {urlInvalid ? <p id={`${id}-url-erro`} className="text-xs text-red-400">Use um link começando com https://.</p> : null}
@@ -315,12 +313,12 @@ function ActionSelect({ id, component, components, guildId, onChange }: {
 
   return (
     <div className="flex flex-col gap-0.5">
-      <label htmlFor={id} className={fieldLabel}>AÇÃO</label>
+      <label htmlFor={id} className={discordLabel}>AÇÃO</label>
       <select
         id={id}
         disabled={status !== 'ready'}
         aria-describedby={hint === null ? undefined : `${id}-dica`}
-        className={`${fieldInput} outline-[#4e5058]`}
+        className={`${discordField} outline-[#4e5058]`}
         value={component === undefined ? '' : String(component)}
         onChange={(event) => onChange(event.target.value === '' ? undefined : Number(event.target.value))}
       >

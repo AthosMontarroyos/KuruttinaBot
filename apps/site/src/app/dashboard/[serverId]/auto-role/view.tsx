@@ -11,6 +11,7 @@ import { listRoles, type Role } from '../../../../lib/guild-api';
 import { errorText, serverUnavailable, sessionExpired } from '../../../../lib/error-messages';
 import { card, Message, outlineButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
 import { listAutoRoles, saveAutoRole, type AutoRole, type AutoRoleErrorCode, type AutoRoleTarget } from './auto-role-api';
+import { CloseIcon, PlusIcon, WarningIcon } from '../../../../components/icons';
 
 const MAX_ROLES = 25;
 const TARGETS: AutoRoleTarget[] = ['member', 'bot'];
@@ -80,30 +81,6 @@ function saveError(error: AutoRoleErrorCode): string {
 }
 
 const chipButton = 'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text disabled:opacity-50';
-
-function PlusIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-[18px]" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function WarningIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0" aria-hidden="true">
-      <path d="M12 4l9 16H3zM12 10v4M12 17.5h.01" />
-    </svg>
-  );
-}
 
 /**
  * Auto role: uma aba por alvo (membros e bots), cada uma com interruptor, os cargos entregues a quem entra e, para
@@ -249,7 +226,7 @@ function AutoRoleView({ guildId }: { guildId: string }) {
                 const name = role ? role.name : rolesKnown ? 'Cargo removido' : 'Cargo';
                 return (
                   <li key={roleId} className={`inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border py-0.5 pl-3 pr-1 text-sm font-medium ${bad ? 'border-danger text-danger' : 'border-control text-text'}`}>
-                    {bad ? <WarningIcon /> : <RoleMark role={role} />}
+                    {bad ? <WarningIcon className="size-4 shrink-0" /> : <RoleMark role={role} />}
                     <span className="truncate">{`@ ${name}`}</span>
                     <button
                       type="button"
@@ -259,7 +236,7 @@ function AutoRoleView({ guildId }: { guildId: string }) {
                       disabled={tab.submitting}
                       onClick={() => updateDraft(active, { roleIds: tab.draft.roleIds.filter((id) => id !== roleId) })}
                     >
-                      <CloseIcon />
+                      <CloseIcon className="size-4" />
                     </button>
                   </li>
                 );
@@ -278,14 +255,14 @@ function AutoRoleView({ guildId }: { guildId: string }) {
               disabled={tab.submitting || tab.draft.roleIds.length >= MAX_ROLES}
               onClick={() => setPickerOpen((open) => !open)}
             >
-              <PlusIcon />
+              <PlusIcon className="size-[18px]" />
               Adicionar cargo
             </button>
           </div>
 
           {blocked ? (
             <div role="alert" className="flex items-start gap-3 rounded-[10px] border border-danger p-3.5 text-sm leading-6 text-text">
-              <span className="mt-0.5 text-danger"><WarningIcon /></span>
+              <span className="mt-0.5 text-danger"><WarningIcon className="size-4 shrink-0" /></span>
               <span>{`${dangerous.map((role) => `@ ${role.name}`).join(', ')} ${dangerous.length === 1 ? 'tem' : 'têm'} permissão de administração ou moderação e não pode ser entregue. Remova ${dangerous.length === 1 ? 'este cargo' : 'estes cargos'} para salvar.`}</span>
             </div>
           ) : null}

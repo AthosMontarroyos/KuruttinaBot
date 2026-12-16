@@ -5,6 +5,7 @@ import { errorText } from '../../../../lib/error-messages';
 import { card, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
 import { createCustomAction, deleteCustomAction, listCustomActions, type CustomAction, type CustomActionErrorCode, type CustomActionKind } from './custom-actions-api';
 import { ButtonConfigModal, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, SelectConfigModal } from './config-modal';
+import { CloseIcon } from '../../../../components/icons';
 
 const MAX_ITEMS = 50;
 
@@ -20,14 +21,6 @@ function actionError(code: CustomActionErrorCode, fallback: string): string {
     invalid_json: fallback,
     unknown: fallback,
   });
-}
-
-function XIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
 }
 
 function ActionPanel({ guildId, kind, title, description }: { guildId: string; kind: CustomActionKind; title: string; description: string }) {
@@ -186,7 +179,7 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
                         title="Remover"
                         onClick={() => { setDeleteError(null); setDeleteTarget(item); }}
                       >
-                        <XIcon />
+                        <CloseIcon className="size-4" />
                       </button>
                     </>
                   )}

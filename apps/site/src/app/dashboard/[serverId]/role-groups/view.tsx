@@ -3,13 +3,15 @@
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
-import { RoleSelect } from '../../../../components/selectors/RoleSelect';
+import { RoleMultiPicker } from '../../../../components/selectors/RoleMultiPicker';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, PlusIcon } from '../../../../components/icons';
+import { moveItem } from '../../../../lib/move';
 import { useCollapsedSet } from '../../../../lib/collapsed';
 import { ToggleAllButton } from '../../../../components/Collapsible';
 import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
-import { card, dangerIconButton, field, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
+import { card, dangerIconButton, field, iconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
 import { CategoryHeader, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
 import { NameForm } from '../../../../components/NameForm';
 import {
@@ -54,10 +56,10 @@ function roleGroupError(code: RoleGroupErrorCode, fallback: string): string {
   });
 }
 
-type PreviewProps = { roleIds: string[]; rolesById: Map<string, Role>; onRemove?: ((roleId: string) => void) | undefined };
+type PreviewProps = { roleIds: string[]; rolesById: Map<string, Role> };
 
 /** Prévia do card fechado: uma faixa horizontal de chips com ícone e nome na cor do cargo, rolável quando há muitos. */
-function ChipList({ roleIds, rolesById }: Omit<PreviewProps, 'onRemove'>) {
+function ChipList({ roleIds, rolesById }: PreviewProps) {
   if (roleIds.length === 0) return <p className="text-sm text-muted">Nenhum cargo neste grupo.</p>;
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Cargos do grupo">
@@ -78,29 +80,41 @@ function ChipList({ roleIds, rolesById }: Omit<PreviewProps, 'onRemove'>) {
   );
 }
 
-/** Lista de cargos: uma linha por cargo, com ícone e nome na cor do cargo. Com `onRemove`, cada linha ganha o botão Remover. */
-function ListPreview({ roleIds, rolesById, onRemove }: PreviewProps) {
-  if (roleIds.length === 0) return <p className="text-sm text-muted">Nenhum cargo neste grupo.</p>;
+type OrderedRolesProps = {
+  roleIds: string[];
+  rolesById: Map<string, Role>;
+  labelledBy: string;
+  disabled: boolean;
+  onMove: (index: number, direction: -1 | 1) => void;
+  onRemove: (roleId: string) => void;
+};
+
+/** Cargos do grupo na ordem em que ficam no grupo: número, cor, nome, Subir, Descer e Tirar do grupo. */
+function OrderedRoles({ roleIds, rolesById, labelledBy, disabled, onMove, onRemove }: OrderedRolesProps) {
+  if (roleIds.length === 0) return <p className="text-sm text-muted">Nenhum cargo neste grupo ainda.</p>;
   return (
-    <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-control" aria-label="Cargos do grupo">
-      {roleIds.map((roleId) => {
+    <ol className="m-0 flex list-none flex-col divide-y divide-border rounded-[10px] border border-control p-0" aria-labelledby={labelledBy}>
+      {roleIds.map((roleId, index) => {
         const role = rolesById.get(roleId);
         const name = role ? `@ ${role.name}` : 'Cargo removido';
         return (
-          <li key={roleId} className="flex min-h-11 items-center justify-between gap-3 px-3 text-sm font-medium" style={{ color: role?.color ?? undefined }}>
-            <span className="flex min-w-0 items-center gap-2">
-              <RoleMark role={role} />
-              <span className="truncate">{name}</span>
-            </span>
-            {onRemove ? (
-              <button type="button" className={outlineButton} aria-label={`Remover ${name}`} onClick={() => onRemove(roleId)}>
-                Remover
-              </button>
-            ) : null}
+          <li key={roleId} className="flex min-h-14 items-center gap-3 py-1.5 pl-3 pr-1.5">
+            <span className="w-6 shrink-0 text-right text-[13px] font-semibold text-muted">{`${index + 1}.`}</span>
+            <RoleMark role={role} />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium" style={{ color: role?.color ?? undefined }}>{name}</span>
+            <button className={iconButton} type="button" aria-label={`Subir ${name}`} title="Subir" disabled={disabled || index === 0} onClick={() => onMove(index, -1)}>
+              <ChevronUpIcon className="size-5" />
+            </button>
+            <button className={iconButton} type="button" aria-label={`Descer ${name}`} title="Descer" disabled={disabled || index === roleIds.length - 1} onClick={() => onMove(index, 1)}>
+              <ChevronDownIcon className="size-5" />
+            </button>
+            <button className={dangerIconButton} type="button" aria-label={`Tirar ${name} do grupo`} title="Tirar do grupo" disabled={disabled} onClick={() => onRemove(roleId)}>
+              <CloseIcon className="size-4" />
+            </button>
           </li>
         );
       })}
-    </ul>
+    </ol>
   );
 }
 
@@ -141,6 +155,8 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   const [reordering, setReordering] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const collapsed = useCollapsedSet(`kuruttina.role-groups.${guildId}`);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLButtonElement | null>(null);
 
   async function load() {
     setLoadError(null);
@@ -157,13 +173,16 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   function startDraft(group?: RoleGroup) {
     setNotice(null);
     setProblem(null);
+    setPickerOpen(false);
     setDraft({ group: group ?? null, name: group?.name ?? '', categoryId: group?.categoryId ?? null, roleIds: group?.roleIds ?? [], error: null, submitting: false });
   }
 
-  function addRole(roleId: string) {
-    if (!draft || roleId === '' || draft.roleIds.includes(roleId)) return;
-    if (draft.roleIds.length >= MAX_ROLES) { setDraft({ ...draft, error: 'Um grupo aceita no máximo 25 cargos.' }); return; }
-    setDraft({ ...draft, roleIds: [...draft.roleIds, roleId], error: null });
+  function setRoles(roleIds: string[]) {
+    if (draft) setDraft({ ...draft, roleIds, error: null });
+  }
+
+  function moveRole(index: number, direction: -1 | 1) {
+    if (draft) setDraft({ ...draft, roleIds: moveItem(draft.roleIds, index, direction), error: null });
   }
 
   function removeRole(roleId: string) {
@@ -222,8 +241,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   async function moveCategory(index: number, direction: -1 | 1) {
     const target = index + direction;
     if (target < 0 || target >= categories.length) return;
-    const ids = categories.map((category) => category.id);
-    [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    const ids = moveItem(categories.map((category) => category.id), index, direction);
     setReordering(true);
     setProblem(null);
     setNotice(null);
@@ -347,15 +365,16 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
       ) : null}
 
       {draft ? (
-        <div className={`${card} flex flex-col gap-4 p-4`}>
-          <div className="flex flex-col gap-1">
+        <div className={`${card} flex flex-col gap-5 p-5`}>
+          <div className="flex max-w-[480px] flex-col gap-1.5">
             <label className="text-sm font-medium" htmlFor="role-group-name">Nome do grupo</label>
             <input
               id="role-group-name"
-              className="min-h-9 rounded-[10px] border border-control bg-transparent px-3 text-sm"
+              className={field}
               type="text"
               maxLength={50}
               value={draft.name}
+              disabled={draft.submitting}
               onChange={(event) => setDraft({ ...draft, name: event.target.value, error: null })}
             />
           </div>
@@ -375,18 +394,54 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
             <p className="text-[13px] text-muted">Opcional. A categoria só organiza a lista de grupos.</p>
           </div>
 
-          <RoleSelect guildId={guildId} value="" onChange={addRole} label="Adicionar cargo" disabled={draft.submitting} />
-
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Prévia</h3>
-            <ListPreview roleIds={draft.roleIds} rolesById={rolesById} onRemove={draft.submitting ? undefined : removeRole} />
+          <div className="flex max-w-[560px] flex-col gap-2.5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium" id="role-group-roles">Cargos do grupo</span>
+                <p className="text-[13px] text-muted">A ordem da lista é a ordem dos cargos no grupo, de cima para baixo.</p>
+              </div>
+              <button
+                ref={setPickerAnchor}
+                type="button"
+                className={`${outlineButton} gap-2`}
+                aria-haspopup="dialog"
+                aria-expanded={pickerOpen}
+                disabled={draft.submitting}
+                onClick={() => setPickerOpen((open) => !open)}
+              >
+                <PlusIcon />
+                Adicionar cargos
+              </button>
+            </div>
+            <OrderedRoles
+              roleIds={draft.roleIds}
+              rolesById={rolesById}
+              labelledBy="role-group-roles"
+              disabled={draft.submitting}
+              onMove={moveRole}
+              onRemove={removeRole}
+            />
+            <p className="text-[13px] text-muted">{`${draft.roleIds.length} de ${MAX_ROLES} cargos`}</p>
           </div>
+
+          {pickerOpen && pickerAnchor ? (
+            <RoleMultiPicker
+              guildId={guildId}
+              value={draft.roleIds}
+              anchor={pickerAnchor}
+              label="Cargos do grupo"
+              max={MAX_ROLES}
+              disabled={draft.submitting}
+              onChange={setRoles}
+              onClose={() => setPickerOpen(false)}
+            />
+          ) : null}
 
           {draft.error ? <ErrorMessage message={draft.error} /> : null}
 
           <div className="flex flex-wrap gap-2">
             <SaveButton saving={draft.submitting} onClick={() => void save()}>Salvar grupo</SaveButton>
-            <button className={outlineButton} type="button" disabled={draft.submitting} onClick={() => setDraft(null)}>Cancelar</button>
+            <button className={outlineButton} type="button" disabled={draft.submitting} onClick={() => { setPickerOpen(false); setDraft(null); }}>Cancelar</button>
           </div>
         </div>
       ) : null}

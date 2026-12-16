@@ -3,12 +3,11 @@
 import { CollapsibleToggle } from '../../../../components/Collapsible';
 import { ChevronDownIcon, ChevronUpIcon } from '../../../../components/icons';
 import { errorText } from '../../../../lib/error-messages';
-import { dangerIconButton, TrashIcon } from '../../ui';
+import { dangerIconButton, iconButton, TrashIcon } from '../../ui';
 import type { RoleGroupErrorCode } from '../../../../lib/role-groups-api';
 
 const MAX_CATEGORIES = 25;
 
-const iconButton = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:border-accent-fg hover:text-accent-fg disabled:cursor-default disabled:opacity-40 disabled:hover:border-control disabled:hover:text-text';
 
 /** Frases das categorias: `quota` e `duplicate` valem aqui para categorias, não para grupos. */
 function categoryError(code: RoleGroupErrorCode, fallback: string): string {

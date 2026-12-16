@@ -8,73 +8,9 @@ import { MessagePreview } from '../../../../../components/message-editor/Message
 import { ChannelSelect } from '../../../../../components/selectors/ChannelSelect';
 import { SwitchField } from '../../../../../components/Switch';
 import { errorText } from '../../../../../lib/error-messages';
-import { card, field, outlineButton, SaveButton } from '../../../ui';
+import { field, SaveButton } from '../../../ui';
 import { requestDelivery, type TemplateErrorCode } from '../../../../../lib/templates-api';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
-
-type FolderForm = { name: string; error: string | null; submitting: boolean };
-
-function NewFolderForm({
-  form,
-  onChange,
-  onSubmit,
-  onCancel,
-}: {
-  form: FolderForm;
-  onChange: (name: string) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className={`${card} flex flex-col gap-2 p-4`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor="new-folder-name">Nome da nova pasta</label>
-        <input
-          id="new-folder-name"
-          autoFocus
-          className="min-h-9 flex-1 rounded-[10px] border border-control bg-transparent px-3 text-sm"
-          type="text"
-          value={form.name}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <SaveButton saving={form.submitting} savingLabel="Criando…" onClick={onSubmit}>Criar pasta</SaveButton>
-        <button className={outlineButton} type="button" onClick={onCancel}>Cancelar</button>
-      </div>
-      {form.error ? <ErrorMessage message={form.error} /> : null}
-    </div>
-  );
-}
-
-function RenameFolderForm({
-  folderId,
-  form,
-  onChange,
-  onSubmit,
-  onCancel,
-}: {
-  folderId: number;
-  form: FolderForm;
-  onChange: (name: string) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="sr-only" htmlFor={`rename-folder-${folderId}`}>Nome da pasta</label>
-      <input
-        id={`rename-folder-${folderId}`}
-        autoFocus
-        className="min-h-9 flex-1 rounded-[10px] border border-control bg-transparent px-3 text-sm"
-        type="text"
-        value={form.name}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <SaveButton saving={form.submitting} onClick={onSubmit}>Salvar</SaveButton>
-      <button className={outlineButton} type="button" onClick={onCancel}>Cancelar</button>
-      {form.error ? <div className="w-full"><ErrorMessage message={form.error} /></div> : null}
-    </div>
-  );
-}
 
 function DeleteFolderDialog({
   name,
@@ -296,4 +232,4 @@ function DeleteTemplateDialog({
   );
 }
 
-export { DeleteFolderDialog, DeleteTemplateDialog, NewFolderForm, RenameFolderForm, SendPanel };
+export { DeleteFolderDialog, DeleteTemplateDialog, SendPanel };

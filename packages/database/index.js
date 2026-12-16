@@ -9,6 +9,7 @@ import * as roleGroups from './role-groups.js';
 import * as memberEvents from './member-events.js';
 import * as autoRoles from './auto-roles.js';
 import * as guildLogs from './guild-logs.js';
+import * as messageLogCache from './message-log-cache.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
 import * as siteSessions from './site-sessions.js';
@@ -222,6 +223,19 @@ export function createDatabase(config, environment, onError = () => {}) {
       get: (guildId, eventKey) => connection((client) => guildLogs.get(client, guildId, eventKey), 'get_guild_log'),
       /** @param {{guildId: string, eventKey: string, expectedVersion: number|null, enabled: boolean, channelId: string|null, actorId: string}} input */
       save: (input) => connection((client) => guildLogs.save(client, input), 'save_guild_log'),
+    },
+    // Cópia cifrada das mensagens para o log de mensagem apagada (28 dias, até 2000 por canal). Só o bot.
+    messageLogCache: {
+      /** @param {string} guildId @param {readonly import('./message-log-cache.js').CachedMessageRow[]} rows */
+      save: (guildId, rows) => connection((client) => messageLogCache.save(client, guildId, rows), 'save_cached_messages'),
+      /** Lê e apaga. @param {string} guildId @param {string} messageId */
+      take: (guildId, messageId) => connection((client) => messageLogCache.take(client, guildId, messageId), 'take_cached_message'),
+      /** @param {string} guildId @param {string} messageId */
+      get: (guildId, messageId) => connection((client) => messageLogCache.get(client, guildId, messageId), 'get_cached_message'),
+      /** @param {string} guildId @param {{messageIds: readonly string[]}|{channelId: string}|{all: true}} target */
+      remove: (guildId, target) => connection((client) => messageLogCache.remove(client, guildId, target), 'remove_cached_messages'),
+      /** @param {readonly string[]|null} keepGuildIds */
+      prune: (keepGuildIds) => connection((client) => messageLogCache.prune(client, keepGuildIds), 'prune_cached_messages'),
     },
     // Ações personalizadas (botões e menus de seleção); o site administra e o bot só lê (RLS por servidor).
     customActions: {

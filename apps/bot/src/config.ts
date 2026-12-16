@@ -21,6 +21,11 @@ export type BotConfig = Readonly<{
    * Ausente: nada é guardado e o log só tenta copiar imagens na hora da exclusão.
    */
   logFilesDir?: string;
+  /**
+   * Chave AES-256 (32 bytes, `MESSAGE_CACHE_KEY` em base64) da cópia das mensagens no banco para o log de mensagem
+   * apagada. Ausente: nada é guardado no banco e o log usa só o cache de memória. Não enumerável, como o PAT.
+   */
+  messageCacheKey?: Buffer;
 }>;
 
 const configurationError = (message: string): Error => Object.assign(new Error(message), { name: 'BotConfigurationError' });
@@ -33,6 +38,7 @@ const botEnvironmentNames = [
   'DATABASE_CA',
   'GITHUB_WORKFLOW_TOKEN',
   'LOG_FILES_DIR',
+  'MESSAGE_CACHE_KEY',
 ] as const;
 
 /** Mantém só as variáveis do bot. O sufixo de ambiente não escolhe o nome. */
@@ -92,6 +98,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = loadBotEnvironment()): BotCo
   if (logFilesDir) {
     if (!isAbsolute(logFilesDir) || normalize(logFilesDir) === '/') throw configurationError('LOG_FILES_DIR must be an absolute path other than /');
     Object.assign(config, { logFilesDir: normalize(logFilesDir) });
+  }
+  const messageCacheKey = env['MESSAGE_CACHE_KEY']?.trim();
+  if (messageCacheKey) {
+    const key = /^[A-Za-z0-9+/]+={0,2}$/u.test(messageCacheKey) ? Buffer.from(messageCacheKey, 'base64') : undefined;
+    // Chave errada não desliga o recurso em silêncio: o bot não sobe, como com LOG_FILES_DIR inválido.
+    if (key?.length !== 32) throw configurationError('MESSAGE_CACHE_KEY must be 32 bytes in base64');
+    Object.defineProperty(config, 'messageCacheKey', { value: key, enumerable: false });
   }
   const githubWorkflowToken = readOptionalSecret(env, 'GITHUB_WORKFLOW_TOKEN');
   if (githubWorkflowToken !== undefined) {

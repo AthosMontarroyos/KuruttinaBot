@@ -384,7 +384,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
     // (20261101120000_member_event_messages.sql) também. bot_dev_guilds
     // (20261102120000_dev_guilds.sql) também: SELECT só para kuruttina_bot. guild_log_events
     // (20261206120000_guild_log_events.sql) segue o padrão de member_event_messages, como auto_roles
-    // (20261214130000_auto_roles.sql).
+    // (20261214130000_auto_roles.sql). message_log_cache (20261216010000_message_log_cache.sql) é só do bot.
     // Uma tabela nova entra aqui pelo nome.
     const appTables = [
       'auto_roles',
@@ -400,6 +400,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'member_event_messages',
       'message_components',
       'message_deliveries',
+      'message_log_cache',
       'message_template_folders',
       'message_templates',
       'role_group_categories',
@@ -436,6 +437,8 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       member_event_messages: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       message_components: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       message_deliveries: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
+      // Cópia cifrada das mensagens para o log de mensagem apagada (20261216010000_message_log_cache.sql): só o bot.
+      message_log_cache: { kuruttina_bot: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'] },
       message_template_folders: { kuruttina_site: siteWrite },
       // O bot só lê templates desde 20261215020000_message_templates_bot_read_only.sql.
       message_templates: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
@@ -2305,5 +2308,142 @@ describe('sessões de login do site (sobrevivem a reinícios; só o site acessa)
     expect(await sessionOf(third.origin, cookie)).toBe(false);
     await stop(third.server);
     expect((await admin.query('SELECT count(*)::int AS total FROM bot_private.site_sessions')).rows[0]?.total).toBe(0);
+  });
+});
+
+describe('cópia das mensagens para o log de mensagem apagada (só o bot; 28 dias e 2000 por canal)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const channelA = '1422623678205657161';
+  const channelB = '1422623678205657162';
+  const day = 24 * 60 * 60 * 1000;
+  const payload = (seed: number) => Buffer.alloc(40, seed % 256);
+  const messageId = (n: number) => (1500000000000000000n + BigInt(n)).toString();
+  const row = (n: number, channelId = channelA, createdAt = new Date(Date.now() - n * 1000)) =>
+    ({ channelId, messageId: messageId(n), createdAt, payload: payload(n) });
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    await admin.query('DELETE FROM bot_private.message_log_cache');
+  });
+  afterAll(dispose, 30_000);
+
+  const count = async (guildId?: string) => (await admin.query(
+    'SELECT count(*)::int AS total FROM bot_private.message_log_cache WHERE $1::text IS NULL OR guild_id = $1', [guildId ?? null],
+  )).rows[0]?.total as number;
+
+  it('grava, regrava numa edição, lê sem apagar e entrega apagando', async () => {
+    const first = row(1);
+    await bot.messageLogCache.save(ids.guildId, [first, row(2)]);
+    await bot.messageLogCache.save(ids.guildId, [{ ...first, payload: payload(99) }]);
+    expect(await bot.messageLogCache.get(ids.guildId, first.messageId)).toEqual({ ...first, payload: payload(99) });
+    expect(await bot.messageLogCache.take(ids.guildId, first.messageId)).toEqual({ ...first, payload: payload(99) });
+    expect(await bot.messageLogCache.take(ids.guildId, first.messageId)).toBeNull();
+    expect(await bot.messageLogCache.get(ids.guildId, first.messageId)).toBeNull();
+    expect(await count()).toBe(1);
+  });
+
+  it('guarda no máximo 2000 por canal e corta as mais antigas, sem tocar outro canal', async () => {
+    const now = Date.now();
+    const rows = Array.from({ length: 2005 }, (_, index) => row(index, channelA, new Date(now - index * 1000)));
+    for (let start = 0; start < rows.length; start += 500) await bot.messageLogCache.save(ids.guildId, rows.slice(start, start + 500));
+    await bot.messageLogCache.save(ids.guildId, [row(9000, channelB)]);
+    const kept = await admin.query(
+      'SELECT channel_id, count(*)::int AS total, min(created_at) AS oldest FROM bot_private.message_log_cache GROUP BY channel_id ORDER BY channel_id',
+    );
+    expect(kept.rows.map(({ channel_id, total }) => ({ channel_id, total }))).toEqual([{ channel_id: channelA, total: 2000 }, { channel_id: channelB, total: 1 }]);
+    expect(await bot.messageLogCache.get(ids.guildId, messageId(2004))).toBeNull();
+    expect(await bot.messageLogCache.get(ids.guildId, messageId(1999))).not.toBeNull();
+    await expect(bot.messageLogCache.save(ids.guildId, Array.from({ length: 501 }, (_, index) => row(index)))).rejects.toThrow(RangeError);
+  });
+
+  it('apaga por mensagens, por canal e o servidor inteiro', async () => {
+    await bot.messageLogCache.save(ids.guildId, [row(1), row(2), row(3, channelB), row(4, channelB)]);
+    await bot.messageLogCache.save(otherGuild, [row(5)]);
+    expect(await bot.messageLogCache.remove(ids.guildId, { messageIds: [messageId(1), messageId(5)] })).toBe(1);
+    expect(await bot.messageLogCache.remove(ids.guildId, { messageIds: [] })).toBe(0);
+    expect(await bot.messageLogCache.remove(ids.guildId, { channelId: channelB })).toBe(2);
+    expect(await bot.messageLogCache.remove(ids.guildId, { all: true })).toBe(1);
+    expect(await count(ids.guildId)).toBe(0);
+    expect(await count(otherGuild)).toBe(1);
+  });
+
+  it('a limpeza apaga o que passou de 28 dias e os servidores fora da lista; sem lista, só o vencido', async () => {
+    const now = Date.now();
+    await bot.messageLogCache.save(ids.guildId, [row(1, channelA, new Date(now - 29 * day)), row(2, channelA, new Date(now - 27 * day))]);
+    await bot.messageLogCache.save(otherGuild, [row(3)]);
+    expect(await bot.messageLogCache.prune(null)).toBe(1);
+    expect(await count()).toBe(2);
+    expect(await bot.messageLogCache.prune([ids.guildId])).toBe(1);
+    expect(await count(otherGuild)).toBe(0);
+    expect(await bot.messageLogCache.prune([])).toBe(1);
+    expect(await count()).toBe(0);
+
+    const definition = await admin.query(`
+      SELECT p.prosecdef AS security_definer, p.proconfig, owner.rolname AS owner
+      FROM pg_proc AS p
+      JOIN pg_namespace AS namespace ON namespace.oid = p.pronamespace
+      JOIN pg_roles AS owner ON owner.oid = p.proowner
+      WHERE namespace.nspname = 'bot_private' AND p.proname = 'prune_message_log_cache'
+    `);
+    expect(definition.rows).toEqual([{ security_definer: true, proconfig: ['search_path=pg_catalog'], owner: 'kuruttina_owner' }]);
+    const access = await admin.query(`
+      SELECT has_function_privilege('public', 'bot_private.prune_message_log_cache(text[])', 'EXECUTE') AS public_ok,
+             has_function_privilege('kuruttina_site', 'bot_private.prune_message_log_cache(text[])', 'EXECUTE') AS site_ok
+    `);
+    expect(access.rows[0]).toEqual({ public_ok: false, site_ok: false });
+  });
+
+  it('isola os servidores: o bot num servidor não lê nem apaga a cópia de outro', async () => {
+    await bot.messageLogCache.save(otherGuild, [row(1)]);
+    expect(await bot.messageLogCache.get(ids.guildId, messageId(1))).toBeNull();
+    expect(await bot.messageLogCache.take(ids.guildId, messageId(1))).toBeNull();
+    expect(await bot.messageLogCache.remove(ids.guildId, { all: true })).toBe(0);
+    expect(await count(otherGuild)).toBe(1);
+  });
+
+  it('nega ao site ler, gravar e limpar', async () => {
+    await bot.messageLogCache.save(ids.guildId, [row(1)]);
+    await expect(site.messageLogCache.get(ids.guildId, messageId(1))).rejects.toMatchObject({ code: '42501' });
+    await expect(site.messageLogCache.save(ids.guildId, [row(2)])).rejects.toMatchObject({ code: '42501' });
+    await expect(site.messageLogCache.prune(null)).rejects.toMatchObject({ code: '42501' });
+    expect(await count()).toBe(1);
+  });
+
+  it('o banco recusa bloco fora do tamanho e ID fora do formato', async () => {
+    await expect(bot.messageLogCache.save(ids.guildId, [{ ...row(1), payload: Buffer.alloc(10) }])).rejects.toMatchObject({ code: '23514' });
+    await expect(bot.messageLogCache.save(ids.guildId, [{ ...row(1), messageId: '12' }])).rejects.toMatchObject({ code: '23514' });
+    expect(await count()).toBe(0);
   });
 });

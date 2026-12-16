@@ -7,10 +7,15 @@ export interface LogFile {
   readonly data: Uint8Array;
 }
 
-/** Imagens do embed: a nova (grande) e a anterior (miniatura), por endereço do CDN do Discord. Nada é baixado nem guardado. */
+/**
+ * Imagens do embed. `combined` é a imagem de antes e depois (antiga à esquerda, nova à direita) montada na hora do evento;
+ * vai anexada e ocupa a imagem grande. Sem ela, vale o caminho por endereço do CDN: a nova (grande) e a anterior
+ * (miniatura), nada baixado nem guardado.
+ */
 export interface LogImages {
   readonly image?: string;
   readonly thumbnail?: string;
+  readonly combined?: LogFile;
 }
 
 /** Quem executou a ação. `discord` é o próprio Discord (cargos gerenciados); `unknown` não foi identificado. */

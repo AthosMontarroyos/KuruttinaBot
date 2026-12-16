@@ -27,6 +27,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
       GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}
+      MESSAGE_CACHE_KEY: ${MESSAGE_CACHE_KEY:-}
 
   site:
     build:

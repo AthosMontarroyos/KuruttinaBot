@@ -57,6 +57,18 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...base, GITHUB_WORKFLOW_TOKEN: '   ' }).githubWorkflowToken).toBeUndefined();
     expect(loadConfig({ ...base, GITHUB_WORKFLOW_TOKEN: 'bad token' }).githubWorkflowToken).toBeUndefined();
   });
+  it('reads MESSAGE_CACHE_KEY as 32 bytes in base64, out of enumerable config, and fails on a malformed key', () => {
+    expect(loadConfig(base).messageCacheKey).toBeUndefined();
+    expect(loadConfig({ ...base, MESSAGE_CACHE_KEY: '' }).messageCacheKey).toBeUndefined();
+    const key = Buffer.alloc(32, 7).toString('base64');
+    const config = loadConfig({ ...base, MESSAGE_CACHE_KEY: ` ${key}\n` });
+    expect(config.messageCacheKey).toEqual(Buffer.alloc(32, 7));
+    expect(Object.keys(config)).not.toContain('messageCacheKey');
+    expect(JSON.stringify(config)).not.toContain(key);
+    expect(selectBotEnvironment({ ...base, MESSAGE_CACHE_KEY: key })).toEqual({ ...base, MESSAGE_CACHE_KEY: key });
+    expect(() => loadConfig({ ...base, MESSAGE_CACHE_KEY: Buffer.alloc(16).toString('base64') })).toThrow('MESSAGE_CACHE_KEY');
+    expect(() => loadConfig({ ...base, MESSAGE_CACHE_KEY: 'não é base64' })).toThrow('MESSAGE_CACHE_KEY');
+  });
   it('reads LOG_FILES_DIR only as an absolute path, and leaves it out when unset', () => {
     expect(loadConfig(base).logFilesDir).toBeUndefined();
     expect(loadConfig({ ...base, LOG_FILES_DIR: ' /var/lib/kuruttina/log-files/ ' }).logFilesDir).toBe('/var/lib/kuruttina/log-files/');

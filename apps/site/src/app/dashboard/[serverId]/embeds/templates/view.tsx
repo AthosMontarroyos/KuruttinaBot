@@ -6,7 +6,7 @@ import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS } from '../../../../..
 import { describeTemplateIssues } from '../../../../../components/message-editor/format-issue';
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
-import { card, dangerHover, dangerIconButton, field, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
+import { card, dangerIconButton, field, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
 import { DeleteFolderDialog, DeleteTemplateDialog, SendPanel } from './TemplateModals';
 import { NameForm } from '../../../../../components/NameForm';
 import {
@@ -98,7 +98,7 @@ function groupByFolder(folders: FolderSummary[], items: TemplateSummary[]): Temp
   return [...groups.values(), noFolder];
 }
 
-const iconButton = 'inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-surface';
+const iconButton = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-surface';
 
 function TemplatesView({ guildId }: { guildId: string }) {
   const [items, setItems] = useState<TemplateSummary[]>([]);
@@ -526,7 +526,9 @@ function TemplatesView({ guildId }: { guildId: string }) {
                 </button>
                 <button className={outlineButton} type="button" onClick={() => void openEdit(detail.name, 'send')}>Enviar</button>
                 <button className={outlineButton} type="button" onClick={() => void openEdit(detail.name)}>Editar</button>
-                <button className={outlineButton} type="button" onClick={() => setDeleteTarget(detail.name)}>Apagar</button>
+                <button className={dangerIconButton} type="button" aria-label={`Apagar modelo ${detail.name}`} title="Apagar" onClick={() => setDeleteTarget(detail.name)}>
+                  <TrashIcon />
+                </button>
               </div>
             </>
           )}
@@ -593,11 +595,11 @@ function TemplatesView({ guildId }: { guildId: string }) {
                     <h3 className="flex min-h-11 items-center text-xl font-semibold">{group.name}</h3>
                   )}
                   {group.folderId !== null ? (
-                    <div className="ml-auto flex gap-1">
+                    <div className="ml-auto flex gap-2">
                       <button className={iconButton} type="button" aria-label={`Renomear pasta ${group.name}`} title="Renomear pasta" onClick={() => openRenameFolder({ id: group.folderId as number, name: group.name, createdAt: '' })}>
                         <PencilIcon />
                       </button>
-                      <button className={`${iconButton} ${dangerHover}`} type="button" aria-label={`Apagar pasta ${group.name}`} title="Apagar pasta" onClick={() => setDeleteFolderTarget({ id: group.folderId as number, name: group.name, createdAt: '' })}>
+                      <button className={dangerIconButton} type="button" aria-label={`Apagar pasta ${group.name}`} title="Apagar pasta" onClick={() => setDeleteFolderTarget({ id: group.folderId as number, name: group.name, createdAt: '' })}>
                         <TrashIcon />
                       </button>
                     </div>

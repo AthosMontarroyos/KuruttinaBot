@@ -33,7 +33,7 @@ type NameFormProps = {
  * renomear pastas de modelos e categorias de grupos, e para criar ações personalizadas.
  */
 function NameForm({
-  fieldId, label, value, error, submitting, submitLabel, savingLabel, hint, maxLength, boxed = false, submitDisabled = false,
+  fieldId, label, value, error, submitting, submitLabel, savingLabel = 'Salvando…', hint, maxLength, boxed = false, submitDisabled = false,
   autoFocus = false, className = '', onChange, onSubmit, onCancel,
 }: NameFormProps) {
   const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;

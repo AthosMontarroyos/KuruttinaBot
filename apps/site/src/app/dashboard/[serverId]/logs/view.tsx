@@ -4,6 +4,8 @@ import { useEffect, useId, useState } from 'react';
 import { ChevronDownIcon } from '../../../../components/icons';
 import { useFloatingNotice } from '../../../../components/FloatingNotice';
 import { Switch } from '../../../../components/Switch';
+import { ToggleAllButton } from '../../../../components/Collapsible';
+import { useCollapsedSet } from '../../../../lib/collapsed';
 import { renderChannels } from '../../../../components/selectors/ChannelSelect';
 import { errorText, serverUnavailable, sessionExpired } from '../../../../lib/error-messages';
 import { listChannels, type Channel } from '../../../../lib/guild-api';
@@ -96,8 +98,10 @@ function EventRow({ event, draft, channels, categoryChannel, onChange }: {
   );
 }
 
-function CategoryCard({ category, draft, channels, onCategoryChannel, onEvent, onToggleAll }: {
+function CategoryCard({ category, draft, channels, open, onToggleOpen, onCategoryChannel, onEvent, onToggleAll }: {
   category: LogCategory;
+  open: boolean;
+  onToggleOpen: () => void;
   draft: LogsDraft;
   channels: Channel[];
   onCategoryChannel: (id: string) => void;
@@ -106,7 +110,6 @@ function CategoryCard({ category, draft, channels, onCategoryChannel, onEvent, o
 }) {
   const events = LOG_EVENTS.filter((event) => event.category === category.id);
   const enabledCount = events.filter((event) => draft.events[event.key]?.enabled).length;
-  const [open, setOpen] = useState(false);
   const titleId = useId();
   const panelId = useId();
   const categoryChannel = draft.categories[category.id];
@@ -122,8 +125,8 @@ function CategoryCard({ category, draft, channels, onCategoryChannel, onEvent, o
           <p className="text-[13px] text-subtle">{enabledCount} de {events.length} ligados</p>
         </div>
         <Switch checked={enabledCount === events.length} onChange={onToggleAll} labelledBy={titleId} />
-        <button type="button" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-control" aria-expanded={open} aria-controls={panelId} aria-label={open ? `Recolher ${category.label}` : `Abrir ${category.label}`} onClick={() => setOpen((current) => !current)}>
-          <ChevronDownIcon className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-control hover:border-accent-fg" aria-expanded={open} aria-controls={panelId} aria-label={open ? `Recolher ${category.label}` : `Expandir ${category.label}`} title={open ? 'Recolher' : 'Expandir'} onClick={onToggleOpen}>
+          <ChevronDownIcon className={`size-5 transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
         </button>
       </div>
       <div className="flex flex-col gap-1.5 border-t border-border px-4 py-3">
@@ -141,6 +144,8 @@ function CategoryCard({ category, draft, channels, onCategoryChannel, onEvent, o
   );
 }
 
+const categoryIds: string[] = LOG_CATEGORIES.map((category) => category.id);
+
 /**
  * Logs do servidor: uma categoria por cartão, com canal padrão e interruptor geral; cada evento pode ligar, desligar
  * e usar outro canal. As alterações ficam num rascunho e vão ao servidor juntas pela barra de salvar.
@@ -153,6 +158,9 @@ function LogsView({ guildId }: { guildId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const notice = useFloatingNotice();
+  // Todas começam fechadas; o que o usuário abre ou fecha fica guardado neste navegador.
+  const collapsed = useCollapsedSet(`kuruttina.logs.${guildId}`, categoryIds);
+  const allCollapsed = categoryIds.every((id) => collapsed.has(id));
 
   async function load() {
     setLoadError(null);
@@ -243,10 +251,15 @@ function LogsView({ guildId }: { guildId: string }) {
       </p>
 
       <div className="flex flex-col gap-4">
+        <div className="-mb-2 flex justify-end">
+          <ToggleAllButton allCollapsed={allCollapsed} onToggle={() => collapsed.set(allCollapsed ? [] : categoryIds)} />
+        </div>
         {LOG_CATEGORIES.map((category) => (
           <CategoryCard
             key={category.id}
             category={category}
+            open={!collapsed.has(category.id)}
+            onToggleOpen={() => collapsed.toggle(category.id)}
             draft={draft}
             channels={data.channels}
             onCategoryChannel={(id) => edit((current) => ({ ...current, categories: { ...current.categories, [category.id]: id } }))}

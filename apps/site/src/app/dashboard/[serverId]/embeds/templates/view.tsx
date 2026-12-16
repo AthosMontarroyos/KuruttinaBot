@@ -7,7 +7,8 @@ import { describeTemplateIssues } from '../../../../../components/message-editor
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
 import { card, dangerHover, dangerIconButton, field, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
-import { DeleteFolderDialog, DeleteTemplateDialog, NewFolderForm, RenameFolderForm, SendPanel } from './TemplateModals';
+import { DeleteFolderDialog, DeleteTemplateDialog, SendPanel } from './TemplateModals';
+import { NameForm } from '../../../../../components/NameForm';
 import {
   createFolder,
   createTemplate,
@@ -431,8 +432,18 @@ function TemplatesView({ guildId }: { guildId: string }) {
       </div>
 
       {showFolderForm ? (
-        <NewFolderForm
-          form={folderForm}
+        <NameForm
+          fieldId="new-folder-name"
+          label="Nome da pasta"
+          hint="De 1 a 50 caracteres."
+          maxLength={50}
+          autoFocus
+          boxed
+          value={folderForm.name}
+          error={folderForm.error}
+          submitting={folderForm.submitting}
+          submitLabel="Criar pasta"
+          savingLabel="Criando…"
           onChange={(name) => setFolderForm((current) => ({ ...current, name }))}
           onSubmit={() => void submitFolderForm()}
           onCancel={closeFolderForm}
@@ -552,9 +563,15 @@ function TemplatesView({ guildId }: { guildId: string }) {
               onDrop={(event) => { event.preventDefault(); void handleDropOnGroup(group.folderId); }}
             >
               {renameTarget?.id === group.folderId && group.folderId !== null ? (
-                <RenameFolderForm
-                  folderId={group.folderId}
-                  form={renameForm}
+                <NameForm
+                  fieldId={`rename-folder-${group.folderId}`}
+                  label="Nome da pasta"
+                  maxLength={50}
+                  autoFocus
+                  value={renameForm.name}
+                  error={renameForm.error}
+                  submitting={renameForm.submitting}
+                  submitLabel="Salvar"
                   onChange={(name) => setRenameForm((current) => ({ ...current, name }))}
                   onSubmit={() => void submitRenameFolder()}
                   onCancel={closeRenameFolder}

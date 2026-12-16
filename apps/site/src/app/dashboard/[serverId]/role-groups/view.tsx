@@ -10,7 +10,8 @@ import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, dangerIconButton, field, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
-import { CategoryHeader, CategoryNameForm, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
+import { CategoryHeader, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
+import { NameForm } from '../../../../components/NameForm';
 import {
   createRoleGroup, createRoleGroupCategory, deleteRoleGroup, deleteRoleGroupCategory, listRoleGroupCategories, listRoleGroups,
   renameRoleGroupCategory, reorderRoleGroupCategories, updateRoleGroup,
@@ -328,8 +329,11 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
       ) : null}
 
       {newCategory && !draft ? (
-        <CategoryNameForm
+        <NameForm
           fieldId="role-group-category-new"
+          label="Nome da categoria"
+          maxLength={50}
+          autoFocus
           boxed
           value={newCategory.name}
           error={newCategory.error}
@@ -404,9 +408,12 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
             return (
               <section key={category.id} aria-label={`Categoria ${category.name}`} className="flex flex-col">
                 {renaming?.id === category.id ? (
-                  <CategoryNameForm
+                  <NameForm
                     fieldId={`role-group-category-${category.id}`}
-                    boxed={false}
+                    label="Nome da categoria"
+                    maxLength={50}
+                    autoFocus
+                    className="pb-2"
                     value={renaming.name}
                     error={renaming.error}
                     submitting={renaming.submitting}

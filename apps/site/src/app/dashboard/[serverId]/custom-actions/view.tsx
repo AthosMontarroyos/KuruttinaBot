@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../../../../lib/error-messages';
-import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
+import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, primaryButton, StatusSkeleton } from '../../ui';
 import { createCustomAction, deleteCustomAction, listCustomActions, type CustomAction, type CustomActionErrorCode, type CustomActionKind } from './custom-actions-api';
 import { ButtonConfigModal, SelectConfigModal } from './config-modal';
 import { CloseIcon } from '../../../../components/icons';
+import { NameForm } from '../../../../components/NameForm';
 
 const MAX_ITEMS = 50;
 
@@ -113,29 +114,20 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
 
     return (
       <>
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <div className="flex min-w-[200px] flex-1 flex-col gap-1">
-            <label className="text-sm font-medium" htmlFor={inputId}>Nome da ação</label>
-            <input
-              id={inputId}
-              className="min-h-9 rounded-[10px] border border-control bg-transparent px-3 text-sm"
-              type="text"
-              maxLength={50}
-              value={name}
-              disabled={creating}
-              onChange={(event) => { setName(event.target.value); setFormError(null); }}
-            />
-          </div>
-          <SaveButton type="submit" saving={creating} savingLabel="Criando…" disabled={!canCreate}>Criar</SaveButton>
-        </form>
+        <NameForm
+          fieldId={inputId}
+          label="Nome da ação"
+          maxLength={50}
+          value={name}
+          error={formError?.text ?? null}
+          submitting={creating}
+          submitLabel="Criar"
+          savingLabel="Criando…"
+          submitDisabled={!canCreate}
+          onChange={(next) => { setName(next); setFormError(null); }}
+          onSubmit={() => void create()}
+        />
 
-        {formError ? <p role="alert" className="text-sm text-danger">{formError.text}</p> : null}
         {notice ? <p role="status" className="text-sm text-muted">{notice}</p> : null}
         {sessionLost ? (
           <button className={primaryButton} type="button" onClick={() => location.assign('/login')}>Entrar de novo</button>

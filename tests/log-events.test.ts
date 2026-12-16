@@ -6,6 +6,7 @@ import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
 import { registerLogEvents } from '../apps/bot/src/events/logs/logEvents.js';
 import type { AttachmentCopier } from '../apps/bot/src/infrastructure/discord/logs/attachmentCopier.js';
+import type { MessageStore, StoredMessage } from '../apps/bot/src/infrastructure/discord/logs/messageStore.js';
 import { overwriteChanges, rolePermissionChanges } from '../apps/bot/src/infrastructure/discord/logs/permissionNames.js';
 
 const guildId = '1422623678205657160';
@@ -349,6 +350,97 @@ describe('anexos guardados ao chegar', () => {
     const off = build(null);
     await off.emit(withFile());
     expect(off.keep).not.toHaveBeenCalled();
+  });
+});
+
+describe('cópia das mensagens no banco (texto e autor depois de um reinício)', () => {
+  const author = { id: userId, bot: false };
+  function build(destination: string | null = '555', logChannel = '4') {
+    const client = new EventEmitter() as unknown as Client;
+    Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map() } });
+    const submitted: LogCandidate[] = [];
+    const stored = new Map<string, StoredMessage>();
+    const store = {
+      keep: vi.fn((where: { guildId: string; channelId: string; messageId: string }, _createdAt: number, message: Omit<StoredMessage, 'channelId'>) => {
+        stored.set(where.messageId, { ...message, channelId: where.channelId });
+      }),
+      take: vi.fn(async (_guild: string, messageId: string) => { const found = stored.get(messageId) ?? null; stored.delete(messageId); return found; }),
+      peek: vi.fn(async (_guild: string, messageId: string) => stored.get(messageId) ?? null),
+      forget: vi.fn(),
+      stop: async () => undefined,
+    } satisfies MessageStore;
+    const config = { destination: async (_guild: string, key: string) => (key === 'message.delete' ? destination : null), isActive: async () => true, isLogChannel: async (_guild: string, channel: string) => channel === logChannel, guildsWith: async () => new Set<string>() };
+    registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, noAttachments, store);
+    const emit = async (event: string, ...args: unknown[]) => {
+      (client as unknown as EventEmitter).emit(event, ...args);
+      for (let turn = 0; turn < 30; turn += 1) await Promise.resolve();
+    };
+    return { submitted, emit, store, stored };
+  }
+  const arrived = (extra: object = {}) => ({ id: '9', guildId, channelId: '3', partial: false, system: false, createdTimestamp: 1_000, content: 'oi', author, attachments: new Map(), ...extra });
+  const gone = { guildId, channelId: '3', id: '9', partial: true, content: null, author: null, attachments: new Map() };
+
+  it('guarda só com o log de mensagem apagada ligado, fora dos canais de log, sem o próprio bot e sem mensagem de sistema', async () => {
+    const on = build();
+    await on.emit(Events.MessageCreate, arrived());
+    await on.emit(Events.MessageCreate, arrived({ id: '10', channelId: '4' }));
+    await on.emit(Events.MessageCreate, arrived({ id: '11', author: { id: botUserId, bot: true } }));
+    await on.emit(Events.MessageCreate, arrived({ id: '12', system: true }));
+    expect(on.store.keep).toHaveBeenCalledTimes(1);
+    expect(on.store.keep).toHaveBeenCalledWith({ guildId, channelId: '3', messageId: '9' }, 1_000, { authorId: userId, content: 'oi' });
+    const off = build(null);
+    await off.emit(Events.MessageCreate, arrived());
+    expect(off.store.keep).not.toHaveBeenCalled();
+  });
+
+  it('mensagem fora do cache usa autor, texto e resposta da cópia, e a cópia sai com o log', async () => {
+    const { submitted, emit, store, stored } = build();
+    await emit(Events.MessageCreate, arrived({ content: 'guardada', reference: { channelId: '3', messageId: '7' } }));
+    expect(store.keep.mock.calls[0]?.[2]).toEqual({ authorId: userId, content: 'guardada', replyTo: { channelId: '3', messageId: '7' } });
+    await emit(Events.MessageDelete, gone);
+    expect(submitted).toEqual([expect.objectContaining({
+      key: 'message.delete', subjectId: userId,
+      values: expect.objectContaining({ author: `<@${userId}>`, content: 'guardada', replyTo: `[Ir para a mensagem](https://discord.com/channels/${guildId}/3/7)` }),
+    })]);
+    expect(stored.size).toBe(0);
+    // Mensagem ainda no cache de memória também tira a cópia do banco.
+    await emit(Events.MessageCreate, arrived({ id: '20' }));
+    await emit(Events.MessageDelete, arrived({ id: '20' }));
+    expect(store.take).toHaveBeenLastCalledWith(guildId, '20');
+    expect(stored.size).toBe(0);
+  });
+
+  it('sem cópia, fora do cache segue dizendo "Conteúdo indisponível" sem autor', async () => {
+    const { submitted, emit } = build();
+    await emit(Events.MessageDelete, gone);
+    expect(submitted[0]).toMatchObject({ key: 'message.delete', values: { content: 'Conteúdo indisponível' } });
+    expect(submitted[0]?.subjectId).toBeUndefined();
+  });
+
+  it('edição fora do cache usa o "antes" da cópia e regrava a cópia com o texto novo', async () => {
+    const { submitted, emit, stored } = build();
+    await emit(Events.MessageCreate, arrived({ content: 'antes' }));
+    const after = { ...arrived({ content: 'depois' }), url: 'https://discord.com/x' };
+    await emit(Events.MessageUpdate, { ...gone, content: null }, after);
+    expect(submitted).toEqual([expect.objectContaining({ key: 'message.edit', values: expect.objectContaining({ before: 'antes', after: 'depois' }) })]);
+    expect(stored.get('9')?.content).toBe('depois');
+    await emit(Events.MessageUpdate, { ...after, content: 'depois' }, { ...after, content: 'de novo' });
+    expect(submitted.map((candidate) => candidate.values['before'])).toEqual(['antes', 'depois']);
+    expect(stored.get('9')?.content).toBe('de novo');
+  });
+
+  it('exclusão em massa, canal, tópico e servidor apagados esquecem as cópias', async () => {
+    const { emit, store } = build();
+    await emit(Events.MessageBulkDelete, new Collection([['1', gone], ['2', gone]]), { id: '3', guildId });
+    await emit(Events.ChannelDelete, { id: '3', guildId, name: 'geral', type: ChannelType.GuildText, isDMBased: () => false, isThread: () => false, parent: null });
+    await emit(Events.ThreadDelete, { id: '8', guildId, parentId: '3', name: 'tópico' });
+    await emit(Events.GuildDelete, { id: guildId });
+    expect(store.forget.mock.calls).toEqual([
+      [guildId, { messageIds: ['1', '2'] }],
+      [guildId, { channelId: '3' }],
+      [guildId, { channelId: '8' }],
+      [guildId, { all: true }],
+    ]);
   });
 });
 

@@ -40,6 +40,8 @@ apps/bot/src/
 │   │   │   ├── attachmentStore.ts
 │   │   │   ├── auditEvidence.ts
 │   │   │   ├── logSender.ts
+│   │   │   ├── messageCipher.ts
+│   │   │   ├── messageStore.ts
 │   │   │   └── permissionNames.ts
 │   │   ├── messages/
 │   │   │   ├── actionValues.ts

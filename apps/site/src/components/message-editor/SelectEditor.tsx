@@ -6,6 +6,7 @@ import { useGuildId } from '../../lib/guild-context';
 import { EmojiPicker, type EmojiValue } from '../selectors/EmojiPicker';
 import { LIMITS, newOptionValue, record, text } from './message-model';
 import { useDismiss } from '../../lib/dismiss';
+import { CloseIcon, GearIcon } from '../icons';
 
 type Row = Record<string, unknown>;
 type Option = Record<string, unknown>;
@@ -21,23 +22,6 @@ const arrowButtonClass = 'flex h-4 w-5 items-center justify-center rounded text-
 const fieldInput = 'min-h-8 w-full rounded bg-[#1e1f22] px-2 text-sm text-[#dbdee1] outline outline-1 focus:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-60';
 const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wide text-[#b5bac1]';
 const popoverClass = 'absolute left-0 top-full z-10 mt-2 flex w-[240px] flex-col gap-3 rounded-[8px] border border-white/10 bg-[#111214] p-3 text-left text-[#dbdee1] shadow-2xl';
-
-function GearIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M4 4l8 8M12 4l-8 8" />
-    </svg>
-  );
-}
 
 /** Ação (Component de menu) do menu: `undefined` quando não há ou quando o valor não é um id inteiro. */
 function componentOf(menu: Row): number | undefined {
@@ -223,7 +207,7 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
             className={iconButtonClass}
             onClick={() => setOpen(open?.type === 'menu' ? null : { type: 'menu' })}
           >
-            <GearIcon />
+            <GearIcon className="size-4" />
           </button>
 
           {open?.type === 'menu' ? (
@@ -352,7 +336,7 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                     className={iconButtonClass}
                     onClick={() => setOpen(optionOpen ? null : { type: 'option', index })}
                   >
-                    <GearIcon />
+                    <GearIcon className="size-4" />
                   </button>
 
                   {optionOpen ? (
@@ -429,7 +413,7 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                   className={iconButtonClass}
                   onClick={() => remove(index)}
                 >
-                  <CloseIcon />
+                  <CloseIcon className="size-3" />
                 </button>
               </li>
             );

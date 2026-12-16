@@ -16,6 +16,7 @@ import {
 import { defaultFunctionConfig, FunctionConfigEditor, functionTypeMeta, readRoleIds, rolesOnlyFieldKey } from './function-config';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
 import { useDismiss } from '../../../../lib/dismiss';
+import { CloseIcon, GearIcon } from '../../../../components/icons';
 
 export const compactPrimaryButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border-0 bg-button px-3 text-sm font-semibold text-button-text hover:bg-secondary';
 export const compactOutlineButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface';
@@ -77,23 +78,6 @@ function configErrorText(code: CustomActionErrorCode, fallback: string): string 
 
 function functionLabel(type: string): string {
   return functionTypes[type]?.label ?? type;
-}
-
-function XIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-    </svg>
-  );
 }
 
 /**
@@ -289,7 +273,7 @@ export function FunctionList({ guildId, functions, onChange, disabled = false }:
                 }}
                 className={`inline-flex size-7 items-center justify-center rounded-full hover:bg-surface disabled:opacity-50 ${expanded ? 'bg-surface text-text' : 'text-muted'}`}
               >
-                <GearIcon />
+                <GearIcon className="size-4" />
               </button>
               <button
                 type="button"
@@ -299,7 +283,7 @@ export function FunctionList({ guildId, functions, onChange, disabled = false }:
                 onClick={() => removeAt(index)}
                 className={`inline-flex size-7 items-center justify-center rounded-full text-text disabled:opacity-50 ${dangerHover}`}
               >
-                <XIcon />
+                <CloseIcon className="size-4" />
               </button>
             </span>
           );
@@ -458,7 +442,7 @@ function ConfigModalShell({
           onClick={requestClose}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-border disabled:opacity-50"
         >
-          <XIcon />
+          <CloseIcon className="size-4" />
         </button>
       </header>
 
@@ -741,7 +725,7 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
                         disabled={saving}
                         onClick={() => removeOption(option.key)}
                       >
-                        <XIcon />
+                        <CloseIcon className="size-4" />
                       </button>
                     </div>
                     <FunctionList

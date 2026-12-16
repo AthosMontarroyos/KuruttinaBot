@@ -14,7 +14,9 @@ import { handleClientReady } from '#bot/events/client/clientReady.js';
 import { handleInteractionCreate } from '#bot/events/interactions/interactionCreate.js';
 import { createAttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import { createAttachmentStore } from '#bot/infrastructure/discord/logs/attachmentStore.js';
-import { registerLogEvents } from '#bot/events/logs/logEvents.js';
+import { MESSAGE_COPY_KEYS, registerLogEvents } from '#bot/events/logs/logEvents.js';
+import { createMessageCipher } from '#bot/infrastructure/discord/logs/messageCipher.js';
+import { createMessageStore } from '#bot/infrastructure/discord/logs/messageStore.js';
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
 import { handleAutoRoleJoin, handleAutoRoleRules } from '#bot/events/members/autoRole.js';
 import { handleMessageCreate } from '#bot/events/messages/messageCreate.js';
@@ -150,8 +152,26 @@ export async function startBot(correlationId: string): Promise<void> {
         })
       : undefined;
     const attachmentCopier = createAttachmentCopier(undefined, attachmentStore);
-    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier, createBeforeAfterImages());
-    stopOnFailure.push(() => logEvents.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
+    // Com MESSAGE_CACHE_KEY, texto e autor ficam cifrados no banco (28 dias, até 2000 por canal) para o log de
+    // mensagem apagada e editada funcionar depois de um reinício. Sem a chave, só o cache de memória.
+    const messageStore = config.messageCacheKey
+      ? createMessageStore({
+        port: database.messageLogCache,
+        cipher: createMessageCipher(config.messageCacheKey),
+        // Fica a cópia só de quem ainda tem o log de mensagem apagada ligado e ainda tem o bot. Antes do Gateway
+        // pronto a lista de servidores está vazia: a limpeza então só vence o que passou de 28 dias.
+        keepGuilds: async () => {
+          const enabled = await logConfig.guildsWith(MESSAGE_COPY_KEYS);
+          if (!enabled || !client?.isReady()) return null;
+          const present = client.guilds.cache;
+          return new Set([...enabled].filter((guildId) => present.has(guildId)));
+        },
+        onError: (error, operation) => log('error', 'message_cache_failed', { correlationId, operation, errorName: error instanceof Error ? error.name : 'UnknownError' }),
+      })
+      : undefined;
+    if (!messageStore) log('info', 'message_cache_disabled', { correlationId });
+    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier, messageStore, createBeforeAfterImages());
+    stopOnFailure.push(() => logEvents.stop(), () => messageStore?.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
     // Lido do próprio client, para a contagem incluir os eventos de log registrados acima.
     const listened = client.eventNames().map(String);
     log('info', 'events_loaded', { count: listened.length, events: listened.join(', '), correlationId });
@@ -172,7 +192,8 @@ export async function startBot(correlationId: string): Promise<void> {
           // Stop admission first, let accepted commands finish while Discord remains connected.
           // Para de pegar trabalho novo e espera o ciclo em andamento (envio ou criação de cargos) antes de fechar o banco.
           logEvents.stop();
-          await Promise.all([deliveryPoller.stop(), rolePresetImporter.stop()]);
+          // Grava o que ainda está na fila da cópia de mensagens antes de fechar o banco.
+          await Promise.all([deliveryPoller.stop(), rolePresetImporter.stop(), messageStore?.stop()]);
           attachmentStore?.stop();
           logResolver.stop();
           logSender.stop();

@@ -9,6 +9,7 @@ import { describeGuildSettings } from '#bot/application/logs/guildSettings.js';
 import type { LogActor, LogCandidate, LogFile, LogImages } from '#bot/application/logs/types.js';
 import type { AttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
 import type { BeforeAfterImages, PictureShape } from '#bot/infrastructure/discord/logs/beforeAfterImage.js';
+import type { MessageStore } from '#bot/infrastructure/discord/logs/messageStore.js';
 import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -58,7 +59,15 @@ const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.fi
 /** Para o que os logs deixam agendado (fim de castigo, leitura de modelos). Chamado no desligamento. */
 export interface LogEvents { stop(): void }
 
-export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier, pictures?: BeforeAfterImages): LogEvents {
+/** Logs cuja exclusão usa a cópia da mensagem (texto, autor e anexos guardados ao chegar). */
+export const MESSAGE_COPY_KEYS = ['message.delete', 'message.delete_by_moderator'] as const;
+
+/**
+ * `messages`: cópia cifrada no banco (opcional, só com `MESSAGE_CACHE_KEY`). Sem ela, o texto vem só do cache de
+ * memória do discord.js. `pictures`: monta a imagem de antes e depois dos logs de foto (opcional; sem ela, os
+ * logs de foto saem com a nova grande e a antiga em miniatura, por endereço).
+ */
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier, messages?: MessageStore, pictures?: BeforeAfterImages): LogEvents {
   let stopped = false;
   function submit(candidate: LogCandidate): void {
     // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
@@ -385,14 +394,34 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   // Mensagens
   // Anexos são guardados ao chegar (só onde o log de mensagem apagada está ligado, fora dos canais de log): depois que a
   // mensagem some, o Discord apaga o arquivo e o log não teria o que reenviar.
+  // O texto e o autor vão para a cópia cifrada no banco (`messages`), com a mesma condição.
+  async function keepsMessagesIn(guildId: string, channelId: string): Promise<boolean> {
+    const wanted = (await Promise.all(MESSAGE_COPY_KEYS.map((key) => config.destination(guildId, key)))).some(Boolean);
+    return wanted && !await config.isLogChannel(guildId, channelId);
+  }
+
+  /** Guarda (ou regrava, depois de uma edição) texto, autor e resposta de uma mensagem completa. */
+  function storeMessage(message: Message | PartialMessage): void {
+    if (!messages || message.partial || !message.guildId || !message.author || message.author.id === client.user?.id || message.system) return;
+    const reference = message.reference?.messageId ? { channelId: message.reference.channelId ?? message.channelId, messageId: message.reference.messageId } : undefined;
+    messages.keep({ guildId: message.guildId, channelId: message.channelId, messageId: message.id }, message.createdTimestamp, {
+      authorId: message.author.id,
+      content: message.content,
+      ...(reference ? { replyTo: reference } : {}),
+    });
+  }
+
   on(Events.MessageCreate, (message: Message) => {
+    if (!message.guildId || message.author.id === client.user?.id) return;
     const keep = attachments.keep;
-    if (!keep || !message.guildId || message.attachments.size === 0 || message.author.id === client.user?.id) return;
+    const files = keep !== undefined && message.attachments.size > 0;
+    const copy = messages !== undefined && !message.system;
+    if (!files && !copy) return;
     const guildId = message.guildId;
     void (async () => {
-      const wanted = (await Promise.all([config.destination(guildId, 'message.delete'), config.destination(guildId, 'message.delete_by_moderator')])).some(Boolean);
-      if (!wanted || await config.isLogChannel(guildId, message.channelId)) return;
-      await keep.call(attachments, message);
+      if (!await keepsMessagesIn(guildId, message.channelId)) return;
+      if (copy) storeMessage(message);
+      if (files) await keep.call(attachments, message);
     })().catch(() => log('error', 'log_event_failed', { event: Events.MessageCreate, errorName: 'AttachmentKeepFailed' }));
   });
 
@@ -401,22 +430,27 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     const guildId = message.guildId;
     const at = Date.now();
     const channelOfMessage = message.channelId;
-    const content = message.partial ? 'Conteúdo indisponível' : message.content === '' ? 'Sem texto' : message.content;
-    const reference = message.reference?.messageId;
-    const replyLink = reference ? `[Ir para a mensagem](https://discord.com/channels/${guildId}/${message.reference?.channelId ?? message.channelId}/${reference})` : undefined;
     void (async () => {
       // Apagar um log do próprio bot não gera outro log. Mensagem do bot já é ignorada acima; num canal de log, a que
       // chega sem autor é um log que saiu do cache. A de outra pessoa continua sendo registrada.
       if (!message.author && await config.isLogChannel(guildId, channelOfMessage)) return;
+      // A cópia do banco sai sempre (o log a leva); fora do cache de memória, é dela que vêm texto, autor e resposta.
+      const stored = messages ? await messages.take(guildId, message.id) : null;
+      const authorId = message.author?.id ?? stored?.authorId;
+      const written = message.partial ? stored?.content : message.content;
+      const content = written === undefined ? 'Conteúdo indisponível' : written === '' ? 'Sem texto' : written;
+      const reference = message.reference?.messageId
+        ? { channelId: message.reference.channelId ?? message.channelId, messageId: message.reference.messageId }
+        : stored?.replyTo;
       // A cópia guardada quando a mensagem chegou (ou a imagem baixada agora) segue no log e é apagada do disco.
       const kept = await attachments.collect(message);
-      const replyTo = replyLink ? await describeReply(message, replyLink) : undefined;
+      const replyTo = reference ? await describeReply(message, reference) : undefined;
       submit({
         ...base('message.delete', guildId, {
-          ...(message.author ? { subjectId: message.author.id, actor: user(message.author.id) } : {}),
+          ...(authorId ? { subjectId: authorId, actor: user(authorId) } : {}),
           channelId: message.channelId,
           values: {
-            ...(message.author ? { author: mention(message.author.id) } : {}),
+            ...(authorId ? { author: mention(authorId) } : {}),
             channel: channelMention(message.channelId),
             content,
             ...(replyTo ? { replyTo } : {}),
@@ -434,13 +468,17 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
    * "Em resposta a": autor e trecho da mensagem respondida, com o link. Vem do cache ou de uma busca curta; se a
    * mensagem original já sumiu ou o Discord demora, fica só o link. Nunca lança nem atrasa o log por mais de 1,5 s.
    */
-  async function describeReply(message: Message | PartialMessage, link: string): Promise<string> {
+  async function describeReply(message: Message | PartialMessage, reference: { channelId: string; messageId: string }): Promise<string> {
+    const link = `[Ir para a mensagem](https://discord.com/channels/${message.guildId}/${reference.channelId}/${reference.messageId})`;
     try {
-      const referenceId = message.reference?.messageId;
-      if (!referenceId) return link;
+      const referenceId = reference.messageId;
       const cached = message.channel?.messages?.cache?.get(referenceId);
+      // Sem `message.reference` (mensagem fora do cache, resposta vinda da cópia do banco), busca no próprio canal.
+      const fetchOriginal = (): Promise<Message | null> => message.reference?.messageId
+        ? message.fetchReference()
+        : reference.channelId === message.channelId && message.channel?.messages ? message.channel.messages.fetch(referenceId) : Promise.resolve(null);
       const original = cached ?? await Promise.race([
-        message.fetchReference(),
+        fetchOriginal(),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500)),
       ]);
       if (!original) return link;
@@ -464,20 +502,55 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
         footer: `ID da mensagem: ${after.id}`,
       }));
     }
-    if (!after.guildId || after.author?.bot || before.content === null || after.content === null || before.content === after.content) return;
-    submit(base('message.edit', after.guildId, {
-      ...(after.author ? { subjectId: after.author.id, actor: user(after.author.id) } : {}),
-      channelId: after.channelId,
-      values: { ...(after.author ? { author: mention(after.author.id) } : {}), channel: channelMention(after.channelId), before: before.content || 'Sem texto', after: after.content || 'Sem texto', link: after.url },
-      footer: `ID da mensagem: ${after.id}`,
-    }));
+    if (!after.guildId || after.content === null) return;
+    const guildId = after.guildId;
+    const afterContent = after.content;
+    const edited = (beforeContent: string): void => {
+      if (after.author?.bot || beforeContent === afterContent) return;
+      submit(base('message.edit', guildId, {
+        ...(after.author ? { subjectId: after.author.id, actor: user(after.author.id) } : {}),
+        channelId: after.channelId,
+        values: { ...(after.author ? { author: mention(after.author.id) } : {}), channel: channelMention(after.channelId), before: beforeContent || 'Sem texto', after: afterContent || 'Sem texto', link: after.url },
+        footer: `ID da mensagem: ${after.id}`,
+      }));
+    };
+    // A cópia do banco passa a ter o texto novo, para uma exclusão depois da edição mostrar o que ficou.
+    const refresh = (): void => {
+      if (!messages) return;
+      void keepsMessagesIn(guildId, after.channelId).then((keep) => { if (keep) storeMessage(after); }).catch(() => undefined);
+    };
+    if (before.content !== null) {
+      edited(before.content);
+      if (before.content !== afterContent) refresh();
+      return;
+    }
+    // Fora do cache de memória: o "antes" vem da cópia do banco, se houver.
+    if (!messages) return;
+    void (async () => {
+      const stored = await messages.peek(guildId, after.id);
+      if (!stored || stored.content === afterContent) return;
+      edited(stored.content);
+      refresh();
+    })().catch(() => log('error', 'log_event_failed', { event: Events.MessageUpdate, errorName: 'MessageCacheReadFailed' }));
   });
 
-  on(Events.MessageBulkDelete, (messages: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel) => {
+  on(Events.MessageBulkDelete, (deleted: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel) => {
+    // O log em massa só conta; as cópias dessas mensagens saem do banco.
+    messages?.forget(channel.guildId, { messageIds: [...deleted.keys()] });
     // Num canal de log, limpar só logs do bot (ou de mensagens sem autor conhecido) não vira outro log.
-    const onlyOwn = messages.every((message) => !message.author || message.author.id === client.user?.id);
-    if (!onlyOwn) { bulkDeleted(messages, channel); return; }
-    void config.isLogChannel(channel.guildId, channel.id).then((isLog) => { if (!isLog) bulkDeleted(messages, channel); }).catch(() => undefined);
+    const onlyOwn = deleted.every((message) => !message.author || message.author.id === client.user?.id);
+    if (!onlyOwn) { bulkDeleted(deleted, channel); return; }
+    void config.isLogChannel(channel.guildId, channel.id).then((isLog) => { if (!isLog) bulkDeleted(deleted, channel); }).catch(() => undefined);
+  });
+  // Canal, tópico ou servidor que some leva as cópias junto.
+  on(Events.ChannelDelete, (channel: Channel) => {
+    if (!channel.isDMBased()) messages?.forget(channel.guildId, { channelId: channel.id });
+  });
+  on(Events.ThreadDelete, (thread: AnyThreadChannel) => {
+    if (thread.guildId) messages?.forget(thread.guildId, { channelId: thread.id });
+  });
+  on(Events.GuildDelete, (guild: Guild) => {
+    messages?.forget(guild.id, { all: true });
   });
   function bulkDeleted(messages: ReadonlyCollection<string, Message | PartialMessage>, channel: GuildTextBasedChannel): void {
     const cached = messages.filter((message) => !message.partial).size;

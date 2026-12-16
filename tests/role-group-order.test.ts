@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { moveItem } from '../apps/site/src/lib/move';
+import { moveItem } from '../apps/site/src/lib/move.js';
 
 describe('moveItem', () => {
   it('swaps an item with its neighbour above or below', () => {

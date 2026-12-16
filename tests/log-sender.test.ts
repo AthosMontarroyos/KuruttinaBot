@@ -67,6 +67,15 @@ describe('remetente dos logs', () => {
     expect(payload.allowedMentions).toEqual({ parse: [] });
   });
 
+  it('imagem de antes e depois vai sem spoiler, com o nome que o embed cita, antes dos outros arquivos', async () => {
+    const { sender, send } = setup();
+    sender.send(entry({ key: 'member.avatar_update', images: { combined: { name: 'antes-e-depois.png', data: new Uint8Array([1]) } } }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const payload = send.mock.calls[0]?.[0] as unknown as { files: Array<{ name: string }>; embeds: Array<{ image?: { url: string } }> };
+    expect(payload.files.map((file) => file.name)).toEqual(['antes-e-depois.png']);
+    expect(payload.embeds[0]?.image).toEqual({ url: 'attachment://antes-e-depois.png' });
+  });
+
   it('log sem arquivos não leva o campo files', async () => {
     const { sender, send } = setup();
     sender.send(entry());

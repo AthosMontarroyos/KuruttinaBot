@@ -6,8 +6,9 @@ import {
 import type { LogConfig } from '#bot/application/logs/config.js';
 import type { LogResolver } from '#bot/application/logs/resolver.js';
 import { describeGuildSettings } from '#bot/application/logs/guildSettings.js';
-import type { LogActor, LogCandidate, LogImages } from '#bot/application/logs/types.js';
+import type { LogActor, LogCandidate, LogFile, LogImages } from '#bot/application/logs/types.js';
 import type { AttachmentCopier } from '#bot/infrastructure/discord/logs/attachmentCopier.js';
+import type { BeforeAfterImages, PictureShape } from '#bot/infrastructure/discord/logs/beforeAfterImage.js';
 import { overwriteChanges, rolePermissionChanges } from '#bot/infrastructure/discord/logs/permissionNames.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -57,11 +58,28 @@ const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.fi
 /** Para o que os logs deixam agendado (fim de castigo, leitura de modelos). Chamado no desligamento. */
 export interface LogEvents { stop(): void }
 
-export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier): LogEvents {
+export function registerLogEvents(client: Client, resolver: LogResolver, config: LogConfig, attachments: AttachmentCopier, pictures?: BeforeAfterImages): LogEvents {
   let stopped = false;
   function submit(candidate: LogCandidate): void {
     // Servidor sem nenhum log ligado não gasta janela de espera nem consulta ao audit log.
     void config.isActive(candidate.guildId).then((active) => { if (active) resolver.submit(candidate); }).catch(() => undefined);
+  }
+
+  /**
+   * Troca de foto ou banner: com o log ligado em algum dos servidores, a imagem antiga é baixada agora (o link do CDN
+   * pode parar de abrir depois da troca) e o log sai com a imagem de antes e depois, montada uma vez para todos. Se a
+   * montagem falhar, sai como antes, com a nova grande e a antiga em miniatura por endereço.
+   */
+  function submitPictures(candidates: readonly LogCandidate[], before: string | null | undefined, after: string | null | undefined, shape: PictureShape): void {
+    if (!pictures) {
+      for (const candidate of candidates) submit(candidate);
+      return;
+    }
+    void (async () => {
+      const wanted = await Promise.all(candidates.map((candidate) => config.destination(candidate.guildId, candidate.key).then((channel) => channel !== null, () => false)));
+      const combined: LogFile | null = wanted.some(Boolean) ? await pictures.compose(before, after, shape) : null;
+      return candidates.map((candidate, index) => (combined && wanted[index] ? { ...candidate, images: { ...candidate.images, combined } } : candidate));
+    })().catch(() => candidates).then((list) => { for (const candidate of list) submit(candidate); });
   }
 
   /** Executa o tratador de um evento, isolando falha para não derrubar os demais. */
@@ -281,11 +299,11 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       // Perfil do servidor (Nitro): separado do perfil global, que o usuário muda em todos os servidores de uma vez.
       if (before.avatar !== after.avatar) {
         const [was, now] = [before.avatarURL(IMAGE_OPTIONS), after.avatarURL(IMAGE_OPTIONS)];
-        submit(base('member.server_avatar_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhuma (usava a foto global)'), after: picture(now, 'Nenhuma (volta a usar a foto global)') }, images: imagesOf(was, now) }));
+        submitPictures([base('member.server_avatar_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhuma (usava a foto global)'), after: picture(now, 'Nenhuma (volta a usar a foto global)') }, images: imagesOf(was, now) })], was, now, 'square');
       }
       if (before.banner !== after.banner) {
         const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
-        submit(base('member.server_banner_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhum (usava o banner global)'), after: picture(now, 'Nenhum (volta a usar o banner global)') }, images: imagesOf(was, now) }));
+        submitPictures([base('member.server_banner_update', guildId, { ...common, actor: user(after.id), values: { member, before: picture(was, 'Nenhum (usava o banner global)'), after: picture(now, 'Nenhum (volta a usar o banner global)') }, images: imagesOf(was, now) })], was, now, 'profileBanner');
       }
       if (before.premiumSinceTimestamp === null && after.premiumSinceTimestamp !== null) {
         submit(base('member.boost_start', guildId, { ...common, actor: user(after.id), values: { member, boosts: String(after.guild.premiumSubscriptionCount ?? 0) } }));
@@ -313,17 +331,18 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (guilds.length === 0) return;
     const common = { subjectId: after.id, actor: user(after.id), footer: `ID do usuário: ${after.id}` };
     const member = mention(after.id);
+    const forEachGuild = (key: LogCandidate['key'], extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): LogCandidate[] => guilds.map((guild) => base(key, guild.id, extra));
     const emit = (key: LogCandidate['key'], extra: Omit<LogCandidate, 'key' | 'guildId' | 'at'>): void => {
-      for (const guild of guilds) submit(base(key, guild.id, extra));
+      for (const candidate of forEachGuild(key, extra)) submit(candidate);
     };
     if (before.avatar !== after.avatar) {
       const [was, now] = [before.avatarURL(IMAGE_OPTIONS), after.avatarURL(IMAGE_OPTIONS)];
-      emit('member.avatar_update', { ...common, values: { member, before: picture(was, 'Nenhuma (foto padrão)'), after: picture(now, 'Nenhuma (foto padrão)') }, images: imagesOf(was, now) });
+      submitPictures(forEachGuild('member.avatar_update', { ...common, values: { member, before: picture(was, 'Nenhuma (foto padrão)'), after: picture(now, 'Nenhuma (foto padrão)') }, images: imagesOf(was, now) }), was, now, 'square');
     }
     // O banner global só chega quando o Discord o inclui no evento; sem o dado dos dois lados não há como comparar.
     if (before.banner !== undefined && after.banner !== undefined && before.banner !== after.banner) {
       const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
-      emit('member.banner_update', { ...common, values: { member, before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) });
+      submitPictures(forEachGuild('member.banner_update', { ...common, values: { member, before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }), was, now, 'profileBanner');
     }
     const changes = [
       ...(before.username !== after.username ? [`Nome de usuário: ${text(before.username)} → ${text(after.username)}`] : []),
@@ -339,15 +358,15 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
     if (before.name !== after.name) submit(base('server.name_update', guildId, { ...common, values: { before: text(before.name), after: text(after.name) } }));
     if (before.icon !== after.icon) {
       const [was, now] = [before.iconURL(IMAGE_OPTIONS), after.iconURL(IMAGE_OPTIONS)];
-      submit(base('server.icon_update', guildId, { ...common, values: { before: picture(was, 'Nenhuma'), after: picture(now, 'Nenhuma') }, images: imagesOf(was, now) }));
+      submitPictures([base('server.icon_update', guildId, { ...common, values: { before: picture(was, 'Nenhuma'), after: picture(now, 'Nenhuma') }, images: imagesOf(was, now) })], was, now, 'square');
     }
     if (before.banner !== after.banner) {
       const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
-      submit(base('server.banner_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }));
+      submitPictures([base('server.banner_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) })], was, now, 'wide');
     }
     if (before.splash !== after.splash) {
       const [was, now] = [before.splashURL(IMAGE_OPTIONS), after.splashURL(IMAGE_OPTIONS)];
-      submit(base('server.splash_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }));
+      submitPictures([base('server.splash_update', guildId, { ...common, values: { before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) })], was, now, 'wide');
     }
     if (before.description !== after.description) {
       submit(base('server.description_update', guildId, { ...common, values: { before: text(before.description) || 'Sem descrição', after: text(after.description) || 'Sem descrição' } }));

@@ -6,18 +6,19 @@ import { createOwnActions } from '../apps/bot/src/application/logs/ownActions.js
 import type { LogCandidate } from '../apps/bot/src/application/logs/types.js';
 import { registerLogEvents } from '../apps/bot/src/events/logs/logEvents.js';
 import type { AttachmentCopier } from '../apps/bot/src/infrastructure/discord/logs/attachmentCopier.js';
+import type { BeforeAfterImages } from '../apps/bot/src/infrastructure/discord/logs/beforeAfterImage.js';
 import { overwriteChanges, rolePermissionChanges } from '../apps/bot/src/infrastructure/discord/logs/permissionNames.js';
 
 const guildId = '1422623678205657160';
 const userId = '666948364507545600';
 const botUserId = '1000000000000000001';
 
-function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = [], logChannel = '') {
+function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id: string; members: { cache: Map<string, unknown> } }> = [], logChannel = '', pictures?: BeforeAfterImages, destination: (guildId: string) => string | null = () => null) {
   const client = new EventEmitter() as unknown as Client;
   Object.assign(client, { user: { id: botUserId }, guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) } });
   const submitted: LogCandidate[] = [];
-  const config = { destination: async () => null, isActive: async () => true, isLogChannel: async (_guildId: string, channelId: string) => channelId === logChannel, guildsWith: async () => new Set<string>() };
-  registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, attachments);
+  const config = { destination: async (guildId: string) => destination(guildId), isActive: async () => true, isLogChannel: async (_guildId: string, channelId: string) => channelId === logChannel, guildsWith: async () => new Set<string>() };
+  registerLogEvents(client, { submit: (candidate) => submitted.push(candidate), stop: () => undefined, pendingCount: () => 0 }, config, attachments, pictures);
   const emit = async (event: string, ...args: unknown[]) => {
     (client as unknown as EventEmitter).emit(event, ...args);
     for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
@@ -389,6 +390,34 @@ describe('perfil e servidor alterados', () => {
     expect(submitted).toEqual([expect.objectContaining({ key: 'member.avatar_update', guildId, actor: { kind: 'user', id: userId }, images: { image: url('nova'), thumbnail: url('antiga') } })]);
     await emit(Events.UserUpdate, account('nova', 'ana', 'Ana'), account('nova', 'ana2', 'Ana B'));
     expect(submitted[1]).toMatchObject({ key: 'member.name_update', values: { changes: 'Nome de usuário: ana → ana2\nNome de exibição: Ana → Ana B' } });
+  });
+
+  it('com o log ligado, a foto antiga e a nova vão numa imagem só, montada uma vez para todos os servidores', async () => {
+    const other = '1422623678205657999';
+    const off = '1422623678205657888';
+    const combined = { name: 'antes-e-depois.png', data: new Uint8Array([7]) };
+    const compose = vi.fn(async () => combined);
+    const inGuild = { members: { cache: new Map([[userId, {}]]) } };
+    const { submitted, emit } = setup(noAttachments, [{ id: guildId, ...inGuild }, { id: other, ...inGuild }, { id: off, ...inGuild }], '', { compose }, (id) => (id === off ? null : '333'));
+    const account = (avatar: string | null) => ({ id: userId, partial: false, avatar, banner: undefined, username: 'ana', globalName: null, avatarURL: () => url(avatar ?? ''), bannerURL: () => null });
+    await emit(Events.UserUpdate, account(null), account('nova'));
+    await vi.waitFor(() => expect(submitted).toHaveLength(3));
+    expect(compose).toHaveBeenCalledTimes(1);
+    expect(compose).toHaveBeenCalledWith(null, url('nova'), 'square');
+    expect(submitted.find((candidate) => candidate.guildId === guildId)?.images).toEqual({ image: url('nova'), combined });
+    expect(submitted.find((candidate) => candidate.guildId === other)?.images?.combined).toBe(combined);
+    // Servidor com o log desligado não espera a montagem nem leva a imagem.
+    expect(submitted.find((candidate) => candidate.guildId === off)?.images).toEqual({ image: url('nova') });
+  });
+
+  it('montagem que falha deixa o log como antes, com a nova grande e a antiga em miniatura', async () => {
+    const compose = vi.fn(async () => null);
+    const { submitted, emit } = setup(noAttachments, [], '', { compose }, () => '333');
+    const guild = (icon: string) => ({ id: guildId, name: 'A', icon, banner: null, splash: null, description: null, iconURL: () => url(icon), bannerURL: () => null, splashURL: () => null });
+    await emit(Events.GuildUpdate, { ...guild('i1') }, { ...guild('i2') });
+    await vi.waitFor(() => expect(submitted.map((candidate) => candidate.key)).toContain('server.icon_update'));
+    expect(compose).toHaveBeenCalledWith(url('i1'), url('i2'), 'square');
+    expect(submitted.find((candidate) => candidate.key === 'server.icon_update')?.images).toEqual({ image: url('i2'), thumbnail: url('i1') });
   });
 
   it('foto e banner do perfil do servidor são eventos próprios e não confundem com o global', async () => {

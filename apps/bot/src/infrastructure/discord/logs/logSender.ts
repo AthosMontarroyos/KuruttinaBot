@@ -129,8 +129,11 @@ export function createLogSender(client: Client, config: LogConfig): LogSender {
       author,
       emojis: Object.fromEntries(names.map((name, index) => [name, resolved[index] ?? ''])),
     });
+    // A imagem de antes e depois vai sem spoiler e com o nome que o embed cita (`attachment://`); é o bot que a monta.
+    const combined = entry.images?.combined;
+    const files = [...(combined ? [new AttachmentBuilder(Buffer.from(combined.data), { name: combined.name })] : []), ...spoilerFiles(entry.files ?? [])];
     // Menção em embed nunca notifica; o parse vazio garante o mesmo em qualquer outro texto.
-    enqueue(channel, { embeds: [embed], allowedMentions: { parse: [] }, ...(entry.files && entry.files.length > 0 ? { files: spoilerFiles(entry.files) } : {}) }, entry.key, entry.at);
+    enqueue(channel, { embeds: [embed], allowedMentions: { parse: [] }, ...(files.length > 0 ? { files } : {}) }, entry.key, entry.at);
   }
 
   return {

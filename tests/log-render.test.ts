@@ -134,4 +134,12 @@ describe('emojis dentro dos valores', () => {
     expect(embed.thumbnail).toEqual({ url: 'https://cdn/antigo.png' });
     expect(renderLogEmbed({ entry: entry(), author: { name: 'Fulano' }, emojis }).image).toBeUndefined();
   });
+
+  it('com a imagem de antes e depois, ela ocupa a imagem grande e a miniatura sai', () => {
+    const images = { image: 'https://cdn/novo.png', thumbnail: 'https://cdn/antigo.png', combined: { name: 'antes-e-depois.png', data: new Uint8Array([1]) } };
+    const embed = renderLogEmbed({ entry: entry({ key: 'member.avatar_update', values: { member: '<@2>', before: '[Ver imagem](a)', after: '[Ver imagem](b)' }, images }), author: { name: 'Fulano' }, emojis });
+    expect(embed.image).toEqual({ url: 'attachment://antes-e-depois.png' });
+    expect(embed.thumbnail).toBeUndefined();
+    expect(embed.fields?.map((field) => field.value)).toContain('[Ver imagem](a)');
+  });
 });

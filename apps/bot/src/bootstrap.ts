@@ -24,6 +24,7 @@ import { verifyBotIdentity } from '#bot/infrastructure/discord/identity.js';
 import { createDiscordEmojiAdapter } from '#bot/infrastructure/discord/emojis/emojiAdapter.js';
 import { createEmojiLookup } from '#bot/infrastructure/discord/emojis/emojiLookup.js';
 import { createAuditEvidence } from '#bot/infrastructure/discord/logs/auditEvidence.js';
+import { createBeforeAfterImages } from '#bot/infrastructure/discord/logs/beforeAfterImage.js';
 import { createLogSender } from '#bot/infrastructure/discord/logs/logSender.js';
 import type { ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
 import { createDeliveryPoller, type DeliveryDatabasePort } from '#bot/infrastructure/discord/messages/deliveryPoller.js';
@@ -149,7 +150,7 @@ export async function startBot(correlationId: string): Promise<void> {
         })
       : undefined;
     const attachmentCopier = createAttachmentCopier(undefined, attachmentStore);
-    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier);
+    const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier, createBeforeAfterImages());
     stopOnFailure.push(() => logEvents.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
     // Lido do próprio client, para a contagem incluir os eventos de log registrados acima.
     const listened = client.eventNames().map(String);

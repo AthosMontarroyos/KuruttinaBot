@@ -454,11 +454,11 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       const referenceId = reference.messageId;
       const cached = message.channel?.messages?.cache?.get(referenceId);
       // Sem `message.reference` (mensagem fora do cache, resposta vinda da cópia do banco), busca no próprio canal.
-      const fetchOriginal = message.reference?.messageId
+      const fetchOriginal = (): Promise<Message | null> => message.reference?.messageId
         ? message.fetchReference()
         : reference.channelId === message.channelId && message.channel?.messages ? message.channel.messages.fetch(referenceId) : Promise.resolve(null);
       const original = cached ?? await Promise.race([
-        fetchOriginal,
+        fetchOriginal(),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500)),
       ]);
       if (!original) return link;

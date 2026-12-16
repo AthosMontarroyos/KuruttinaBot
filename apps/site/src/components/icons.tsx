@@ -165,6 +165,39 @@ function ChevronUpIcon({ className = 'size-[18px]' }: IconProps) {
   );
 }
 
+function ChevronRightIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <StrokeIcon className={className} strokeWidth={2.2}>
+      <path d="M9 6l6 6-6 6" />
+    </StrokeIcon>
+  );
+}
+
+function FolderIcon({ className = 'size-6' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+    </StrokeIcon>
+  );
+}
+
+function FolderPlusIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM12 11v4M10 13h4" />
+    </StrokeIcon>
+  );
+}
+
+function GearIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </StrokeIcon>
+  );
+}
+
 function SearchIcon({ className = 'size-5' }: IconProps) {
   return (
     <StrokeIcon className={className} strokeWidth={1.9}>
@@ -236,12 +269,16 @@ export {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   ChevronUpIcon,
   ChevronsIcon,
   CloseIcon,
   CopyIcon,
   ConstructionIcon,
   FileTextIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  GearIcon,
   GlobeIcon,
   GridIcon,
   MonitorIcon,

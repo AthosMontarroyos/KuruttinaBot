@@ -7,6 +7,7 @@ import { EmojiPicker, type EmojiValue } from '../selectors/EmojiPicker';
 import { buttonStyles } from './ComponentsPreview';
 import { LIMITS, record, text } from './message-model';
 import { useDismiss } from '../../lib/dismiss';
+import { CloseIcon, GearIcon } from '../icons';
 
 type Button = Record<string, unknown>;
 type ButtonStyle = 'primary' | 'secondary' | 'success' | 'danger' | 'link';
@@ -88,23 +89,6 @@ function withStyle(button: Button, style: ButtonStyle): Button {
   delete next.url;
   if (button.style === 'link' || text(button.customId) === '') next.customId = newCustomId();
   return next;
-}
-
-function GearIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M4 4l8 8M12 4l-8 8" />
-    </svg>
-  );
 }
 
 type ButtonRowEditorProps = {
@@ -225,7 +209,7 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
             onOpenChange(!open);
           }}
         >
-          <GearIcon />
+          <GearIcon className="size-4" />
         </button>
         <EmojiPicker
           guildId={guildId}
@@ -250,7 +234,7 @@ function ButtonPill({ button, open, components, guildId, onOpenChange, onChange,
         />
         {isLink ? <span aria-hidden="true" className="text-xs">↗</span> : null}
         <button type="button" aria-label="Remover botão" className={pillIconClass} onClick={onRemove}>
-          <CloseIcon />
+          <CloseIcon className="size-3" />
         </button>
       </div>
 

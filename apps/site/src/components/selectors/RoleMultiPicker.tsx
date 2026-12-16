@@ -7,6 +7,7 @@ import { RoleMark } from './RoleMark';
 import { listAssignableRoles } from './RoleSelect';
 import { ErrorMessage } from '../ErrorMessage';
 import { useDismiss } from '../../lib/dismiss';
+import { CloseIcon, PlusIcon } from '../icons';
 
 type RoleMultiPickerProps = {
   /** Servidor cujos cargos são listados. */
@@ -31,22 +32,6 @@ const PANEL_GAP = 6;
 const PANEL_MARGIN = 12;
 const PANEL_MAX_HEIGHT = 420;
 const chipButton = 'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted hover:text-danger disabled:opacity-50';
-
-function PlusIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
 
 /** Posição do painel: fixo na tela, acima do elemento quando cabe (senão abaixo), sem mexer no layout. */
 function panelPosition(anchor: HTMLElement): CSSProperties {
@@ -151,7 +136,7 @@ function RoleMultiPicker({ guildId, value, onChange, anchor, onClose, label = 'C
                   <RoleMark role={role} />
                   <span className="truncate">{name}</span>
                   <button type="button" className={chipButton} aria-label={`Remover ${name}`} title="Remover" disabled={disabled} onClick={() => onChange(value.filter((id) => id !== roleId))}>
-                    <CloseIcon />
+                    <CloseIcon className="size-3.5" />
                   </button>
                 </li>
               );

@@ -25,6 +25,7 @@ import {
   type TemplateSummary,
   type ValidationDetail,
 } from '../../../../../lib/templates-api';
+import { ChevronRightIcon, FolderIcon, FolderPlusIcon } from '../../../../../components/icons';
 
 const NO_FOLDER_KEY = '__no_folder__';
 
@@ -95,31 +96,6 @@ function groupByFolder(folders: FolderSummary[], items: TemplateSummary[]): Temp
 }
 
 const iconButton = 'inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-surface';
-
-function NewFolderIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-5" aria-hidden="true">
-      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
-      <path d="M12 11v4M10 13h4" />
-    </svg>
-  );
-}
-
-function FolderIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-6 shrink-0 text-muted" aria-hidden="true">
-      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
-    </svg>
-  );
-}
-
-function ChevronIcon({ open }: { open: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`size-5 shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden="true">
-      <path d="m9 6 6 6-6 6" />
-    </svg>
-  );
-}
 
 function TemplatesView({ guildId }: { guildId: string }) {
   const [items, setItems] = useState<TemplateSummary[]>([]);
@@ -452,7 +428,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
         <h2 className="text-[22px] font-semibold">Templates de mensagem</h2>
         <div className="flex items-center gap-2">
           <button className={iconButton} type="button" aria-label="Nova pasta" title="Nova pasta" onClick={openFolderForm}>
-            <NewFolderIcon />
+            <FolderPlusIcon className="size-5" />
           </button>
           <button ref={createButtonRef} className={primaryButton} type="button" onClick={openCreate}>Criar modelo</button>
         </div>
@@ -594,8 +570,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
                       title={collapsedFolders.has(group.key) ? 'Mostrar modelos' : 'Esconder modelos'}
                       onClick={() => toggleFolder(group.key)}
                     >
-                      <ChevronIcon open={!collapsedFolders.has(group.key)} />
-                      <FolderIcon />
+                      <ChevronRightIcon className={`size-5 shrink-0 text-muted transition-transform motion-reduce:transition-none ${collapsedFolders.has(group.key) ? '' : 'rotate-90'}`} />
+                      <FolderIcon className="size-6 shrink-0 text-muted" />
                       <h3 className="truncate text-base font-semibold text-muted">{group.name}</h3>
                       <span className="text-[13px] text-muted">({group.items.length})</span>
                     </button>

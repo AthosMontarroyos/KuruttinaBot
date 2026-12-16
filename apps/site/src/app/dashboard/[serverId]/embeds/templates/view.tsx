@@ -6,7 +6,7 @@ import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS } from '../../../../..
 import { describeTemplateIssues } from '../../../../../components/message-editor/format-issue';
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
-import { card, dangerIconButton, field, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
+import { card, dangerIconButton, field, iconButton, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
 import { DeleteFolderDialog, DeleteTemplateDialog, SendPanel } from './TemplateModals';
 import { NameForm } from '../../../../../components/NameForm';
 import {
@@ -97,8 +97,6 @@ function groupByFolder(folders: FolderSummary[], items: TemplateSummary[]): Temp
   }
   return [...groups.values(), noFolder];
 }
-
-const iconButton = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text hover:bg-surface';
 
 function TemplatesView({ guildId }: { guildId: string }) {
   const [items, setItems] = useState<TemplateSummary[]>([]);

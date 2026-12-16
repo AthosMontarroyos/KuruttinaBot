@@ -8,6 +8,10 @@ import { PreviewProvider } from './preview-values';
 import { ChatMessage, MessagePreview } from './ChatMessagePreview';
 import { LIMITS, emptyEmbed, isSavedRow, parseState, record, toTemplate, type EditorState } from './message-model';
 import { ErrorMessage } from '../ErrorMessage';
+import { SegmentedControl } from '../SegmentedControl';
+
+/** Aba do topo do editor: os dois modos de edição e os dois painéis. */
+type EditorTab = 'visual' | 'json' | 'variables' | 'send';
 
 type MessageEditorProps = {
   /** JSON do modelo de mensagem (`{ content?, embeds, components }`) com que o editor começa; vazio para uma mensagem nova. */
@@ -79,7 +83,18 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
     if (mode !== 'json') showJson();
   };
 
-  const tab = (active: boolean) => `rounded-[8px] px-3 py-1 text-sm font-medium ${active ? 'bg-border text-text' : 'text-muted hover:text-text'}`;
+  const activeTab: EditorTab = panel ?? mode;
+  const tabs: { value: EditorTab; label: string }[] = [
+    { value: 'visual', label: 'Visual' },
+    ...(allowJson ? [{ value: 'json' as const, label: 'JSON' }] : []),
+    { value: 'variables', label: 'Variáveis' },
+    ...(sendPanel ? [{ value: 'send' as const, label: 'Enviar' }] : []),
+  ];
+  const selectTab = (next: EditorTab) => {
+    if (next === 'visual') openVisual();
+    else if (next === 'json') openJson();
+    else setPanel(next);
+  };
   const rowsFull = state.components.length >= LIMITS.actionRows;
 
   return (
@@ -88,12 +103,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
         <div className="flex flex-wrap items-center gap-3">
           <span className="mr-auto text-sm font-medium">{label}</span>
           {headerAction}
-          <div className="flex gap-1" role="group" aria-label="Modo de edição">
-            <button type="button" className={tab(panel === null && mode === 'visual')} aria-pressed={panel === null && mode === 'visual'} onClick={openVisual}>Visual</button>
-            {allowJson ? <button type="button" className={tab(panel === null && mode === 'json')} aria-pressed={panel === null && mode === 'json'} onClick={openJson}>JSON</button> : null}
-            <button type="button" className={tab(panel === 'variables')} aria-pressed={panel === 'variables'} onClick={() => setPanel('variables')}>Variáveis</button>
-            {sendPanel ? <button type="button" className={tab(panel === 'send')} aria-pressed={panel === 'send'} onClick={() => setPanel('send')}>Enviar</button> : null}
-          </div>
+          <SegmentedControl label="Modo de edição" size="sm" options={tabs} value={activeTab} onChange={selectTab} />
         </div>
         {modeError ? <ErrorMessage message={modeError} /> : null}
         {panel === 'variables' ? (

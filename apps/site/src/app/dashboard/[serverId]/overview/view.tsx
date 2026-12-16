@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Guild } from '../../../../lib/session';
 import { listCategories, listChannels, listRoles, listVoiceChannels } from '../../../../lib/guild-api';
 import { memberFormat } from '../../ui';
+import { SegmentedControl } from '../../../../components/SegmentedControl';
 
 const displayClass = "font-display font-medium tracking-[-0.04em] [font-variation-settings:'SOFT'_100,'opsz'_144]";
 
@@ -9,6 +10,7 @@ type Counts = { roles: number | null; categories: number | null; channels: numbe
 type Period = 7 | 30 | 90;
 
 const periods: Period[] = [7, 30, 90];
+const periodOptions = periods.map((days) => ({ value: String(days), label: `${days} dias` }));
 
 /** Cada célula: divisórias finas entre colunas no celular (2 colunas) e no desktop (5 colunas). */
 const numberCells: { key: 'roles' | 'categories' | 'members' | 'channels' | 'voice'; label: string; className: string }[] = [
@@ -130,19 +132,13 @@ function OverviewView({ guild }: { guild: Guild }) {
               </span>
             </div>
           </div>
-          <div role="group" aria-label="Período" className="flex gap-1">
-            {periods.map((option) => (
-              <button
-                key={option}
-                className={`min-h-9 rounded-lg px-3.5 text-sm font-medium min-[701px]:min-h-8 min-[701px]:px-3 min-[701px]:text-[13px] ${period === option ? 'bg-surface font-semibold text-text' : 'text-muted hover:text-text'}`}
-                type="button"
-                aria-pressed={period === option}
-                onClick={() => setPeriod(option)}
-              >
-                {option} dias
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Período"
+            size="sm"
+            options={periodOptions}
+            value={String(period)}
+            onChange={(next) => setPeriod(Number(next) as Period)}
+          />
         </div>
 
         <div role="img" aria-label="Gráfico de entradas e saídas do servidor, ainda sem dados" className="relative h-[220px] overflow-hidden rounded-xl border border-border min-[701px]:h-[260px]">

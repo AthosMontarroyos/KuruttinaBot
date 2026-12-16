@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ROLE_PRESET_CATEGORIES, ROLE_PRESET_LIMITS, type PresetFamily } from '@kuruttina/role-presets';
-import { CheckIcon, ChevronDownIcon } from '../../../../components/icons';
+import { CheckIcon } from '../../../../components/icons';
 import { errorText } from '../../../../lib/error-messages';
 import { useCollapsedSet } from '../../../../lib/collapsed';
+import { CollapsibleToggle, ToggleAllButton } from '../../../../components/Collapsible';
 import { listRoles, type Role } from '../../../../lib/guild-api';
 import { card, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton } from '../../ui';
 import {
@@ -69,16 +70,19 @@ function Family({ family, open, existing, repeated, selected, onToggleOpen, onTo
     <section aria-label={`Família ${family.name}`} className={`flex flex-col gap-2 ${open ? '' : 'border-b border-border'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-xl font-semibold">
-          <button className="group flex min-h-11 min-w-0 items-center gap-2 text-left" type="button" aria-expanded={open} aria-controls={contentId} onClick={onToggleOpen}>
-            <ChevronDownIcon className={`size-5 shrink-0 ${open ? '' : '-rotate-90'}`} />
-            <span className="group-hover:underline group-hover:underline-offset-4">{family.name}</span>
-            <span className={`text-sm font-normal ${chosen > 0 ? 'text-text' : 'text-muted'}`}>{chosen > 0 ? `${chosen} de ${family.roles.length} escolhidas` : `${family.roles.length} cores`}</span>
+          <CollapsibleToggle
+            open={open}
+            contentId={contentId}
+            onToggle={onToggleOpen}
+            name={family.name}
+            detail={chosen > 0 ? <span className="text-text">{chosen} de {family.roles.length} escolhidas</span> : `${family.roles.length} cores`}
+          >
             {open ? null : (
               <span aria-hidden="true" className="ml-1 hidden gap-1 min-[701px]:inline-flex">
                 {family.roles.map((role) => <Swatch key={role.id} color={role.color} small />)}
               </span>
             )}
-          </button>
+          </CollapsibleToggle>
         </h4>
         {available.length > 0 ? (
           <button className={linkButton} type="button" onClick={onToggleAll}>{allChosen ? 'Limpar' : 'Selecionar todas'}</button>
@@ -311,16 +315,20 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
       <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">Modelos prontos</p>
       <div className="flex flex-col gap-1 rounded-[14px] border border-border px-4 pt-1 pb-1">
         <h3 className="text-xl font-semibold">
-          <button className="group flex min-h-16 w-full min-w-0 items-center gap-2 text-left" type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => cards.toggle(category.id)}>
-            <ChevronDownIcon className={`size-5 shrink-0 ${open ? '' : '-rotate-90'}`} />
-            <span className="group-hover:underline group-hover:underline-offset-4">{category.name}</span>
-            <span className="text-sm font-normal text-muted">{plural(category.families.length, 'família', 'famílias')}, {plural(roleTotal, 'cor', 'cores')}</span>
+          <CollapsibleToggle
+            className="min-h-16 w-full"
+            open={open}
+            contentId={bodyId}
+            onToggle={() => cards.toggle(category.id)}
+            name={category.name}
+            detail={`${plural(category.families.length, 'família', 'famílias')}, ${plural(roleTotal, 'cor', 'cores')}`}
+          >
             {open ? null : (
               <span aria-hidden="true" className="ml-auto hidden gap-1 min-[701px]:inline-flex">
                 {category.families.map((family) => <Swatch key={family.id} color={representativeColor(family)} small />)}
               </span>
             )}
-          </button>
+          </CollapsibleToggle>
         </h3>
 
         {open ? (
@@ -341,10 +349,7 @@ function RolePresetsSection({ guildId, onGroupsChanged }: RolePresetsSectionProp
                 <p className="text-[15px] text-muted">{category.description} Cada família vira um grupo de cargos na categoria “{category.name}”.</p>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm text-muted">O servidor tem {serverRoleCount} de {ROLE_PRESET_LIMITS.rolesPerGuild} cargos.</span>
-                  <div className="flex items-center gap-4">
-                    <button className={linkButton} type="button" onClick={() => families.set([])}>Expandir todas</button>
-                    <button className={linkButton} type="button" onClick={() => families.set(allIds)}>Recolher todas</button>
-                  </div>
+                  <ToggleAllButton allCollapsed={allIds.every((id) => families.has(id))} onToggle={() => families.set(allIds.every((id) => families.has(id)) ? [] : allIds)} />
                 </div>
 
                 <div className="flex flex-col gap-5">

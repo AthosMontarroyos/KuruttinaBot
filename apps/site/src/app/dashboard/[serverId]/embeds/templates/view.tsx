@@ -25,7 +25,9 @@ import {
   type TemplateSummary,
   type ValidationDetail,
 } from '../../../../../lib/templates-api';
-import { ChevronRightIcon, FolderIcon, FolderPlusIcon } from '../../../../../components/icons';
+import { FolderIcon, FolderPlusIcon } from '../../../../../components/icons';
+import { CollapsibleToggle, ToggleAllButton } from '../../../../../components/Collapsible';
+import { useCollapsedSet } from '../../../../../lib/collapsed';
 
 const NO_FOLDER_KEY = '__no_folder__';
 
@@ -126,7 +128,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
   const [draggedTemplate, setDraggedTemplate] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
-  const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(new Set());
+  const collapsedFolders = useCollapsedSet(`kuruttina.template-folders.${guildId}`);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -354,14 +356,6 @@ function TemplatesView({ guildId }: { guildId: string }) {
     }
   }, [deleteFolderTarget, guildId, loadFirstPage, loadFolders]);
 
-  const toggleFolder = useCallback((key: string) => {
-    setCollapsedFolders((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  }, []);
-
   const handleDropOnGroup = useCallback(async (targetFolderId: number | null) => {
     const name = draggedTemplate;
     setDraggedTemplate(null);
@@ -409,6 +403,8 @@ function TemplatesView({ guildId }: { guildId: string }) {
   }
 
   const groups = groupByFolder(folders, items);
+  const folderKeys = groups.filter((group) => group.folderId !== null).map((group) => group.key);
+  const allFoldersCollapsed = folderKeys.length > 0 && folderKeys.every((key) => collapsedFolders.has(key));
   const editing = view.kind === 'create' || view.kind === 'edit';
   const unsaved = savedBaseline !== null && (form.name !== savedBaseline.name || form.contentJson !== savedBaseline.contentJson);
   const savedNotice = editing && !unsaved && saveConfirmed;
@@ -542,6 +538,11 @@ function TemplatesView({ guildId }: { guildId: string }) {
         </div>
       ) : (
         <div className="flex flex-col gap-6">
+          {folderKeys.length > 0 ? (
+            <div className="-mb-4 flex justify-end">
+              <ToggleAllButton allCollapsed={allFoldersCollapsed} onToggle={() => collapsedFolders.set(allFoldersCollapsed ? [] : folderKeys)} />
+            </div>
+          ) : null}
           {groups.map((group) => (
             <div
               key={group.key}
@@ -561,22 +562,18 @@ function TemplatesView({ guildId }: { guildId: string }) {
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   {group.folderId !== null ? (
-                    <button
-                      className="flex min-w-0 items-center gap-2 rounded-[10px] px-1 py-1 text-left hover:bg-surface"
-                      type="button"
-                      aria-expanded={!collapsedFolders.has(group.key)}
-                      aria-controls={`folder-items-${group.key}`}
-                      aria-label={`${collapsedFolders.has(group.key) ? 'Mostrar' : 'Esconder'} modelos da pasta ${group.name}`}
-                      title={collapsedFolders.has(group.key) ? 'Mostrar modelos' : 'Esconder modelos'}
-                      onClick={() => toggleFolder(group.key)}
-                    >
-                      <ChevronRightIcon className={`size-5 shrink-0 text-muted transition-transform motion-reduce:transition-none ${collapsedFolders.has(group.key) ? '' : 'rotate-90'}`} />
-                      <FolderIcon className="size-6 shrink-0 text-muted" />
-                      <h3 className="truncate text-base font-semibold text-muted">{group.name}</h3>
-                      <span className="text-[13px] text-muted">({group.items.length})</span>
-                    </button>
+                    <h3 className="min-w-0 text-xl font-semibold">
+                      <CollapsibleToggle
+                        open={!collapsedFolders.has(group.key)}
+                        contentId={`folder-items-${group.key}`}
+                        onToggle={() => collapsedFolders.toggle(group.key)}
+                        icon={<FolderIcon className="size-6 shrink-0 text-muted" />}
+                        name={group.name}
+                        detail={group.items.length === 1 ? '1 modelo' : `${group.items.length} modelos`}
+                      />
+                    </h3>
                   ) : (
-                    <h3 className="text-base font-semibold text-muted">{group.name}</h3>
+                    <h3 className="flex min-h-11 items-center text-xl font-semibold">{group.name}</h3>
                   )}
                   {group.folderId !== null ? (
                     <div className="ml-auto flex gap-1">

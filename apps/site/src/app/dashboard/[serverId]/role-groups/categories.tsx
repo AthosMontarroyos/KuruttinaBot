@@ -1,5 +1,6 @@
 'use client';
 
+import { CollapsibleToggle } from '../../../../components/Collapsible';
 import { ChevronDownIcon, ChevronUpIcon } from '../../../../components/icons';
 import { errorText } from '../../../../lib/error-messages';
 import { card, dangerIconButton, outlineButton, SaveButton, TrashIcon } from '../../ui';
@@ -27,19 +28,6 @@ function groupCount(count: number): string {
   return `${count} ${count === 1 ? 'grupo' : 'grupos'}`;
 }
 
-type ToggleButtonProps = { name: string; count: number; open: boolean; contentId: string; onToggleOpen: () => void };
-
-/** Nome da categoria como botão que expande e recolhe a lista de grupos dela. */
-function ToggleButton({ name, count, open, contentId, onToggleOpen }: ToggleButtonProps) {
-  return (
-    <button className="group flex min-h-11 min-w-0 items-center gap-2 text-left" type="button" aria-expanded={open} aria-controls={contentId} onClick={onToggleOpen}>
-      <ChevronDownIcon className={`size-5 shrink-0 ${open ? '' : '-rotate-90'}`} />
-      <span className="truncate group-hover:underline group-hover:underline-offset-4">{name}</span>
-      <span className="shrink-0 text-sm font-normal text-muted">{groupCount(count)}</span>
-    </button>
-  );
-}
-
 type CategoryHeaderProps = {
   name: string;
   count: number;
@@ -60,7 +48,7 @@ function CategoryHeader({ name, count, first, last, busy, open, contentId, onTog
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
       <h3 className="min-w-0 text-xl font-semibold">
-        <ToggleButton name={name} count={count} open={open} contentId={contentId} onToggleOpen={onToggleOpen} />
+        <CollapsibleToggle name={name} detail={groupCount(count)} open={open} contentId={contentId} onToggle={onToggleOpen} />
       </h3>
       <div className="flex items-center gap-1">
         <button className={iconButton} type="button" aria-label={`Subir a categoria ${name}`} title="Subir" disabled={first || busy} onClick={() => onMove(-1)}>
@@ -82,7 +70,7 @@ function CategoryHeader({ name, count, first, last, busy, open, contentId, onTog
 function UncategorizedHeader({ count, open, contentId, onToggleOpen }: { count: number; open: boolean; contentId: string; onToggleOpen: () => void }) {
   return (
     <h3 className="pb-2 text-xl font-semibold text-muted">
-      <ToggleButton name="Sem categoria" count={count} open={open} contentId={contentId} onToggleOpen={onToggleOpen} />
+      <CollapsibleToggle name="Sem categoria" detail={groupCount(count)} open={open} contentId={contentId} onToggle={onToggleOpen} />
     </h3>
   );
 }

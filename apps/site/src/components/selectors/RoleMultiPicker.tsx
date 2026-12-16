@@ -8,6 +8,7 @@ import { listAssignableRoles } from './RoleSelect';
 import { ErrorMessage } from '../ErrorMessage';
 import { useDismiss } from '../../lib/dismiss';
 import { CloseIcon, PlusIcon } from '../icons';
+import { compactOutlineButton } from '../../app/dashboard/ui';
 
 type RoleMultiPickerProps = {
   /** Servidor cujos cargos são listados. */
@@ -121,7 +122,7 @@ function RoleMultiPicker({ guildId, value, onChange, anchor, onClose, label = 'C
       {state.status === 'failed' ? (
         <div className="flex flex-col items-start gap-2">
           <ErrorMessage message={guildListProblem(state.error)} />
-          <button type="button" className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-border" onClick={() => void reload()}>Tentar de novo</button>
+          <button type="button" className={compactOutlineButton} onClick={() => void reload()}>Tentar de novo</button>
         </div>
       ) : null}
 

@@ -6,7 +6,7 @@ import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS } from '../../../../..
 import { describeTemplateIssues } from '../../../../../components/message-editor/format-issue';
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
-import { card, dangerHover, dangerIconButton, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
+import { card, dangerHover, dangerIconButton, field, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
 import { DeleteFolderDialog, DeleteTemplateDialog, NewFolderForm, RenameFolderForm, SendPanel } from './TemplateModals';
 import {
   createFolder,
@@ -463,7 +463,7 @@ function TemplatesView({ guildId }: { guildId: string }) {
             <input
               ref={nameInputRef}
               id="template-name"
-              className="min-h-11 rounded-[10px] border border-control bg-transparent px-3 text-sm"
+              className={field}
               type="text"
               value={form.name}
               disabled={view.kind === 'edit'}

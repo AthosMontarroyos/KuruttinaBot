@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
 import { RoleSelect } from '../../../../components/selectors/RoleSelect';
 import { useCollapsedSet } from '../../../../lib/collapsed';
+import { ToggleAllButton } from '../../../../components/Collapsible';
 import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
@@ -392,13 +393,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
 
       {draft || (categories.length === 0 && uncategorized.length === 0) ? null : (
         <div className="-mb-4 flex justify-end">
-          <button
-            className="min-h-11 px-0.5 text-[15px] font-semibold text-muted hover:text-text"
-            type="button"
-            onClick={() => collapsed.set(allCollapsed ? [] : sectionKeys)}
-          >
-            {allCollapsed ? 'Expandir todas' : 'Recolher todas'}
-          </button>
+          <ToggleAllButton allCollapsed={allCollapsed} onToggle={() => collapsed.set(allCollapsed ? [] : sectionKeys)} />
         </div>
       )}
 

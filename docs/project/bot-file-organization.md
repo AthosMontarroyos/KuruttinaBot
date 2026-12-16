@@ -39,10 +39,12 @@ apps/bot/src/
 │   │   │   ├── attachmentCopier.ts
 │   │   │   ├── attachmentStore.ts
 │   │   │   ├── auditEvidence.ts
+│   │   │   ├── beforeAfterImage.ts
 │   │   │   ├── logSender.ts
 │   │   │   ├── messageCipher.ts
 │   │   │   ├── messageStore.ts
-│   │   │   └── permissionNames.ts
+│   │   │   ├── permissionNames.ts
+│   │   │   └── placeholderText.ts
 │   │   ├── messages/
 │   │   │   ├── actionValues.ts
 │   │   │   ├── componentFunctions.ts
@@ -70,7 +72,7 @@ apps/bot/src/
 
 - `commands/`: só módulos registráveis. Cada arquivo executável exporta um comando.
 - `command-system/`: contrato, autorização, descoberta, despacho e montagem de resposta (`withEmojis`). `commandCatalog.ts` transforma os módulos carregados no catálogo público (`/help` e site) e `helpReply.ts` monta a resposta do `/help`.
-- `infrastructure/`: Discord, imagens e logs. `deployCommands.ts` publica e `syncCommands.ts` compara os commands locais com os registrados no Discord, para publicar só a diferença. `emojiAdd.ts` é o executor da importação de emoji no servidor. `productionEmojiAdd.ts` valida a entrada de `/dev emoji add`, deriva o nome quando ele falta e pede o workflow de produção. `emojiInfo.ts` e `emojiLookup.ts` consultam um emoji sem importá-lo. O cliente do GitHub fica em `infrastructure/github/`. `messages/` converte o template renderizado (`toCommandReply.ts`), resolve o clique de botão ou menu (`componentRouter.ts`) e roda as funções do Component (`componentFunctions.ts`), preenche variáveis de ação (`actionValues.ts`), troca as páginas do `/help` (`helpNavigation.ts`) e entrega a fila pedida pelo painel (`deliveryPoller.ts`), pelo bot ou por webhook com nome e foto próprios (`webhookSender.ts`). `logs/` entrega os logs do servidor: lê o audit log (`auditEvidence.ts`), guarda e reenvia os anexos de mensagens apagadas (`attachmentStore.ts`, `attachmentCopier.ts`), envia os embeds respeitando o limite do Discord por canal (`logSender.ts`) e traduz os nomes das permissões (`permissionNames.ts`). Application Emojis de production ficam no workflow descrito em [Emojis de produção](emojis-prod.md); `dispatchProductionEmoji.ts` só pede a execução.
+- `infrastructure/`: Discord, imagens e logs. `deployCommands.ts` publica e `syncCommands.ts` compara os commands locais com os registrados no Discord, para publicar só a diferença. `emojiAdd.ts` é o executor da importação de emoji no servidor. `productionEmojiAdd.ts` valida a entrada de `/dev emoji add`, deriva o nome quando ele falta e pede o workflow de produção. `emojiInfo.ts` e `emojiLookup.ts` consultam um emoji sem importá-lo. O cliente do GitHub fica em `infrastructure/github/`. `messages/` converte o template renderizado (`toCommandReply.ts`), resolve o clique de botão ou menu (`componentRouter.ts`) e roda as funções do Component (`componentFunctions.ts`), preenche variáveis de ação (`actionValues.ts`), troca as páginas do `/help` (`helpNavigation.ts`) e entrega a fila pedida pelo painel (`deliveryPoller.ts`), pelo bot ou por webhook com nome e foto próprios (`webhookSender.ts`). `logs/` entrega os logs do servidor: lê o audit log (`auditEvidence.ts`), guarda e reenvia os anexos de mensagens apagadas (`attachmentStore.ts`, `attachmentCopier.ts`), monta a imagem de antes e depois dos logs de foto (`beforeAfterImage.ts`, com os textos dos espaços vazios em `placeholderText.ts`), envia os embeds respeitando o limite do Discord por canal (`logSender.ts`) e traduz os nomes das permissões (`permissionNames.ts`). Application Emojis de production ficam no workflow descrito em [Emojis de produção](emojis-prod.md); `dispatchProductionEmoji.ts` só pede a execução.
 - `application/`: casos de uso, sem conhecer commands nem adapters. `application/logs/` é o motor dos logs do servidor: catálogo de eventos (`events.ts`), resolvedor de conflitos e suas regras (`resolver.ts`, `rules.ts`), embed (`render.ts`), cache da configuração (`config.ts`) e o registro das ações que os commands executam a pedido de alguém (`ownActions.ts`). `application/messages/embedColors.ts` define as cores dos embeds.
 - `events/` e `deployments/`: composição dos transports e dos deploys. `events/logs/logEvents.ts` traduz os eventos do Gateway em candidatos de log; `infrastructure/discord/logs/` lê o audit log e entrega os embeds. `bootstrap.ts` continua sendo o composition root.
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../../../../lib/error-messages';
-import { card, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
+import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
 import { createCustomAction, deleteCustomAction, listCustomActions, type CustomAction, type CustomActionErrorCode, type CustomActionKind } from './custom-actions-api';
-import { ButtonConfigModal, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, SelectConfigModal } from './config-modal';
+import { ButtonConfigModal, SelectConfigModal } from './config-modal';
 import { CloseIcon } from '../../../../components/icons';
 
 const MAX_ITEMS = 50;

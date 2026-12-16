@@ -7,6 +7,7 @@ import { EmojiPicker, type EmojiValue } from '../selectors/EmojiPicker';
 import { LIMITS, newOptionValue, record, text } from './message-model';
 import { useDismiss } from '../../lib/dismiss';
 import { CloseIcon, GearIcon } from '../icons';
+import { discordField, discordLabel, discordPopover } from './discord-styles';
 
 type Row = Record<string, unknown>;
 type Option = Record<string, unknown>;
@@ -19,9 +20,6 @@ type ActionLoad = { status: 'loading' } | { status: 'ready'; options: ActionOpti
 const addButtonClass = 'shrink-0 rounded bg-[#383a40] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#4e5058] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#383a40] disabled:hover:text-[#dbdee1]';
 const iconButtonClass = 'flex size-6 shrink-0 items-center justify-center rounded text-[#b5bac1] hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#b5bac1]';
 const arrowButtonClass = 'flex h-4 w-5 items-center justify-center rounded text-[10px] text-[#b5bac1] hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#b5bac1]';
-const fieldInput = 'min-h-8 w-full rounded bg-[#1e1f22] px-2 text-sm text-[#dbdee1] outline outline-1 focus:outline-[#5865f2] disabled:cursor-not-allowed disabled:opacity-60';
-const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wide text-[#b5bac1]';
-const popoverClass = 'absolute left-0 top-full z-10 mt-2 flex w-[240px] flex-col gap-3 rounded-[8px] border border-white/10 bg-[#111214] p-3 text-left text-[#dbdee1] shadow-2xl';
 
 /** Ação (Component de menu) do menu: `undefined` quando não há ou quando o valor não é um id inteiro. */
 function componentOf(menu: Row): number | undefined {
@@ -211,10 +209,10 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
           </button>
 
           {open?.type === 'menu' ? (
-            <div id={`${id}-menu`} role="dialog" aria-label="Configurar menu" className={popoverClass}>
+            <div id={`${id}-menu`} role="dialog" aria-label="Configurar menu" className={`${discordPopover} w-[240px]`}>
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col gap-0.5">
-                  <label htmlFor={`${id}-min`} className={fieldLabel}>Seleções mín.</label>
+                  <label htmlFor={`${id}-min`} className={discordLabel}>Seleções mín.</label>
                   <input
                     id={`${id}-min`}
                     type="number"
@@ -222,12 +220,12 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                     min={0}
                     max={LIMITS.selectOptions}
                     value={typeof menu.minValues === 'number' ? menu.minValues : ''}
-                    className={`${fieldInput} outline-[#4e5058]`}
+                    className={`${discordField} outline-[#4e5058]`}
                     onChange={(event) => setCount('minValues', event.target.value, 0, LIMITS.selectOptions)}
                   />
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <label htmlFor={`${id}-max`} className={fieldLabel}>Seleções máx.</label>
+                  <label htmlFor={`${id}-max`} className={discordLabel}>Seleções máx.</label>
                   <input
                     id={`${id}-max`}
                     type="number"
@@ -235,19 +233,19 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                     min={1}
                     max={LIMITS.selectOptions}
                     value={typeof menu.maxValues === 'number' ? menu.maxValues : ''}
-                    className={`${fieldInput} outline-[#4e5058]`}
+                    className={`${discordField} outline-[#4e5058]`}
                     onChange={(event) => setCount('maxValues', event.target.value, 1, LIMITS.selectOptions)}
                   />
                 </div>
               </div>
 
               <div className="flex flex-col gap-0.5">
-                <label htmlFor={`${id}-acao-menu`} className={fieldLabel}>Ação</label>
+                <label htmlFor={`${id}-acao-menu`} className={discordLabel}>Ação</label>
                 <select
                   id={`${id}-acao-menu`}
                   disabled={menuStatus !== 'ready'}
                   aria-describedby={menuHint === null ? undefined : `${id}-acao-menu-dica`}
-                  className={`${fieldInput} outline-[#4e5058]`}
+                  className={`${discordField} outline-[#4e5058]`}
                   value={component === undefined ? '' : String(component)}
                   onChange={(event) => setMenuAction(event.target.value === '' ? undefined : Number(event.target.value))}
                 >
@@ -340,8 +338,8 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                   </button>
 
                   {optionOpen ? (
-                    <div id={`${id}-opcao-${index}`} role="dialog" aria-label={`Configurar opção ${number}`} className={popoverClass}>
-                      <label className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#b5bac1]">
+                    <div id={`${id}-opcao-${index}`} role="dialog" aria-label={`Configurar opção ${number}`} className={`${discordPopover} w-[240px]`}>
+                      <label className={`flex items-center gap-2 ${discordLabel}`}>
                         <input
                           type="checkbox"
                           checked={option.default === true}
@@ -352,12 +350,12 @@ export function SelectRowEditor({ row, onChange }: SelectRowEditorProps) {
                       </label>
 
                       <div className="flex flex-col gap-0.5">
-                        <label htmlFor={optionAcaoId} className={fieldLabel}>Ação</label>
+                        <label htmlFor={optionAcaoId} className={discordLabel}>Ação</label>
                         <select
                           id={optionAcaoId}
                           disabled={actionStatus !== 'ready'}
                           aria-describedby={actionHint === null ? undefined : `${optionAcaoId}-dica`}
-                          className={`${fieldInput} outline-[#4e5058]`}
+                          className={`${discordField} outline-[#4e5058]`}
                           value={storedKey}
                           onChange={(event) => patchOption(index, withField(option, 'componentOption', event.target.value === '' ? undefined : event.target.value))}
                         >

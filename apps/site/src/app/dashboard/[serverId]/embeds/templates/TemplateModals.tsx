@@ -8,7 +8,7 @@ import { MessagePreview } from '../../../../../components/message-editor/Message
 import { ChannelSelect } from '../../../../../components/selectors/ChannelSelect';
 import { SwitchField } from '../../../../../components/Switch';
 import { errorText } from '../../../../../lib/error-messages';
-import { card, outlineButton, SaveButton } from '../../../ui';
+import { card, field, outlineButton, SaveButton } from '../../../ui';
 import { requestDelivery, type TemplateErrorCode } from '../../../../../lib/templates-api';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
 
@@ -117,8 +117,6 @@ function deliveryErrorMessage(error: TemplateErrorCode): string {
   });
 }
 
-const fieldClass = 'min-h-11 rounded-[10px] border border-control bg-transparent px-3 text-sm';
-
 /** Opção de envio por webhook: nome, foto e prévia do perfil. Os valores valem só para este envio. */
 function WebhookOptions({
   name,
@@ -153,7 +151,7 @@ function WebhookOptions({
         <label htmlFor="webhook-name" className="text-sm font-medium">Nome do webhook</label>
         <input
           id="webhook-name"
-          className={fieldClass}
+          className={field}
           type="text"
           maxLength={WEBHOOK_NAME_MAX + 20}
           value={name}
@@ -168,7 +166,7 @@ function WebhookOptions({
         <label htmlFor="webhook-avatar" className="text-sm font-medium">Foto (link da imagem)</label>
         <input
           id="webhook-avatar"
-          className={fieldClass}
+          className={field}
           type="url"
           maxLength={WEBHOOK_AVATAR_URL_MAX + 100}
           value={avatarUrl}

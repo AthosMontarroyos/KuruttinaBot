@@ -9,6 +9,12 @@ const outlineButton = 'inline-flex min-h-11 items-center justify-center rounded-
 const dangerHover = 'transition-colors hover:border-danger hover:bg-danger/10 hover:text-danger focus-visible:border-danger focus-visible:text-danger';
 /** Mesma altura do `outlineButton` (44px), para alinhar com o Editar. */
 const dangerIconButton = `inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text ${dangerHover}`;
+/** Campo de texto e select do painel (44px). */
+const field = 'min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60';
+/** Botões compactos (32px), para ações dentro de uma linha ou de um modal. */
+const compactPrimaryButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border-0 bg-button px-3 text-sm font-semibold text-button-text hover:bg-secondary';
+const compactOutlineButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface';
+const compactDangerIconButton = `inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text ${dangerHover}`;
 const memberFormat = new Intl.NumberFormat('pt-BR');
 
 function initials(name: string): string {
@@ -97,5 +103,5 @@ function SaveButton({ children, saving, savingLabel = 'Salvando…', size = 'md'
   );
 }
 
-export { card, primaryButton, outlineButton, dangerHover, dangerIconButton, memberFormat, GuildIcon, Skeleton, StatusSkeleton, Message, SaveButton };
+export { card, primaryButton, outlineButton, dangerHover, dangerIconButton, field, compactPrimaryButton, compactOutlineButton, compactDangerIconButton, memberFormat, GuildIcon, Skeleton, StatusSkeleton, Message, SaveButton };
 export { PencilIcon, SpinnerIcon, TrashIcon } from '../../components/icons';

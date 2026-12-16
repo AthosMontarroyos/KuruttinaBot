@@ -8,7 +8,7 @@ import { useCollapsedSet } from '../../../../lib/collapsed';
 import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
-import { card, dangerIconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
+import { card, dangerIconButton, field, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
 import { CategoryHeader, CategoryNameForm, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
 import {
   createRoleGroup, createRoleGroupCategory, deleteRoleGroup, deleteRoleGroupCategory, listRoleGroupCategories, listRoleGroups,
@@ -359,7 +359,7 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
             <label className="text-sm font-medium" htmlFor="role-group-category">Categoria</label>
             <select
               id="role-group-category"
-              className="min-h-11 w-full rounded-[10px] border border-control bg-transparent px-3 text-sm text-text disabled:opacity-60"
+              className={field}
               value={draft.categoryId === null ? '' : String(draft.categoryId)}
               disabled={draft.submitting}
               onChange={(event) => setDraft({ ...draft, categoryId: event.target.value === '' ? null : Number(event.target.value), error: null })}

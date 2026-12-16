@@ -4,7 +4,7 @@ import { Modal } from '../../../../components/Modal';
 import { RoleMultiPicker } from '../../../../components/selectors/RoleMultiPicker';
 import { Switch } from '../../../../components/Switch';
 import { errorText } from '../../../../lib/error-messages';
-import { card, dangerHover, outlineButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
+import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, dangerHover, outlineButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
 import {
   getButtonConfig,
   getSelectConfig,
@@ -17,10 +17,6 @@ import { defaultFunctionConfig, FunctionConfigEditor, functionTypeMeta, readRole
 import { ErrorMessage } from '../../../../components/ErrorMessage';
 import { useDismiss } from '../../../../lib/dismiss';
 import { CloseIcon, GearIcon } from '../../../../components/icons';
-
-export const compactPrimaryButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border-0 bg-button px-3 text-sm font-semibold text-button-text hover:bg-secondary';
-export const compactOutlineButton = 'inline-flex min-h-8 items-center justify-center rounded-[10px] border border-control bg-transparent px-3 text-sm font-medium text-text hover:bg-surface';
-export const compactDangerIconButton = `inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-control bg-transparent text-text ${dangerHover}`;
 
 const functionTypes = functionTypeMeta;
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], select, textarea';

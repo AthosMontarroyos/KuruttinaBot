@@ -348,11 +348,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       const [was, now] = [before.avatarURL(IMAGE_OPTIONS), after.avatarURL(IMAGE_OPTIONS)];
       submitPictures(forEachGuild('member.avatar_update', { ...common, values: { member, before: picture(was, 'Nenhuma (foto padrão)'), after: picture(now, 'Nenhuma (foto padrão)') }, images: imagesOf(was, now) }), was, now, 'square');
     }
-    // O banner global só chega quando o Discord o inclui no evento; sem o dado dos dois lados não há como comparar.
-    if (before.banner !== undefined && after.banner !== undefined && before.banner !== after.banner) {
-      const [was, now] = [before.bannerURL(IMAGE_OPTIONS), after.bannerURL(IMAGE_OPTIONS)];
-      submitPictures(forEachGuild('member.banner_update', { ...common, values: { member, before: picture(was, 'Nenhum'), after: picture(now, 'Nenhum') }, images: imagesOf(was, now) }), was, now, 'profileBanner');
-    }
+    // Banner global não tem log: o Discord não o manda nos eventos (só em GET /users/{id}), então a troca nunca chega.
     const changes = [
       ...(before.username !== after.username ? [`Nome de usuário: ${text(before.username)} → ${text(after.username)}`] : []),
       ...(before.globalName !== after.globalName ? [`Nome de exibição: ${text(before.globalName) ?? 'nenhum'} → ${text(after.globalName) ?? 'nenhum'}`] : []),

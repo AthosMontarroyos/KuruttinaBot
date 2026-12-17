@@ -11,7 +11,6 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'member.role_remove',
   'member.avatar_update',
   'member.server_avatar_update',
-  'member.banner_update',
   'member.server_banner_update',
   'member.name_update',
   'member.boost_start',

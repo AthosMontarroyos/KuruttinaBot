@@ -484,6 +484,13 @@ describe('perfil e servidor alterados', () => {
     expect(submitted[1]).toMatchObject({ key: 'member.name_update', values: { changes: 'Nome de usuário: ana → ana2\nNome de exibição: Ana → Ana B' } });
   });
 
+  it('banner do perfil global não gera log: o Discord não o manda nos eventos', async () => {
+    const { submitted, emit } = setup(noAttachments, [{ id: guildId, members: { cache: new Map([[userId, {}]]) } }]);
+    const account = (banner: string | null) => ({ id: userId, partial: false, avatar: 'a1', banner, username: 'ana', globalName: null, avatarURL: () => url('a1'), bannerURL: () => (banner ? url(banner) : null) });
+    await emit(Events.UserUpdate, account('b1'), account('b2'));
+    expect(submitted).toEqual([]);
+  });
+
   it('com o log ligado, a foto antiga e a nova vão numa imagem só, montada uma vez para todos os servidores', async () => {
     const other = '1422623678205657999';
     const off = '1422623678205657888';

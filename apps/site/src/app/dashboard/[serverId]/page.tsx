@@ -234,7 +234,7 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
         </div>
       </div>
 
-      <main id="conteudo" className={`flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-5 py-8 min-[701px]:max-w-[1000px] min-[701px]:pt-10 min-[701px]:pb-12 ${serverContentInset}`}>
+      <main id="conteudo" className={`flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-5 py-8 min-[701px]:pt-10 min-[701px]:pb-12 ${serverContentInset}`}>
         <GuildIdProvider guildId={guild.id} name={guild.name} iconUrl={guild.iconUrl}>
           {section === 'overview' ? (
             <OverviewView guild={guild} />

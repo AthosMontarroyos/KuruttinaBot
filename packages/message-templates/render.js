@@ -165,7 +165,7 @@ export function renderTemplate(template, variables, values) {
   /** @param {import('./template.js').TemplateRow} row @returns {import('./template.js').TemplateRow} */
   const renderRow = (row) => (row.kind === 'buttons'
     ? { kind: 'buttons', buttons: row.buttons.map(renderButton) }
-    : cloneMenuRow(row));
+    : { kind: 'select', menu: structuredClone(row.menu) });
 
   /** @type {import('./template.js').MessageTemplate} */
   const output = {
@@ -175,15 +175,6 @@ export function renderTemplate(template, variables, values) {
   };
   if (template.content !== undefined) output.content = fill(template.content);
   return output;
-}
-
-/** Linha de menu (de opções ou de cargos) copiada sem texto a preencher, mantendo o tipo.
- * @param {Exclude<import('./template.js').TemplateRow, {kind: 'buttons'}>} row
- * @returns {import('./template.js').TemplateRow} */
-function cloneMenuRow(row) {
-  return row.kind === 'role_menu'
-    ? { kind: 'role_menu', menu: structuredClone(row.menu) }
-    : { kind: 'select', menu: structuredClone(row.menu) };
 }
 
 const EMOJI_TOKEN = /( ?)\{emoji\.([a-z]+(?:\.[a-z]+)*)\}( ?)/gu;
@@ -236,7 +227,7 @@ export function fillEmojis(template, emojis) {
           label: fill(button.label, `components[${rowIndex}].buttons[${index}].label`),
         })),
       }
-    : cloneMenuRow(row));
+    : { kind: 'select', menu: structuredClone(row.menu) });
 
   /** @type {import('./template.js').MessageTemplate} */
   const output = {

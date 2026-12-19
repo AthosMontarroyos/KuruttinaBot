@@ -3,6 +3,7 @@ import type { APIActionRowComponent, APIButtonComponent, APIEmbed, APIMessageCom
 import type { MessageTemplate, TemplateButton, TemplateEmbed, TemplateSelectMenu } from '@kuruttina/message-templates';
 import { EMBED_COLORS } from '#bot/application/messages/embedColors.js';
 import type { CommandReply } from '#bot/command-system/types.js';
+import { roleMenuGroupsSelect, type RoleMenuGroups } from './roleMenu.js';
 
 /** Cor padrão dos embeds quando o template não define uma. */
 const DEFAULT_EMBED_COLOR = EMBED_COLORS.default;
@@ -125,14 +126,21 @@ function toSelect(menu: TemplateSelectMenu): APIStringSelectComponent {
  * Converte um template já renderizado no formato enviado ao Discord.
  * A ação de cada opção fica no banco; o menu enviado só carrega rótulo, valor e descrição.
  * Texto puro (sem embed nem componente) volta como string, como as falas já são enviadas hoje.
+ * Menu de cargos (`role_menu`) ganha uma opção por grupo da categoria, lidos antes por `loadRoleMenuGroups`; sem
+ * grupos lidos, ou sem grupo com cargo, a linha fica de fora (o Discord não aceita menu vazio).
  */
-export function toCommandReply(template: MessageTemplate): CommandReply {
-  const components: APIActionRowComponent<APIButtonComponent | APIStringSelectComponent>[] = template.components.map((row) => {
+export function toCommandReply(template: MessageTemplate, roleMenus: RoleMenuGroups = new Map()): CommandReply {
+  const components: APIActionRowComponent<APIButtonComponent | APIStringSelectComponent>[] = [];
+  for (const row of template.components) {
     if (row.kind === 'select') {
-      return { type: ComponentType.ActionRow, components: [toSelect(row.menu)] };
+      components.push({ type: ComponentType.ActionRow, components: [toSelect(row.menu)] });
+    } else if (row.kind === 'role_menu') {
+      const select = roleMenuGroupsSelect(row.menu, roleMenus.get(row.menu.categoryId) ?? []);
+      if (select) components.push({ type: ComponentType.ActionRow, components: [select] });
+    } else {
+      components.push({ type: ComponentType.ActionRow, components: row.buttons.map((button, index) => toButton(button, index)) });
     }
-    return { type: ComponentType.ActionRow, components: row.buttons.map((button, index) => toButton(button, index)) };
-  });
+  }
   if (template.embeds.length === 0 && components.length === 0 && template.content !== undefined) {
     return template.content;
   }

@@ -30,4 +30,4 @@ Aprovadas pelo responsável em 14 de dezembro de 2026: uma categoria é só uma 
 
 ## Condição de revisão
 
-Reavaliar se um comando de Discord for pedido para consultar ou montar grupos, ou se o bot passar a usar os grupos em mensagens com botões e menus. Essa leitura pelo bot já é permitida pelo banco, mas nenhum fluxo do bot a usa ainda.
+Reavaliar se um comando de Discord for pedido para consultar ou montar grupos, ou se o bot passar a usar os grupos em mensagens com botões e menus. O bot já lê os grupos nas funções de cargo dos botões e menus e no [menu de cargos por categoria](role-menu.md), sempre sem escrita.

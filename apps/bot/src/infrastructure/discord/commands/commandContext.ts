@@ -44,8 +44,6 @@ const emojiFallbacks: Readonly<Record<string, string>> = {
   label: '🏷️',
   shield: '🛡️',
   left_arrow: '⬅️',
-  trash: '🗑️',
-  folder: '📁',
   right_arrow: '➡️',
   home: '🏠',
   settings: '⚙️',

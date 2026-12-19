@@ -85,18 +85,7 @@ import {
  */
 
 /**
- * Menu de cargos de uma categoria de grupos (`bot_private.role_group_categories`). As opções não ficam no template:
- * o bot as monta no envio, uma por grupo da categoria, e cada escolha abre, só para quem clicou, o menu dos cargos
- * daquele grupo. `mode` `single` deixa a pessoa com um cargo só da categoria inteira (escolher outro tira o anterior);
- * `multiple` deixa escolher vários. `placeholder` é o texto do menu antes da escolha.
- * @typedef {Object} TemplateRoleMenu
- * @property {number} categoryId
- * @property {'single'|'multiple'} mode
- * @property {string} [placeholder]
- */
-
-/**
- * @typedef {{kind: 'buttons', buttons: TemplateButton[]}|{kind: 'select', menu: TemplateSelectMenu}|{kind: 'role_menu', menu: TemplateRoleMenu}} TemplateRow
+ * @typedef {{kind: 'buttons', buttons: TemplateButton[]}|{kind: 'select', menu: TemplateSelectMenu}} TemplateRow
  */
 
 /**
@@ -169,12 +158,6 @@ const CUSTOM_EMOJI_NAME_PATTERN = /^[A-Za-z0-9_]{2,32}$/u;
 const EMOJI_KEYS = ['name', 'id', 'animated'];
 /** Chave de uma opção de Component de menu: de 6 a 12 letras minúsculas ou dígitos. */
 const COMPONENT_OPTION_KEY_PATTERN = /^[a-z0-9]{6,12}$/u;
-/** Modos do menu de cargos: um cargo só da categoria ou vários. */
-export const ROLE_MENU_MODES = Object.freeze(/** @type {const} */ (['single', 'multiple']));
-/** Campos aceitos em `menu` de uma linha `role_menu`; qualquer outro é recusado. */
-const ROLE_MENU_KEYS = ['categoryId', 'mode', 'placeholder'];
-/** Texto do menu antes da escolha (limite do Discord para `placeholder`). */
-const ROLE_MENU_PLACEHOLDER_MAX = 150;
 /** Maior quantidade de opções escolhíveis em um menu (`minValues`/`maxValues`). */
 const SELECT_VALUES_MAX = 25;
 
@@ -309,35 +292,6 @@ export function validateTemplate(template, variables) {
     }
   };
 
-  /** Menu de cargos: categoria (id positivo), modo fechado e `placeholder` literal opcional. Sem opções no template.
-   * O tipo de entrada é permissivo (dado vindo de fora, ainda não validado).
-   * @param {string} base @param {unknown} menu */
-  const checkRoleMenu = (base, menu) => {
-    const path = `${base}.menu`;
-    if (typeof menu !== 'object' || menu === null || Array.isArray(menu)) {
-      fail('invalid_action', path, 'O menu de cargos precisa ser um objeto.');
-      return;
-    }
-    const extra = Object.keys(menu).filter((key) => !ROLE_MENU_KEYS.includes(key));
-    if (extra.length > 0) {
-      fail('invalid_action', path, `O menu de cargos aceita só categoryId, mode e placeholder (sobra: ${extra.join(', ')}).`);
-    }
-    const { categoryId, mode, placeholder } = /** @type {{categoryId?: unknown, mode?: unknown, placeholder?: unknown}} */ (menu);
-    if (!isComponentId(categoryId)) {
-      fail('invalid_action', `${path}.categoryId`, 'A categoria precisa ser um número inteiro positivo.');
-    }
-    if (typeof mode !== 'string' || !ROLE_MENU_MODES.includes(/** @type {'single'|'multiple'} */ (mode))) {
-      fail('invalid_action', `${path}.mode`, 'O modo precisa ser "single" ou "multiple".');
-    }
-    if (placeholder !== undefined) {
-      if (typeof placeholder !== 'string') {
-        fail('invalid_action', `${path}.placeholder`, 'O texto do menu precisa ser um texto.');
-      } else if (checkLiteral(`${path}.placeholder`, placeholder) && (placeholder.trim() === '' || placeholder.length > ROLE_MENU_PLACEHOLDER_MAX)) {
-        fail('limit_exceeded', `${path}.placeholder`, `O texto do menu precisa ter de 1 a ${ROLE_MENU_PLACEHOLDER_MAX} caracteres.`);
-      }
-    }
-  };
-
   /** @param {string} path @param {string} customId */
   const checkCustomId = (path, customId) => {
     if (!checkLiteral(path, customId)) return;
@@ -402,10 +356,6 @@ export function validateTemplate(template, variables) {
     // O tipo já impede a mistura; a checagem cobre dados vindos de fora (JSON).
     if ('buttons' in row && 'menu' in row) {
       fail('mixed_row', base, 'Uma linha não pode ter botões e menu ao mesmo tempo.');
-      return;
-    }
-    if (row.kind === 'role_menu') {
-      checkRoleMenu(base, /** @type {unknown} */ (row.menu));
       return;
     }
     if (row.kind === 'buttons') {

@@ -12,7 +12,6 @@ import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
 import { runComponentFunctions } from './componentFunctions.js';
-import { loadRoleMenuGroups } from './roleMenu.js';
 
 /**
  * Porta mínima para o roteador de componentes: resolve a ação de um
@@ -26,7 +25,7 @@ export interface ComponentActionPort {
   ): Promise<{ kind: 'button' | 'select_option'; action: ComponentAction } | null>;
   getTemplate(guildId: string, name: string): Promise<{ content: MessageTemplate } | null>;
   /** Grupos de cargos do servidor (para as funções de grupo e de categoria de cargos). */
-  getRoleGroups(guildId: string): Promise<readonly { id: number; name: string; categoryId: number | null; roleIds: readonly string[] }[]>;
+  getRoleGroups(guildId: string): Promise<readonly { id: number; categoryId: number | null; roleIds: readonly string[] }[]>;
   getButtonConfig(
     guildId: string,
     id: number,
@@ -246,8 +245,7 @@ async function runButtonAction(
   // Mesmas variáveis de ação ({user.*}, {guild.*}) dos botões kt:c e das seleções kt:s.
   const guild = interaction.guild;
   const content = guild ? renderTemplate(record.content, ACTION_VARIABLES, actionValuesFor(guild, interaction.user)) : record.content;
-  const roleMenus = await loadRoleMenuGroups(record.content, interaction.guildId as string, port.getRoleGroups);
-  const reply = toCommandReply(content, roleMenus);
+  const reply = toCommandReply(content);
 
   if (action.type === 'reply') {
     const ephemeral = action.ephemeral ?? false;

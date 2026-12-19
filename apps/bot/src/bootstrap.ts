@@ -112,7 +112,6 @@ export async function startBot(correlationId: string): Promise<void> {
     const deliveryDatabasePort: DeliveryDatabasePort = {
       deliveries: database.deliveries,
       templates: { getTemplate: componentPort.getTemplate },
-      roleGroups: { list: (guildId) => database.roleGroups.list(guildId) },
     };
     const deploymentsHandler = new DeploymentsHandler([
       createCentralDeployment(commandsHandler), createGuildDeployment(commandsHandler, database.getSettings),

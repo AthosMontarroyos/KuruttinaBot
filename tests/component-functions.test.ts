@@ -460,9 +460,9 @@ describe('runComponentFunctions', () => {
 });
 
 describe('grupos e categorias de cargos', () => {
-  const warm = { id: 1, name: 'Quentes', categoryId: 10, roleIds: [ROLE_A, ROLE_B] };
-  const cold = { id: 2, name: 'Frios', categoryId: 10, roleIds: [ROLE_B, ROLE_C] };
-  const loose = { id: 3, name: 'Soltos', categoryId: null, roleIds: [ROLE_D] };
+  const warm = { id: 1, categoryId: 10, roleIds: [ROLE_A, ROLE_B] };
+  const cold = { id: 2, categoryId: 10, roleIds: [ROLE_B, ROLE_C] };
+  const loose = { id: 3, categoryId: null, roleIds: [ROLE_D] };
   const groups: RoleGroupInfo[] = [warm, cold, loose];
   const allRoles = [role(ROLE_A), role(ROLE_B), role(ROLE_C), role(ROLE_D)];
   const ids = (call: unknown) => (call as Array<{ id: string }>).map((item) => item.id).sort();

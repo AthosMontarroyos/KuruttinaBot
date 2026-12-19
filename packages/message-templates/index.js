@@ -15,11 +15,9 @@ export {
   countTemplateComponents,
   checkGuildQuota,
   TEMPLATE_NAME_PATTERN,
-  ROLE_MENU_MODES,
 } from './template.js';
 /** @typedef {import('./template.js').TemplateEmbedField} TemplateEmbedField */
 /** @typedef {import('./template.js').TemplateEmbed} TemplateEmbed */
-/** @typedef {import('./template.js').TemplateRoleMenu} TemplateRoleMenu */
 /** @typedef {import('./template.js').TemplateButton} TemplateButton */
 /** @typedef {import('./template.js').TemplateSelectOption} TemplateSelectOption */
 /** @typedef {import('./template.js').TemplateSelectMenu} TemplateSelectMenu */

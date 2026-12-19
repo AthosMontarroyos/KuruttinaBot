@@ -224,8 +224,6 @@ export function extractComponents(template) {
       }
       continue;
     }
-    // Menu de cargos não tem ação por opção: as opções vêm dos grupos, no envio.
-    if (row.kind !== 'select') continue;
     for (const option of row.menu.options) {
       if (option.action !== undefined) {
         components.push({ customId: row.menu.customId, kind: 'select_option', action: option.action });

@@ -14,6 +14,7 @@ import type { CommandContext, CommandReply } from '#bot/command-system/types.js'
 import { DANGEROUS_ROLE_PERMISSIONS } from '#bot/events/members/autoRole.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
+import { loadRoleMenuGroups } from './roleMenu.js';
 import { toCommandReply } from './toCommandReply.js';
 
 /** Função de um botão: `type` do catálogo e `config` salvo pelo site (validado de novo aqui). */
@@ -25,6 +26,7 @@ export interface CustomFunction {
 /** Grupo de cargos como o banco o guarda: `categoryId` nulo quando o grupo está sem categoria. */
 export interface RoleGroupInfo {
   readonly id: number;
+  readonly name: string;
   readonly categoryId: number | null;
   readonly roleIds: readonly string[];
 }
@@ -145,7 +147,8 @@ async function renderFor(ctx: RunContext, templateName: string) {
   const record = await ctx.deps.getTemplate(ctx.guild.id, templateName);
   if (!record) throw new ComponentFunctionError('search', TEMPLATE_GONE);
   const values = actionValuesFor(ctx.guild, ctx.interaction.user);
-  return toBasePayload(toCommandReply(renderTemplate(record.content, ACTION_VARIABLES, values)));
+  const roleMenus = await loadRoleMenuGroups(record.content, ctx.guild.id, ctx.deps.getRoleGroups);
+  return toBasePayload(toCommandReply(renderTemplate(record.content, ACTION_VARIABLES, values), roleMenus));
 }
 
 /** Canal do servidor pelo id; ausente, de outro servidor ou sem acesso vira "não existe mais". */
@@ -172,7 +175,7 @@ async function resolveMember(ctx: RunContext): Promise<GuildMember> {
  * permissão de administração ou moderação (mesma lista do auto role, conferida no clique: um cargo que ganhou
  * permissão depois de salvo também fica de fora).
  */
-function isManageable(role: Role, guild: Guild): boolean {
+export function isManageable(role: Role, guild: Guild): boolean {
   return role.id !== guild.id && !role.managed && role.editable && (role.permissions.bitfield & DANGEROUS_ROLE_PERMISSIONS) === 0n;
 }
 

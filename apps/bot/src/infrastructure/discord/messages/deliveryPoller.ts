@@ -2,7 +2,6 @@ import { PermissionFlagsBits, type Channel, type Client, type GuildMember, type 
 import { ACTION_VARIABLES, readStoredTemplate, renderTemplate, validateWebhookIdentity, type MessageTemplate } from '@kuruttina/message-templates';
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
-import { loadRoleMenuGroups, type RoleMenuGroup } from './roleMenu.js';
 import { toCommandReply } from './toCommandReply.js';
 import { createWebhookSender, WebhookSendError } from './webhookSender.js';
 
@@ -28,10 +27,6 @@ export interface DeliveryDatabasePort {
   };
   readonly templates: {
     getTemplate(guildId: string, name: string): Promise<{ content: MessageTemplate } | null>;
-  };
-  /** Grupos de cargos do servidor, para os menus de cargos (`role_menu`). Sem ela, esses menus ficam de fora. */
-  readonly roleGroups?: {
-    list(guildId: string): Promise<readonly RoleMenuGroup[]>;
   };
 }
 
@@ -167,9 +162,7 @@ export function createDeliveryPoller(
       // Sem usuário disparando, o bot faz esse papel, como no preview do site.
       const requester = delivery.content !== null ? member.user : client.user ?? undefined;
       const values = 'guild' in channel ? actionValuesFor(channel.guild, requester) : {};
-      const roleGroups = database.roleGroups;
-      const roleMenus = roleGroups ? await loadRoleMenuGroups(template, delivery.guildId, (guildId) => roleGroups.list(guildId)) : new Map();
-      reply = toCommandReply(renderTemplate(template, ACTION_VARIABLES, values), roleMenus);
+      reply = toCommandReply(renderTemplate(template, ACTION_VARIABLES, values));
     } catch (error) {
       log('error', 'delivery_render_failed', {
         id: delivery.id,

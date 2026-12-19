@@ -25,6 +25,7 @@ const UNKNOWN_COMPONENT_MESSAGE = 'O botão aponta para um Component que não ex
 const UNKNOWN_EMOJI_MESSAGE = 'O botão usa um emoji que não existe neste servidor.';
 const UNKNOWN_MENU_COMPONENT_MESSAGE = 'O menu aponta para um Component que não existe neste servidor.';
 const UNKNOWN_COMPONENT_OPTION_MESSAGE = 'A opção aponta para uma ação do menu que não existe mais.';
+const UNKNOWN_ROLE_CATEGORY_MESSAGE = 'O menu de cargos aponta para uma categoria de grupos que não existe neste servidor.';
 const UNKNOWN_MENU_EMOJI_MESSAGE = 'A opção do menu usa um emoji que não existe neste servidor.';
 /** Mesmo formato de `componentOption` aceito pelo motor de templates (`template.js`). */
 const COMPONENT_OPTION_KEY_PATTERN = /^[a-z0-9]{6,12}$/u;
@@ -95,6 +96,22 @@ function collectMenuRefs(contentJson: string): { components: MenuComponentRef[];
   return result;
 }
 
+/** Categorias de grupos de cargos usadas pelos menus de cargos (`role_menu`) do JSON, com o path real de cada uma.
+ * Valor fora do formato fica de fora: o motor de validação já recusa esses casos com `invalid_action`. */
+function collectRoleMenuRefs(contentJson: string): Array<{ path: string; id: number }> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(contentJson); } catch { return []; }
+  const rows = asRecord(parsed)?.components;
+  if (!Array.isArray(rows)) return [];
+  const refs: Array<{ path: string; id: number }> = [];
+  rows.forEach((row: unknown, r: number) => {
+    const record = asRecord(row);
+    const id = asComponentId(asRecord(record?.menu)?.categoryId);
+    if (record?.kind === 'role_menu' && id !== undefined) refs.push({ path: `components[${r}].menu.categoryId`, id });
+  });
+  return refs;
+}
+
 /** Erros para as referências de Component: botão (`component`) que o servidor não tem; menu (`menu.component`) que o
  * servidor não tem; e `componentOption` que não existe mais no Component do menu. Só consulta o banco quando há
  * referência: uma leitura da lista por tipo e uma leitura por Component de menu distinto. Opção de menu cujo
@@ -102,7 +119,14 @@ function collectMenuRefs(contentJson: string): { components: MenuComponentRef[];
 async function findUnknownComponents(database: Database, guildId: string, contentJson: string) {
   const buttonRefs = collectButtonComponentRefs(contentJson);
   const menuRefs = collectMenuRefs(contentJson);
+  const roleMenuRefs = collectRoleMenuRefs(contentJson);
   const errors: Array<{ code: string; path: string; message: string }> = [];
+  if (roleMenuRefs.length > 0) {
+    const knownCategories = new Set((await database.roleGroupCategories.list(guildId)).map((category) => Number(category.id)));
+    errors.push(...roleMenuRefs
+      .filter((ref) => !knownCategories.has(ref.id))
+      .map((ref) => ({ code: 'unknown_role_category', path: ref.path, message: UNKNOWN_ROLE_CATEGORY_MESSAGE })));
+  }
   if (buttonRefs.length > 0) {
     const known = new Set((await database.customActions.list('buttons', guildId)).map((action) => action.id));
     errors.push(...buttonRefs

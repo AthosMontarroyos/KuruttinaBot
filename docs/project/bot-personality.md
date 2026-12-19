@@ -149,6 +149,16 @@ Os exemplos abaixo são as respostas que o código envia. A coluna Emoji traz o 
 | Revogar o banimento do bot | `Disappointed` | 😞 Ei! Eu nem estou banida, então como você estaria tentando revogar o meu banimento? |
 | Falha ao revogar | `ops` | 😅 Não consegui revogar o banimento desse usuário. Tente de novo daqui a pouco. |
 | Sem banimento ativo | `search` | 🔎 Ei! Esse usuário não está nem sequer banido. |
+| Menu de cargos, lista de grupos | `folder` | 📁 Escolha um grupo. |
+| Menu de cargos, cargo dado (modo único) | `sucess` | ✅ Pronto. Agora você tem o cargo @Cargo. |
+| Menu de cargos, vários cargos | `sucess` | ✅ Pronto. Seus cargos deste grupo foram atualizados. |
+| Menu de cargos, Remover | `sucess` | ✅ Pronto. Tirei o cargo que você tinha nesta lista. (modo vários: neste grupo) |
+| Menu de cargos, nada a remover | `search` | 🔎 Você não tem nenhum cargo para tirar aqui. |
+| Menu de cargos, lista ou grupo apagado | `search` | 🔎 Essa lista de cargos não está mais disponível. / Esse grupo não está mais nesta lista. |
+| Menu de cargos, grupo sem cargo que o bot alcance | `search` | 🔎 Esse grupo não tem cargos que eu consiga entregar. |
+| Menu de cargos, bot sem permissão | `Angry` | 😠 Preciso da permissão **Gerenciar cargos** para mudar seus cargos. |
+| Menu de cargos, cargo acima do bot | `ops` | 😅 Não consegui mudar alguns cargos. Eles estão acima do meu cargo ou têm permissões que eu não entrego. |
+| Menu de cargos, falha | `ops` | 😅 Não consegui mudar seus cargos agora. Tente de novo daqui a pouco. |
 
 No ping, os campos do embed nomeiam as latências com `stats` e `gateway`. Os valores em milissegundos não levam emoji: a mensagem já tem `dancing`.
 

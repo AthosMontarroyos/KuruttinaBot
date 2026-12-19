@@ -116,4 +116,5 @@ Toda mensagem dirigida ao usuário precisa de pelo menos um nome desta tabela de
 | `developer`, `lock`, `book`, `coffee` | 🧑‍💻, 🔒, 📖, ☕ |
 | `photo`, `label`, `shield` | 🖼️, 🏷️, 🛡️ |
 | `left_arrow`, `right_arrow`, `home`, `settings` | ⬅️, ➡️, 🏠, ⚙️ |
+| `trash`, `folder` | 🗑️, 📁 |
 | `moderation`, `SpinningDancing`, `Documentation` | 🛡️, 💃, 📚 |

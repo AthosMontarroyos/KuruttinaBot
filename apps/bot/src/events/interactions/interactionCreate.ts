@@ -14,6 +14,7 @@ import type { CommandReply, CommandContext, HasPermission } from '#bot/command-s
 import type { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { createChannelContext, createEmojiResolver, createRenderer, type CommandClientPort } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { handleComponentInteraction, type ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
+import { handleRoleMenuInteraction, isRoleMenuCustomId } from '#bot/infrastructure/discord/messages/roleMenuInteraction.js';
 import { handleHelpButton } from '#bot/infrastructure/discord/messages/helpNavigation.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
@@ -134,6 +135,11 @@ export async function handleInteractionCreate(
       await handleHelpButton(interaction, help, commandsHandler.catalog());
       return;
     }
+  }
+  if (componentPort && (interaction.isButton() || interaction.isStringSelectMenu()) && isRoleMenuCustomId(interaction.customId)) {
+    const emoji = createEmojiResolver(interaction.client.application);
+    await handleRoleMenuInteraction(interaction, { getRoleGroups: componentPort.getRoleGroups, emoji });
+    return;
   }
   if (componentPort && (interaction.isButton() || interaction.isAnySelectMenu())) {
     const emoji = createEmojiResolver(interaction.client.application);

@@ -173,7 +173,7 @@ function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function createTemplateRepository(
+export function createTemplateRepository(
   db: ReturnType<typeof createDatabase>['templates'],
   folders: ReturnType<typeof createDatabase>['folders'],
 ): TemplateRepositoryPort {
@@ -196,7 +196,7 @@ function createTemplateRepository(
 }
 
 /** Status HTTP e corpo de erro para cada código de `TemplateAdminError`. */
-function adminErrorResponse(error: TemplateAdminError): { status: number; body: Record<string, unknown> } {
+export function adminErrorResponse(error: TemplateAdminError): { status: number; body: Record<string, unknown> } {
   switch (error.code) {
     case 'invalid_name': return { status: 422, body: { error: 'invalid_name' } };
     case 'too_large': return { status: 413, body: { error: 'too_large' } };

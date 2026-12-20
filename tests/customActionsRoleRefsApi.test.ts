@@ -25,6 +25,7 @@ describe('custom actions: grupos e categorias de cargos referenciados', () => {
     roleGroupCategories: { list: vi.fn() },
     templates: { get: vi.fn() },
     customActionsConfig: { saveButton: vi.fn(), saveSelect: vi.fn() },
+    ticketTypes: { list: vi.fn() },
   };
   const discord = { listRoles: vi.fn(), listChannels: vi.fn(), listVoiceChannels: vi.fn() };
 
@@ -38,6 +39,7 @@ describe('custom actions: grupos e categorias de cargos referenciados', () => {
     database.roleGroupCategories.list.mockReset().mockResolvedValue([{ id: 1, name: 'Cores' }]);
     database.customActionsConfig.saveButton.mockReset().mockResolvedValue({ ok: true, version: 2 });
     database.customActionsConfig.saveSelect.mockReset().mockResolvedValue({ ok: true, version: 2 });
+    database.ticketTypes.list.mockReset().mockResolvedValue([{ id: 7, name: 'Denúncia' }]);
     for (const fn of Object.values(discord)) fn.mockReset();
     const api = createCustomActionsApi(
       readSiteConfig(environment),
@@ -98,6 +100,15 @@ describe('custom actions: grupos e categorias de cargos referenciados', () => {
       expect([response.status, await response.json()]).toEqual([422, { error: 'invalid_functions' }]);
     }
     expect(database.roleGroups.list).not.toHaveBeenCalled();
+  });
+
+  it('salva um botão que abre ticket de um tipo existente e recusa tipo que não existe no servidor', async () => {
+    const ok = await put(button, buttonBody({ type: 'open_ticket', config: { ticketTypeId: 7 } }));
+    expect(ok.status).toBe(200);
+    expect(database.customActionsConfig.saveButton).toHaveBeenCalledWith(expect.objectContaining({ guildId, id: 5, functions: [{ type: 'open_ticket', config: { ticketTypeId: 7 } }] }));
+    const unknown = await put(button, buttonBody({ type: 'open_ticket', config: { ticketTypeId: 99 } }));
+    expect([unknown.status, await unknown.json()]).toEqual([422, { error: 'invalid_reference' }]);
+    expect(database.customActionsConfig.saveButton).toHaveBeenCalledTimes(1);
   });
 
   it('confere também as funções das opções de um menu', async () => {

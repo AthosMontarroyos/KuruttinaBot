@@ -138,10 +138,16 @@ const SAMPLE_VALUES: Record<string, string> = {
   reason: 'Spam nos canais', until: 'em 1 hora', channel: '#geral', content: 'Alguém viu o aviso de hoje?', attachments: 'foto.png · 240 KB · imagem anexada abaixo, oculta', replyTo: 'Ir para a mensagem', link: 'Ir para a mensagem',
   count: '12', cached: '8', from: '#Call 1', to: '#Call 2', name: 'novidades', type: 'Canal de texto', parent: 'Comunidade',
   changes: 'Nome: geral → bate-papo', color: '#8b1a2b', emoji: ':kuruttina:', code: 'aBcD123', expires: 'em 7 dias', maxUses: 'Sem limite',
-  ticket: '#ticket-0001-fulano', number: '0001', opener: '@Fulano', claimer: '@Moderador', duration: '2 h 5 min',
+  number: '0001', opener: '@Fulano', claimer: '@Moderador', duration: '2 h 5 min',
 };
 
-/** Texto do exemplo: troca cada `{valor}` pelo exemplo. */
-export function fillSample(text: string): string {
-  return text.replace(/\{(\w+)\}/gu, (_, name: string) => SAMPLE_VALUES[name] ?? '');
+/** Exemplos que mudam na categoria Tickets: `{type}` é o tipo do ticket, não o tipo de canal. */
+const TICKET_SAMPLE_VALUES: Record<string, string> = {
+  ticket: '#suporte0001', type: 'Suporte', name: 'suporte0001', before: 'suporte0001', after: 'suporte-urgente0001',
+};
+
+/** Texto do exemplo: troca cada `{valor}` pelo exemplo (com os da categoria Tickets na frente, quando for ela). */
+export function fillSample(text: string, category?: LogCategoryId): string {
+  const values = category === 'tickets' ? { ...SAMPLE_VALUES, ...TICKET_SAMPLE_VALUES } : SAMPLE_VALUES;
+  return text.replace(/\{(\w+)\}/gu, (_, name: string) => values[name] ?? '');
 }

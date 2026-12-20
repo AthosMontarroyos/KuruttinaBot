@@ -380,7 +380,7 @@ function TypeForm({ guildId, type, onSaved, onCancel, onReload }: TypeFormProps)
                 ) : null}
 
                 {draft.source === 'default' ? (
-                  <MessagePreview content={DEFAULT_TICKET_MESSAGES[kind]} />
+                  <MessagePreview content={DEFAULT_TICKET_MESSAGES[kind]} variables={TICKET_MESSAGE_VARIABLES} sampleValues={preview} />
                 ) : null}
                 {draft.source === 'template' ? (
                   <TemplateSelect guildId={guildId} label="Mensagem de Mensagens" value={draft.template} onChange={(template) => setDraft(kind, { template })} />

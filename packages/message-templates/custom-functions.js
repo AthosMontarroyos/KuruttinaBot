@@ -16,14 +16,15 @@ const SNOWFLAKE_PATTERN = /^[1-9][0-9]{16,19}$/u;
 /** Tipo de campo do config: nome de template, canal de texto, canal de voz, lista de cargos, grupo de cargos,
  * categoria de grupos de cargos ou booleano. Grupo e categoria são o id numérico de `bot_private.role_groups` e
  * `bot_private.role_group_categories` (o bot os lê na hora do clique, então mudanças no grupo valem na hora).
- * @typedef {'template'|'channel'|'voice_channel'|'roles'|'role_group'|'role_category'|'boolean'} FunctionFieldKind */
+ * Tipo de ticket é o id numérico de `bot_private.ticket_types`, também lido na hora do clique.
+ * @typedef {'template'|'channel'|'voice_channel'|'roles'|'role_group'|'role_category'|'ticket_type'|'boolean'} FunctionFieldKind */
 
 /** @typedef {{key: string, kind: FunctionFieldKind, label: string}} FunctionField */
 
 /** @typedef {{label: string, description: string, fields: ReadonlyArray<FunctionField>}} FunctionType */
 
 /** Valores referenciados pelo config de uma função, sem duplicatas.
- * @typedef {{templates: string[], channels: string[], voiceChannels: string[], roles: string[], roleGroups: number[], roleCategories: number[]}} FunctionReferences */
+ * @typedef {{templates: string[], channels: string[], voiceChannels: string[], roles: string[], roleGroups: number[], roleCategories: number[], ticketTypes: number[]}} FunctionReferences */
 
 /** @typedef {{type: string, config: Record<string, unknown>}} CustomFunction */
 
@@ -110,6 +111,13 @@ const FUNCTION_TYPES = {
     description: 'Tira de quem clicou os cargos dos grupos da categoria escolhida que a pessoa tem.',
     fields: [{ key: 'categoryId', kind: 'role_category', label: 'Categoria de cargos' }],
   },
+  // Tickets (seção Tickets do painel). Abre o ticket em nome de quem clicou; a confirmação, se houver, é montada
+  // pelo próprio servidor com Enviar mensagem antes deste botão.
+  open_ticket: {
+    label: 'Abrir ticket',
+    description: 'Abre um ticket do tipo escolhido para quem clicou.',
+    fields: [{ key: 'ticketTypeId', kind: 'ticket_type', label: 'Tipo de ticket' }],
+  },
 };
 
 /** Congela o catálogo, inclusive as definições, os campos e a lista de campos de cada tipo.
@@ -158,7 +166,8 @@ function isFieldValue(kind, value) {
     case 'voice_channel': return isSnowflake(value);
     case 'roles': return isRoleList(value);
     case 'role_group':
-    case 'role_category': return isRowId(value);
+    case 'role_category':
+    case 'ticket_type': return isRowId(value);
     case 'boolean': return typeof value === 'boolean';
     default: return false;
   }
@@ -227,14 +236,14 @@ export function validateFunctions(value) {
  * @returns {FunctionReferences} */
 export function functionReferences(fn) {
   /** @type {FunctionReferences} */
-  const refs = { templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [] };
+  const refs = { templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [] };
   if (!Object.hasOwn(CUSTOM_FUNCTION_TYPES, fn.type)) return refs;
   const type = CUSTOM_FUNCTION_TYPES[fn.type];
   if (type === undefined) return refs;
   for (const field of type.fields) {
     const value = fn.config[field.key];
-    if (field.kind === 'role_group' || field.kind === 'role_category') {
-      const ids = field.kind === 'role_group' ? refs.roleGroups : refs.roleCategories;
+    if (field.kind === 'role_group' || field.kind === 'role_category' || field.kind === 'ticket_type') {
+      const ids = field.kind === 'role_group' ? refs.roleGroups : field.kind === 'role_category' ? refs.roleCategories : refs.ticketTypes;
       if (isRowId(value) && !ids.includes(value)) ids.push(value);
       continue;
     }

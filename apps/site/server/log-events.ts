@@ -88,6 +88,14 @@ const LOG_EVENT_KEYS: ReadonlySet<string> = new Set([
   'server.template_create',
   'server.template_update',
   'server.template_delete',
+  'ticket.open',
+  'ticket.claim',
+  'ticket.close',
+  'ticket.reopen',
+  'ticket.delete',
+  'ticket.member_add',
+  'ticket.member_remove',
+  'ticket.rename',
 ]);
 
 export function isLogEventKey(value: string): boolean {

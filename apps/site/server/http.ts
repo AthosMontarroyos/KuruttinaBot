@@ -14,6 +14,7 @@ import { createGuildApi } from './guild.js';
 import { createManagerCheck } from './guild-access.js';
 import { createRateLimiter } from './rate-limit.js';
 import { createTemplatesApi } from './templates.js';
+import { createTicketsApi } from './tickets.js';
 import type { readSiteConfig } from './config.js';
 import { beginRequest, isDashboardServerPath, sendUnavailable } from './http-utils.js';
 import { siteLog } from './log.js';
@@ -120,6 +121,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   const memberEventsApi = createMemberEventsApi(config, auth, database, discord);
   const autoRoleApi = createAutoRoleApi(config, auth, database, discord);
   const logsApi = createLogsApi(config, auth, database, discord);
+  const ticketsApi = createTicketsApi(config, auth, database, discord);
   // Erro inesperado em botImages não derruba a página: vale o R2.
   const pageImages = async (): Promise<{ avatarUrl: string; appIconUrl: string }> => {
     try {
@@ -152,6 +154,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     if (customActionsApi.handle(req, res, path)) return;
     if (memberEventsApi.handle(req, res, path)) return;
     if (autoRoleApi.handle(req, res, path)) return;
+    if (ticketsApi.handle(req, res, path, search)) return;
     if (logsApi.handle(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
     if (pageRoutes.has(path) || isDashboardServerPath(path)) {

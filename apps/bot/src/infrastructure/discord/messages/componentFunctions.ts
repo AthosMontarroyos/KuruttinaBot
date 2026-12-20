@@ -13,6 +13,7 @@ import { withEmojis } from '#bot/command-system/responses.js';
 import type { CommandContext, CommandReply } from '#bot/command-system/types.js';
 import { DANGEROUS_ROLE_PERMISSIONS } from '#bot/events/members/autoRole.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
+import type { TicketOpenResult } from '../tickets/ticketPorts.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
 
@@ -34,6 +35,8 @@ export interface ComponentFunctionDeps {
   emoji: CommandContext['emoji'];
   /** Grupos de cargos do servidor, lidos na hora do clique: o que o admin muda no painel vale no mesmo instante. */
   getRoleGroups: (guildId: string) => Promise<readonly RoleGroupInfo[]>;
+  /** Abre um ticket para quem clicou (função `open_ticket`). Sem ele, a função falha com a mensagem genérica. */
+  openTicket?: ((input: { guild: Guild; member: GuildMember; typeId: number }) => Promise<TicketOpenResult>) | undefined;
 }
 
 const GENERIC_FAILURE = 'Não consegui executar esta ação. Tente de novo daqui a pouco.';
@@ -344,7 +347,24 @@ async function removeRoleCategory(fn: CustomFunction, ctx: RunContext): Promise<
   await takeHeldRoles(fn, ctx, await categoryRoleIds(ctx, idField(fn.config, 'categoryId')));
 }
 
+/** Abre um ticket do tipo para quem clicou. Falha do serviço vira a mensagem da função; sucesso confirma em efêmero. */
+async function openTicketFunction(fn: CustomFunction, ctx: RunContext): Promise<void> {
+  const typeId = idField(fn.config, 'ticketTypeId');
+  const openTicket = ctx.deps.openTicket;
+  // Sem o serviço no contexto é falha genérica, igual a qualquer erro não previsto.
+  if (!openTicket) throw new ComponentFunctionError('error', GENERIC_FAILURE);
+  const member = await resolveMember(ctx);
+  const result = await openTicket({ guild: ctx.guild, member, typeId });
+  if (!result.ok) throw new ComponentFunctionError(result.emojiName, result.message);
+  await ctx.interaction.followUp({
+    content: withEmojis(await ctx.deps.emoji('sucess'), `Pronto! Seu ticket está em <#${result.channelId}>.`),
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: { parse: [] },
+  });
+}
+
 const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['open_ticket', openTicketFunction],
   ['send_message', sendMessage],
   ['send_channel_message', sendChannelMessage],
   ['edit_message', editMessage],

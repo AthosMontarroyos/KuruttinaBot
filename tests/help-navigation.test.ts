@@ -29,6 +29,7 @@ function buttonInteraction(customId: string, userId: string) {
   return {
     isChatInputCommand: () => false,
     isButton: () => true,
+    isAutocomplete: () => false,
     isAnySelectMenu: () => false,
     customId,
     id: 'interaction-id',

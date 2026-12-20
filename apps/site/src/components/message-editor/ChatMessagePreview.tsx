@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import type { ActionVariable } from '@kuruttina/message-templates/variables';
 import { readBotAvatarUrl } from '../../lib/bot-avatar';
 import { EmbedCard, InlineText } from './EmbedCard';
 import { ComponentsPreview } from './ComponentsPreview';
@@ -44,11 +45,12 @@ export function ChatMessage({ children, profile }: { children: ReactNode; profil
 }
 
 /** Como a mensagem aparece no Discord, sem edição. */
-export function MessagePreview({ content, profile }: { content: unknown; profile?: ChatProfile }) {
+/** `variables` e `sampleValues` seguem `PreviewProvider` (ex.: as variáveis de ticket); sem eles, as de ação. */
+export function MessagePreview({ content, profile, variables, sampleValues }: { content: unknown; profile?: ChatProfile; variables?: readonly ActionVariable[]; sampleValues?: Record<string, string> }) {
   const [state] = useState(() => parseState(JSON.stringify(content)));
   if (!state) return null;
   return (
-    <PreviewProvider>
+    <PreviewProvider {...(variables ? { variables } : {})} {...(sampleValues ? { sampleValues } : {})}>
       <ChatMessage {...(profile ? { profile } : {})}>
         <InlineText rich readOnly label="Texto da mensagem" placeholder="" maxLength={LIMITS.content} value={state.content} onChange={() => undefined} />
         {state.embeds.map((embed, index) => <EmbedCard key={embed.key} readOnly embed={embed} index={index} />)}

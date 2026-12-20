@@ -15,6 +15,7 @@ import { createServer as createHttpServer, type Server } from 'node:http';
 import { createAuth } from '../apps/site/server/auth.js';
 import { readSiteConfig } from '../apps/site/server/config.js';
 import { databaseSessionStore } from '../apps/site/server/session-store.js';
+import type { TicketMessages, TicketTypeInput } from '@kuruttina/message-templates/ticket-config';
 
 const run = promisify(execFile);
 const host = '127.0.0.1';
@@ -409,6 +410,10 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'role_preset_import_items',
       'role_preset_imports',
       'site_sessions',
+      'ticket_counters',
+      'ticket_panels',
+      'ticket_types',
+      'tickets',
     ];
     expect(policies.rows).toEqual(appTables.map((relname) => ({ relname, relrowsecurity: true, relforcerowsecurity: true })));
 
@@ -453,6 +458,11 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       role_preset_imports: { kuruttina_bot: ['SELECT'], kuruttina_site: ['SELECT'] },
       // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
       site_sessions: { kuruttina_site: siteWrite },
+      // Tickets (20261220120000_tickets.sql): o site configura tipos e painéis e só lê os tickets; o bot numera e escreve os tickets.
+      ticket_counters: { kuruttina_bot: ['INSERT', 'SELECT', 'UPDATE'] },
+      ticket_panels: { kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
+      ticket_types: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
+      tickets: { kuruttina_bot: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'], kuruttina_site: ['SELECT'] },
     };
     expect(Object.keys(tableGrants).sort()).toEqual(appTables);
     const expectedGrants = Object.entries(tableGrants).flatMap(([relname, roles]) => Object.entries(roles).flatMap(([grantee, privileges]) =>
@@ -2445,5 +2455,295 @@ describe('cópia das mensagens para o log de mensagem apagada (só o bot; 28 dia
     await expect(bot.messageLogCache.save(ids.guildId, [{ ...row(1), payload: Buffer.alloc(10) }])).rejects.toMatchObject({ code: '23514' });
     await expect(bot.messageLogCache.save(ids.guildId, [{ ...row(1), messageId: '12' }])).rejects.toMatchObject({ code: '23514' });
     expect(await count()).toBe(0);
+  });
+});
+
+describe('tipos e painéis de ticket (site administra, bot lê; tickets: bot escreve, site lê)', () => {
+  let cluster: Awaited<ReturnType<typeof startPostgres>> | undefined;
+  let admin: pg.Client;
+  let site: ReturnType<typeof createDatabase>;
+  let bot: ReturnType<typeof createDatabase>;
+  const otherGuild = '123456789012345678';
+  const parentId = '423456789012345678';
+  const staffA = '523456789012345678';
+  const staffB = '523456789012345679';
+  const opener = '623456789012345678';
+  const messages: TicketMessages = {
+    welcome: { source: 'default' },
+    close_confirm: { source: 'default' },
+    closed: { source: 'default' },
+    delete_confirm: { source: 'default' },
+    deleted: { source: 'default' },
+  };
+
+  const stopOnInterrupt = () => { void dispose().finally(() => process.exit(130)); };
+  const stopOnTerminate = () => { void dispose().finally(() => process.exit(143)); };
+  async function dispose() {
+    process.removeListener('SIGINT', stopOnInterrupt);
+    process.removeListener('SIGTERM', stopOnTerminate);
+    const currentCluster = cluster;
+    cluster = undefined;
+    await Promise.allSettled([admin?.end(), site?.close(), bot?.close()]);
+    await currentCluster?.stop();
+  }
+
+  beforeAll(async () => {
+    cluster = await startPostgres();
+    process.once('SIGINT', stopOnInterrupt);
+    process.once('SIGTERM', stopOnTerminate);
+    admin = new pg.Client(cluster.adminConfig);
+    site = createDatabase(cluster.siteConfig, 'development');
+    bot = createDatabase(cluster.runtimeConfig, 'development');
+    try {
+      await admin.connect();
+      await migrate(admin);
+      await admin.query(`ALTER ROLE kuruttina_bot PASSWORD ${pg.escapeLiteral(cluster.runtimeConfig.password)}`);
+      await admin.query(`ALTER ROLE kuruttina_site PASSWORD ${pg.escapeLiteral(cluster.siteConfig.password)}`);
+      await initializeAccess(admin, 'development', ids);
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }, 120_000);
+  afterEach(async () => {
+    const guilds = [ids.guildId, otherGuild];
+    await admin.query('DELETE FROM bot_private.tickets WHERE guild_id = ANY($1)', [guilds]);
+    await admin.query('DELETE FROM bot_private.ticket_types WHERE guild_id = ANY($1)', [guilds]);
+    await admin.query('DELETE FROM bot_private.message_templates WHERE guild_id = ANY($1)', [guilds]);
+    await admin.query('DELETE FROM bot_private.custom_buttons WHERE guild_id = ANY($1)', [guilds]);
+  });
+  afterAll(dispose, 30_000);
+
+  const input = (overrides: Partial<TicketTypeInput> = {}): TicketTypeInput => ({
+    name: 'Denúncia', enabled: true, mode: 'channel', parentId, staffRoleIds: [staffA],
+    namePattern: 'denuncia{numero}', maxOpenPerUser: 1, messages, ...overrides,
+  });
+  const reserveInput = (typeId: number, typeName: string, openerId: string, maxOpen = 1) => ({
+    guildId: ids.guildId, typeId, typeName, mode: 'channel' as const, openerId, maxOpen,
+  });
+  async function siteWriteRejected(sql: string, values: unknown[]) {
+    const client = new pg.Client(cluster!.siteConfig);
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.guild_id', $1, true)", [ids.guildId]);
+      await expect(client.query(sql, values)).rejects.toMatchObject({ code: '42501' });
+      await client.query('ROLLBACK');
+    } finally {
+      await client.end();
+    }
+  }
+
+  it('o site cria, lista, atualiza com a versão e apaga um tipo', async () => {
+    expect(await site.ticketTypes.list(ids.guildId)).toEqual([]);
+    const created = await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId });
+    expect(created).toEqual({ ok: true, id: expect.any(Number), version: 1 });
+    if (!created.ok) return;
+
+    expect(await site.ticketTypes.get(ids.guildId, created.id)).toEqual(expect.objectContaining({
+      id: created.id, name: 'Denúncia', enabled: true, mode: 'channel', parentId, staffRoleIds: [staffA],
+      namePattern: 'denuncia{numero}', maxOpenPerUser: 1, messages, version: 1,
+    }));
+    expect((await bot.ticketTypes.list(ids.guildId)).map((row) => row.name)).toEqual(['Denúncia']);
+
+    const updated = await site.ticketTypes.update({
+      guildId: ids.guildId, id: created.id, expectedVersion: 1, input: input({ name: 'Suporte', staffRoleIds: [staffA, staffB], maxOpenPerUser: 3 }), actorId: ids.devId,
+    });
+    expect(updated).toEqual({ ok: true, version: 2 });
+    expect(await site.ticketTypes.update({
+      guildId: ids.guildId, id: created.id, expectedVersion: 1, input: input({ name: 'Outro' }), actorId: ids.devId,
+    })).toEqual({ ok: false, code: 'conflict' });
+    expect(await site.ticketTypes.update({
+      guildId: ids.guildId, id: 999_999, expectedVersion: 1, input: input(), actorId: ids.devId,
+    })).toEqual({ ok: false, code: 'conflict' });
+    expect(await bot.ticketTypes.get(ids.guildId, created.id)).toEqual(expect.objectContaining({
+      name: 'Suporte', staffRoleIds: [staffA, staffB], maxOpenPerUser: 3, version: 2,
+    }));
+
+    expect(await site.ticketTypes.remove(ids.guildId, created.id)).toBe(true);
+    expect(await site.ticketTypes.remove(ids.guildId, created.id)).toBe(false);
+    expect(await site.ticketTypes.get(ids.guildId, created.id)).toBeNull();
+  });
+
+  it('recusa o 26º tipo do servidor (cota de 25)', async () => {
+    for (let index = 1; index <= 25; index++) {
+      const name = `tipo-${String(index).padStart(2, '0')}`;
+      expect(await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name }), actorId: ids.creatorId }))
+        .toEqual({ ok: true, id: expect.any(Number), version: 1 });
+    }
+    expect(await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'extra' }), actorId: ids.creatorId }))
+      .toEqual({ ok: false, code: 'quota' });
+    expect(await site.ticketTypes.list(ids.guildId)).toHaveLength(25);
+  });
+
+  it('recusa nome repetido no mesmo servidor, mas aceita no outro', async () => {
+    expect(await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId })).toEqual({ ok: true, id: expect.any(Number), version: 1 });
+    expect(await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId })).toEqual({ ok: false, code: 'duplicate' });
+    expect(await site.ticketTypes.create({ guildId: otherGuild, input: input(), actorId: ids.creatorId })).toEqual({ ok: true, id: expect.any(Number), version: 1 });
+  });
+
+  it('o bot não grava tipos de ticket', async () => {
+    await expect(bot.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.devId })).rejects.toMatchObject({ code: '42501' });
+    const created = await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId });
+    if (!created.ok) throw new Error('setup failed');
+    await expect(bot.ticketTypes.update({
+      guildId: ids.guildId, id: created.id, expectedVersion: 1, input: input({ name: 'x' }), actorId: ids.devId,
+    })).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('o painel marca uma mensagem de Mensagens; some quando o modelo é apagado', async () => {
+    expect(await site.templates.create({
+      guildId: ids.guildId, name: 'painel-denuncia', content: { embeds: [{ description: 'Abra um ticket' }] }, buttonCount: 0, menuCount: 0, actorId: ids.creatorId,
+    })).toEqual({ ok: true });
+    expect(await site.ticketPanels.list(ids.guildId)).toEqual([]);
+    expect(await site.ticketPanels.add({ guildId: ids.guildId, templateName: 'painel-denuncia', actorId: ids.creatorId })).toEqual({ ok: true });
+    expect(await site.ticketPanels.add({ guildId: ids.guildId, templateName: 'painel-denuncia', actorId: ids.creatorId })).toEqual({ ok: true });
+    expect(await site.ticketPanels.add({ guildId: ids.guildId, templateName: 'inexistente', actorId: ids.creatorId })).toEqual({ ok: false, code: 'not_found' });
+    expect(await site.ticketPanels.list(ids.guildId)).toEqual([expect.objectContaining({ name: 'painel-denuncia' })]);
+    expect(await site.ticketPanels.add({ guildId: otherGuild, templateName: 'painel-denuncia', actorId: ids.creatorId })).toEqual({ ok: false, code: 'not_found' });
+
+    expect(await site.ticketPanels.remove(ids.guildId, 'painel-denuncia')).toBe(true);
+    expect(await site.ticketPanels.remove(ids.guildId, 'painel-denuncia')).toBe(false);
+    expect(await site.templates.get(ids.guildId, 'painel-denuncia')).not.toBeNull();
+
+    await site.ticketPanels.add({ guildId: ids.guildId, templateName: 'painel-denuncia', actorId: ids.creatorId });
+    expect(await site.templates.remove(ids.guildId, 'painel-denuncia')).toBe(true);
+    expect(await site.ticketPanels.list(ids.guildId)).toEqual([]);
+  });
+
+  it('o ticket segue reservado, aberto, assumido, fechado, reaberto e apagado', async () => {
+    const type = await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId });
+    if (!type.ok) throw new Error('setup failed');
+    const channel = '723456789012345678';
+
+    const reserved = await bot.tickets.reserve(reserveInput(type.id, 'Denúncia', opener));
+    expect(reserved).toEqual({ ok: true, ticket: expect.objectContaining({ status: 'opening', number: 1, openerId: opener, channelId: null }) });
+    if (!reserved.ok) return;
+    const id = reserved.ticket.id;
+    expect(await bot.tickets.reserve(reserveInput(type.id, 'Denúncia', opener))).toEqual({ ok: false, code: 'limit', openChannelIds: [] });
+
+    expect(await bot.tickets.markOpen(ids.guildId, id, channel, 'denuncia0001')).toEqual(expect.objectContaining({ status: 'open', channelId: channel, channelName: 'denuncia0001' }));
+    expect(await bot.tickets.markOpen(ids.guildId, id, channel, 'outro')).toBeNull();
+    expect(await bot.tickets.findByChannel(ids.guildId, channel)).toEqual(expect.objectContaining({ id }));
+    expect(await bot.tickets.reserve(reserveInput(type.id, 'Denúncia', opener))).toEqual({ ok: false, code: 'limit', openChannelIds: [channel] });
+
+    const claimed = await bot.tickets.claim(ids.guildId, id, staffA);
+    expect(claimed).toEqual({ ok: true, ticket: expect.objectContaining({ claimedBy: staffA }) });
+    expect(await bot.tickets.claim(ids.guildId, id, staffB)).toEqual({ ok: false, claimedBy: staffA });
+
+    const closed = await bot.tickets.close(ids.guildId, id, staffA);
+    expect(closed).toEqual(expect.objectContaining({ status: 'closed', closedBy: staffA, closedAt: expect.any(Date) }));
+    expect(await bot.tickets.close(ids.guildId, id, staffA)).toBeNull();
+    expect(await bot.tickets.reopen(ids.guildId, id)).toEqual(expect.objectContaining({ status: 'open', closedAt: null, closedBy: null }));
+    expect(await bot.tickets.reopen(ids.guildId, id)).toBeNull();
+
+    expect(await bot.tickets.remove(ids.guildId, id)).toBe(true);
+    expect(await bot.tickets.get(ids.guildId, id)).toBeNull();
+    expect(await bot.tickets.remove(ids.guildId, id)).toBe(false);
+  });
+
+  it('o limite por pessoa vale por tipo, e o número sobe separado em cada tipo', async () => {
+    const typeA = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Alfa' }), actorId: ids.creatorId });
+    const typeB = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Beta' }), actorId: ids.creatorId });
+    if (!typeA.ok || !typeB.ok) throw new Error('setup failed');
+
+    const numbers = [];
+    for (const [type, name] of [[typeA.id, 'Alfa'], [typeA.id, 'Alfa'], [typeB.id, 'Beta'], [typeA.id, 'Alfa']] as const) {
+      const result = await bot.tickets.reserve(reserveInput(type, name, opener, 2));
+      if (result.ok) numbers.push(result.ticket.number);
+      else numbers.push(result.code);
+    }
+    expect(numbers).toEqual([1, 2, 1, 'limit']);
+  });
+
+  it('reservas simultâneas dão números distintos', async () => {
+    const type = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Simultanea' }), actorId: ids.creatorId });
+    if (!type.ok) throw new Error('setup failed');
+    const results = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+      bot.tickets.reserve(reserveInput(type.id, 'Simultanea', `72345678901234567${index}`))));
+    const numbers = results.map((result) => (result.ok ? result.ticket.number : result.code));
+    expect(new Set(numbers)).toEqual(new Set([1, 2, 3, 4, 5]));
+  });
+
+  it('o site lista e conta os tickets, mas não grava', async () => {
+    const type = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Monitorado' }), actorId: ids.creatorId });
+    if (!type.ok) throw new Error('setup failed');
+    const first = await bot.tickets.reserve(reserveInput(type.id, 'Monitorado', opener, 5));
+    const second = await bot.tickets.reserve(reserveInput(type.id, 'Monitorado', staffA, 5));
+    if (!first.ok || !second.ok) throw new Error('setup failed');
+    await bot.tickets.markOpen(ids.guildId, first.ticket.id, '823456789012345678', 'monitorado0001');
+    await bot.tickets.markOpen(ids.guildId, second.ticket.id, '823456789012345679', 'monitorado0002');
+    await bot.tickets.close(ids.guildId, second.ticket.id, staffA);
+
+    expect(await site.tickets.counts(ids.guildId)).toEqual({ open: 1, closed: 1, unclaimed: 1 });
+    const page = await site.tickets.list(ids.guildId, { status: 'open', typeId: type.id, limit: 1 });
+    expect(page.items).toEqual([expect.objectContaining({ id: first.ticket.id, typeName: 'Monitorado', status: 'open' })]);
+    expect(page.next).toBeNull();
+    expect((await site.tickets.list(ids.guildId)).items).toHaveLength(2);
+
+    await expect(site.tickets.claim(ids.guildId, first.ticket.id, staffA)).rejects.toMatchObject({ code: '42501' });
+    await expect(site.tickets.remove(ids.guildId, first.ticket.id)).rejects.toMatchObject({ code: '42501' });
+    await siteWriteRejected(
+      `INSERT INTO bot_private.tickets (guild_id, type_name, number, mode, opener_id, status)
+       VALUES ($1, 'x', 1, 'channel', $2, 'opening')`,
+      [ids.guildId, opener],
+    );
+  });
+
+  it('a lista pagina por cursor sem repetir nem pular tickets', async () => {
+    const type = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Pagina' }), actorId: ids.creatorId });
+    if (!type.ok) throw new Error('setup failed');
+    const created: number[] = [];
+    for (let index = 0; index < 3; index++) {
+      const result = await bot.tickets.reserve(reserveInput(type.id, 'Pagina', `82345678901234567${index}`));
+      if (result.ok) created.push(result.ticket.id);
+    }
+    const firstPage = await site.tickets.list(ids.guildId, { limit: 2 });
+    expect(firstPage.items).toHaveLength(2);
+    expect(firstPage.next).not.toBeNull();
+    const secondPage = await site.tickets.list(ids.guildId, { limit: 2, ...(firstPage.next ? { before: firstPage.next } : {}) });
+    const seen = [...firstPage.items, ...secondPage.items].map((ticket) => ticket.id);
+    expect(new Set(seen)).toEqual(new Set(created));
+    expect(seen).toHaveLength(3);
+    expect(secondPage.next).toBeNull();
+  });
+
+  it('outro servidor não vê tipos, painéis nem tickets', async () => {
+    const type = await site.ticketTypes.create({ guildId: ids.guildId, input: input(), actorId: ids.creatorId });
+    if (!type.ok) throw new Error('setup failed');
+    const ticket = await bot.tickets.reserve(reserveInput(type.id, 'Denúncia', opener));
+    if (!ticket.ok) throw new Error('setup failed');
+    await bot.tickets.markOpen(ids.guildId, ticket.ticket.id, '923456789012345678', 'denuncia0001');
+
+    expect(await site.ticketTypes.list(otherGuild)).toEqual([]);
+    expect(await site.ticketTypes.get(otherGuild, type.id)).toBeNull();
+    expect(await bot.ticketTypes.list(otherGuild)).toEqual([]);
+    expect(await site.ticketPanels.list(otherGuild)).toEqual([]);
+    expect(await site.tickets.list(otherGuild)).toEqual({ items: [], next: null });
+    expect(await site.tickets.counts(otherGuild)).toEqual({ open: 0, closed: 0, unclaimed: 0 });
+    expect(await bot.tickets.findByChannel(otherGuild, '923456789012345678')).toBeNull();
+    expect(await bot.tickets.get(otherGuild, ticket.ticket.id)).toBeNull();
+    expect(await bot.tickets.markOpen(otherGuild, ticket.ticket.id, '923456789012345679', 'x')).toBeNull();
+  });
+
+  it('usage lista os botões que abrem o tipo, e nenhum de outro tipo', async () => {
+    const typeA = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Usado' }), actorId: ids.creatorId });
+    const typeB = await site.ticketTypes.create({ guildId: ids.guildId, input: input({ name: 'Outro uso' }), actorId: ids.creatorId });
+    if (!typeA.ok || !typeB.ok) throw new Error('setup failed');
+    const button = await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'abrir-denuncia', actorId: ids.creatorId });
+    const other = await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'abrir-suporte', actorId: ids.creatorId });
+    if (!button.ok || !other.ok) throw new Error('setup failed');
+    await site.customActionsConfig.saveButton({
+      guildId: ids.guildId, id: button.id, expectedVersion: button.version, actorId: ids.creatorId,
+      functions: [{ type: 'open_ticket', config: { ticketTypeId: typeA.id } }],
+    });
+    await site.customActionsConfig.saveButton({
+      guildId: ids.guildId, id: other.id, expectedVersion: other.version, actorId: ids.creatorId,
+      functions: [{ type: 'open_ticket', config: { ticketTypeId: typeB.id } }],
+    });
+
+    expect(await site.ticketTypes.usage(ids.guildId, typeA.id)).toEqual(['abrir-denuncia']);
+    expect(await site.ticketTypes.usage(ids.guildId, typeB.id)).toEqual(['abrir-suporte']);
+    expect(await site.ticketTypes.usage(otherGuild, typeA.id)).toEqual([]);
   });
 });

@@ -14,6 +14,13 @@ import {
   type InteractionCommandPort,
 } from '../apps/bot/src/events/interactions/interactionCreate.js';
 import { CommandsHandler } from '../apps/bot/src/command-system/CommandsHandler.js';
+import { handleTicketButton, handleTicketModal } from '../apps/bot/src/infrastructure/discord/tickets/ticketRouter.js';
+
+vi.mock('../apps/bot/src/infrastructure/discord/tickets/ticketRouter.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../apps/bot/src/infrastructure/discord/tickets/ticketRouter.js')>()),
+  handleTicketButton: vi.fn(async () => undefined),
+  handleTicketModal: vi.fn(async () => undefined),
+}));
 
 function interactionPort() {
   let deferred = false;
@@ -199,5 +206,50 @@ describe('interaction command boundary', () => {
         contentType: 'image/png',
       },
     ]);
+  });
+});
+
+describe('roteamento de tickets', () => {
+  it('botão e modal do ticket vão para o roteador de tickets, antes da ajuda e dos components', async () => {
+    const handler = new CommandsHandler([]);
+    const service = { marker: 'ticket-service' } as never;
+    const button = {
+      isChatInputCommand: () => false,
+      isButton: () => true,
+      isModalSubmit: () => false,
+      isAutocomplete: () => false,
+      isAnySelectMenu: () => false,
+      customId: 'kt:tk:close:7',
+    } as unknown as Interaction;
+    const modal = {
+      isChatInputCommand: () => false,
+      isButton: () => false,
+      isModalSubmit: () => true,
+      isAutocomplete: () => false,
+      customId: 'kt:tk:closemodal:7',
+    } as unknown as Interaction;
+
+    await handleInteractionCreate(button, handler, undefined, service);
+    await handleInteractionCreate(modal, handler, undefined, service);
+
+    expect(handleTicketButton).toHaveBeenCalledExactlyOnceWith(button, service);
+    expect(handleTicketModal).toHaveBeenCalledExactlyOnceWith(modal, service);
+  });
+
+  it('sem serviço de tickets, o botão de ticket segue o caminho comum', async () => {
+    const handler = new CommandsHandler([]);
+    const button = {
+      isChatInputCommand: () => false,
+      isButton: () => true,
+      isModalSubmit: () => false,
+      isAutocomplete: () => false,
+      isAnySelectMenu: () => false,
+      customId: 'kt:tk:close:7',
+      client: { application: { emojis: { fetch: vi.fn(async () => ({ find: () => undefined })) } } },
+    } as unknown as Interaction;
+
+    await handleInteractionCreate(button, handler);
+
+    expect(handleTicketButton).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@
     "./variables": "./variables.js",
     "./webhook": "./webhook.js",
     "./render": "./render.js",
-    "./custom-functions": "./custom-functions.js"
+    "./custom-functions": "./custom-functions.js",
+    "./ticket-config": "./ticket-config.js"
   }
 }

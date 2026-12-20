@@ -43,13 +43,13 @@ function ChannelField({ label, value, channels, followLabel, onChange, removed }
 }
 
 function Preview({ event }: { event: LogEvent }) {
-  const fields = event.fields.map((field) => ({ ...field, text: fillSample(field.value) })).filter((field) => field.text !== '');
+  const fields = event.fields.map((field) => ({ ...field, text: fillSample(field.value, event.category) })).filter((field) => field.text !== '');
   return (
     <div className="flex overflow-hidden rounded-[10px] border border-border bg-background">
       <span aria-hidden="true" className={`w-1 shrink-0 ${LEVEL_BAR[event.level]}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-3 text-sm">
         <p className="font-semibold">{event.title}</p>
-        <p className="text-muted">{fillSample(event.phrase)}</p>
+        <p className="text-muted">{fillSample(event.phrase, event.category)}</p>
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
           {fields.map((field) => (
             <div key={field.name} className={`min-w-0 ${field.inline ? '' : 'basis-full'}`}>

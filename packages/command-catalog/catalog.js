@@ -96,6 +96,80 @@ export const COMMAND_CATALOG = [
     ]
   },
   {
+    "id": "ticket-abrir",
+    "topic": "mod",
+    "slash": "/ticket abrir",
+    "prefix": "k!ticket-abrir",
+    "description": "Abre um ticket para um membro",
+    "examples": [
+      {
+        "slash": "/ticket abrir membro:@Fulano tipo:Suporte",
+        "prefix": "k!ticket @Fulano Suporte"
+      },
+      {
+        "slash": "/ticket abrir membro:123456789012345678 tipo:Suporte",
+        "prefix": "k!ticket-abrir 123456789012345678 Suporte"
+      }
+    ],
+    "permissions": []
+  },
+  {
+    "id": "ticket-fechar",
+    "topic": "mod",
+    "slash": "/ticket fechar",
+    "prefix": "k!ticket-fechar",
+    "description": "Fecha este ticket, com motivo opcional",
+    "examples": [
+      {
+        "slash": "/ticket fechar motivo:Resolvido",
+        "prefix": "k!ticket-fechar Resolvido"
+      }
+    ],
+    "permissions": []
+  },
+  {
+    "id": "ticket-adicionar",
+    "topic": "mod",
+    "slash": "/ticket adicionar",
+    "prefix": "k!ticket-adicionar",
+    "description": "Adiciona um membro a este ticket",
+    "examples": [
+      {
+        "slash": "/ticket adicionar membro:@Fulano",
+        "prefix": "k!ticket-adicionar @Fulano"
+      }
+    ],
+    "permissions": []
+  },
+  {
+    "id": "ticket-remover",
+    "topic": "mod",
+    "slash": "/ticket remover",
+    "prefix": "k!ticket-remover",
+    "description": "Remove um membro deste ticket",
+    "examples": [
+      {
+        "slash": "/ticket remover membro:@Fulano",
+        "prefix": "k!ticket-remover @Fulano"
+      }
+    ],
+    "permissions": []
+  },
+  {
+    "id": "ticket-renomear",
+    "topic": "mod",
+    "slash": "/ticket renomear",
+    "prefix": "k!ticket-renomear",
+    "description": "Muda o nome deste ticket",
+    "examples": [
+      {
+        "slash": "/ticket renomear nome:pagamento-pendente",
+        "prefix": "k!ticket-renomear pagamento-pendente"
+      }
+    ],
+    "permissions": []
+  },
+  {
     "id": "timeout",
     "topic": "mod",
     "slash": "/timeout",
@@ -148,6 +222,20 @@ export const COMMAND_CATALOG = [
     ]
   },
   {
+    "id": "abrir-ticket",
+    "topic": "public",
+    "slash": "/abrir-ticket",
+    "prefix": "k!abrir-ticket",
+    "description": "Abre um ticket de atendimento neste servidor",
+    "examples": [
+      {
+        "slash": "/abrir-ticket tipo:Suporte",
+        "prefix": "k!abrir-ticket Suporte"
+      }
+    ],
+    "permissions": []
+  },
+  {
     "id": "help",
     "topic": "utility",
     "slash": "/help",
@@ -170,7 +258,7 @@ export const COMMAND_CATALOG = [
     "topic": "utility",
     "slash": "/ping",
     "prefix": "k!ping",
-    "description": "Mostra a latencia da API e do Gateway",
+    "description": "Mostra a latência da API e do Gateway",
     "examples": [
       {
         "slash": "/ping",

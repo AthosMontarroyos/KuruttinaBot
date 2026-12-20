@@ -13,7 +13,11 @@ import type {
   EmojiInfoPort,
   ProductionEmojiDispatchPort,
   StaffAccessPort,
+  TicketCommandPort,
 } from './types.js';
+
+/** Argumento inicial de `k!<nome>` que é uma menção de usuário (`<@id>` ou `<@!id>`). */
+const MENTION_START = /^<@!?\d+>/u;
 
 type Resolution =
   | { readonly status: 'ready'; readonly command: ChatInputCommand; readonly route?: CommandRoute | undefined }
@@ -59,6 +63,7 @@ export class CommandsHandler {
     private readonly emojiImport?: EmojiImportService,
     private readonly emojiInfo?: EmojiInfoPort,
     private readonly productionEmojiDispatch?: ProductionEmojiDispatchPort,
+    private readonly tickets?: TicketCommandPort,
   ) {
     for (const command of registeredCommands) {
       // The payload split depends on it, so hand-registered commands must agree too.
@@ -98,7 +103,8 @@ export class CommandsHandler {
     return this.commandsByName.has(commandName) || this.routesByAlias.has(commandName);
   }
 
-  async execute(commandName: string, context: CommandContext, routePath: readonly string[] = []): Promise<void> {
+  async execute(commandName: string, context: CommandContext, requestedPath: readonly string[] = []): Promise<void> {
+    const routePath = requestedPath.length === 0 ? this.mentionRoutePath(commandName, context.rawArgs) : requestedPath;
     if (!this.accepting) {
       // Desligando: responde em vez de deixar a interação expirar sem resposta. Falha aqui não atrasa o desligamento.
       try {
@@ -122,6 +128,13 @@ export class CommandsHandler {
   async stop(): Promise<void> {
     this.accepting = false;
     await Promise.allSettled([...this.pending]);
+  }
+
+  /** Prefix only: a route marked `mentionDefault` answers `k!<nome> <menção>` in place of the usage message. */
+  private mentionRoutePath(commandName: string, rawArgs: string | undefined): readonly string[] {
+    if (rawArgs === undefined || !MENTION_START.test(rawArgs)) return [];
+    const route = this.commandsByName.get(commandName)?.routes?.find((candidate) => candidate.mentionDefault === true);
+    return route?.path ?? [];
   }
 
   private resolve(commandName: string, routePath: readonly string[]): Resolution {
@@ -152,6 +165,7 @@ export class CommandsHandler {
       ...(this.emojiImport ? { emojiImport: this.emojiImport } : {}),
       ...(this.emojiInfo ? { emojiInfo: this.emojiInfo } : {}),
       ...(this.productionEmojiDispatch ? { productionEmojiDispatch: this.productionEmojiDispatch } : {}),
+      ...(this.tickets ? { tickets: this.tickets } : {}),
       commandCatalog: this.catalog(),
     };
     const accessError = await validateCommandAccess(

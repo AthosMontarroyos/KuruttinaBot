@@ -123,6 +123,36 @@ export interface CommandContext {
   readonly emojiInfo?: EmojiInfoPort | undefined;
   /** Public command list built from the registered modules and injected by the dispatcher, for `/help`. */
   readonly commandCatalog?: readonly CatalogCommand[] | undefined;
+  /** Ticket operations by ids, injected by the dispatcher; absent when the ticket runtime is not wired. */
+  readonly tickets?: TicketCommandPort | undefined;
+}
+
+/** Tipo de ticket habilitado, como o autocomplete e o `k!` precisam dele. */
+export interface TicketTypeOption {
+  readonly id: number;
+  readonly name: string;
+}
+
+/**
+ * Motivo de uma recusa de ticket. `service` carrega a falha vinda do serviço de tickets, com o emoji e o texto
+ * dela; os demais são falas do catálogo escolhidas pelo comando.
+ */
+export type TicketCommandReason = 'type_unknown' | 'not_staff' | 'member_missing' | 'not_ticket' | 'opener' | 'unavailable' | 'service';
+
+export type TicketCommandResult =
+  | { readonly ok: true; readonly channelId?: string | undefined }
+  | { readonly ok: false; readonly reason: Exclude<TicketCommandReason, 'service'> }
+  | { readonly ok: false; readonly reason: 'service'; readonly emojiName: string; readonly message: string };
+
+/** Operações de ticket para os comandos, sempre por ids. A implementação fica em `infrastructure/discord/tickets`. */
+export interface TicketCommandPort {
+  listTypes(guildId: string): Promise<readonly TicketTypeOption[]>;
+  /** `typeName` casa com um tipo habilitado sem diferenciar maiúsculas nem acentos. */
+  open(input: { readonly guildId: string; readonly openerId: string; readonly actorId: string; readonly typeName: string }): Promise<TicketCommandResult>;
+  close(input: { readonly guildId: string; readonly channelId: string; readonly actorId: string; readonly reason?: string | undefined }): Promise<TicketCommandResult>;
+  addMember(input: { readonly guildId: string; readonly channelId: string; readonly actorId: string; readonly targetId: string }): Promise<TicketCommandResult>;
+  removeMember(input: { readonly guildId: string; readonly channelId: string; readonly actorId: string; readonly targetId: string }): Promise<TicketCommandResult>;
+  rename(input: { readonly guildId: string; readonly channelId: string; readonly actorId: string; readonly name: string }): Promise<TicketCommandResult>;
 }
 
 /** Narrow GitHub capability: `workflow_dispatch` of `emoji-prod.yml` on `main`. */
@@ -160,6 +190,11 @@ export interface CommandRoute {
    * policy and cannot replace or weaken it.
    */
   readonly access?: GuildAccessRequirements;
+  /**
+   * Prefix only: `k!<nome> <menção> ...` runs this route instead of the usage
+   * message. At most one route per command. Slash never uses it.
+   */
+  readonly mentionDefault?: true;
   execute(context: CommandContext): Promise<void>;
 }
 

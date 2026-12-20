@@ -2,11 +2,12 @@ import { CUSTOM_FUNCTION_TYPES } from '@kuruttina/message-templates/custom-funct
 import { ChannelSelect } from '../../../../components/selectors/ChannelSelect';
 import { RoleGroupCategorySelect, RoleGroupSelect } from '../../../../components/selectors/RoleGroupSelect';
 import { TemplateSelect } from '../../../../components/selectors/TemplateSelect';
+import { TicketTypeSelect } from '../../../../components/selectors/TicketTypeSelect';
 import { SwitchField } from '../../../../components/Switch';
 import { VoiceChannelSelect } from '../../../../components/selectors/VoiceChannelSelect';
 import type { CustomFunction } from './custom-actions-api';
 
-type FunctionFieldKind = 'template' | 'channel' | 'voice_channel' | 'roles' | 'role_group' | 'role_category' | 'boolean';
+type FunctionFieldKind = 'template' | 'channel' | 'voice_channel' | 'roles' | 'role_group' | 'role_category' | 'ticket_type' | 'boolean';
 type FunctionField = { key: string; kind: FunctionFieldKind; label: string };
 export type FunctionTypeMeta = { label: string; description: string; fields: readonly FunctionField[] };
 
@@ -18,7 +19,7 @@ function emptyValue(kind: FunctionFieldKind): unknown {
   if (kind === 'roles') return [];
   if (kind === 'boolean') return false;
   // Grupo e categoria são ids numéricos; sem escolha, `null` deixa a função incompleta até o admin escolher.
-  if (kind === 'role_group' || kind === 'role_category') return null;
+  if (kind === 'role_group' || kind === 'role_category' || kind === 'ticket_type') return null;
   return '';
 }
 
@@ -57,6 +58,9 @@ function FunctionFieldControl({ guildId, field, value, disabled, onChange }: { g
       // O valor guardado é o id; o bot lê o grupo ou a categoria na hora do clique.
       return <Select guildId={guildId} label={field.label} value={typeof value === 'number' ? value : null} disabled={disabled} onChange={onChange} />;
     }
+    case 'ticket_type':
+      // O valor guardado é o id do tipo; o bot confere se ele existe e está ligado na hora do clique.
+      return <TicketTypeSelect guildId={guildId} label={field.label} value={typeof value === 'number' ? value : null} disabled={disabled} onChange={onChange} />;
     case 'boolean':
       return <SwitchField label={field.label} checked={value === true} disabled={disabled} onChange={onChange} />;
   }

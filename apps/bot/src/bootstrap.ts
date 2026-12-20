@@ -24,6 +24,7 @@ import { handleTicketChannelDelete } from '#bot/events/tickets/ticketChannelEven
 import type { LogCandidate } from '#bot/application/logs/types.js';
 import { createEmojiResolver } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { createTicketService } from '#bot/infrastructure/discord/tickets/ticketService.js';
+import { createTicketCommandPort } from '#bot/infrastructure/discord/tickets/ticketCommands.js';
 import { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { DeploymentsHandler } from '#bot/handlers/DeploymentsHandler.js';
 import { verifyBotIdentity } from '#bot/infrastructure/discord/identity.js';
@@ -84,13 +85,6 @@ export async function startBot(correlationId: string): Promise<void> {
     const productionEmojiDispatch = config.githubWorkflowToken === undefined
       ? undefined
       : createProductionEmojiDispatch({ token: config.githubWorkflowToken });
-    const commandsHandler = new CommandsHandler(
-      commands,
-      database,
-      emojiImport,
-      createEmojiLookup(client),
-      productionEmojiDispatch,
-    );
     // Adapta `database.templates` ao formato que o roteador de componentes e o
     // poller de entregas esperam. O conteúdo salvo é validado de novo ao ler.
     const getTemplate = async (guildId: string, name: string) => {
@@ -118,6 +112,17 @@ export async function startBot(correlationId: string): Promise<void> {
       },
       getTemplate,
     });
+    // Comandos de ticket (`/abrir-ticket`, `/ticket`): o mesmo serviço dos botões, por ids. Entra no despacho junto
+    // com os demais adapters, por isso o handler é montado depois do serviço.
+    const ticketCommands = createTicketCommandPort({ client, db: database, service: ticketService });
+    const commandsHandler = new CommandsHandler(
+      commands,
+      database,
+      emojiImport,
+      createEmojiLookup(client),
+      productionEmojiDispatch,
+      ticketCommands,
+    );
     const componentPort: ComponentActionPort = {
       findComponent: async (guildId, customId) => {
         const component = await database.templates.findComponent(guildId, customId);
@@ -145,7 +150,7 @@ export async function startBot(correlationId: string): Promise<void> {
     client.once(Events.ClientReady, (readyClient) => handleClientReady(readyClient, config.target, correlationId));
     // Erro do cliente do Discord sem listener derrubaria o processo; registra só o nome.
     client.on(Events.Error, (error) => log('error', 'discord_client_error', { correlationId, errorName: error.name }));
-    client.on(Events.InteractionCreate, (interaction) => { void handleInteractionCreate(interaction, commandsHandler, componentPort, ticketService); });
+    client.on(Events.InteractionCreate, (interaction) => { void handleInteractionCreate(interaction, commandsHandler, componentPort, ticketService, ticketCommands); });
     client.on(Events.MessageCreate, (message) => { void handleMessageCreate(message, commandsHandler); });
     // Canal ou tópico de ticket apagado no Discord sai do banco, para o limite e o monitoramento não contarem um canal que não existe.
     client.on(Events.ChannelDelete, (channel) => { void handleTicketChannelDelete(channel, database.tickets); });

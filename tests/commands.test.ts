@@ -56,7 +56,7 @@ function message(content: string, reply = vi.fn().mockResolvedValue(undefined)) 
 describe('commands', () => {
   it('discovers and publishes the canonical commands automatically', async () => {
     const handler = new CommandsHandler(await loadCommands());
-    expect(handler.payload('global').map((command) => command.name)).toEqual(['ban', 'clear', 'emoji', 'kick', 'timeout', 'unban', 'untimeout', 'help', 'ping']);
+    expect(handler.payload('global').map((command) => command.name)).toEqual(['ban', 'clear', 'emoji', 'kick', 'ticket', 'timeout', 'unban', 'untimeout', 'abrir-ticket', 'help', 'ping']);
     expect(handler.payload('dev-guild').map((command) => command.name)).toEqual(['dev']);
   });
 

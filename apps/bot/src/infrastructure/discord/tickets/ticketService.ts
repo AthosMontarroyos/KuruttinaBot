@@ -191,6 +191,12 @@ export function formatTicketDuration(ms: number): string {
   return `${rest} min`;
 }
 
+/** Staff: cargo de staff do tipo (se o tipo ainda existe) ou Gerenciar canais. Também usado pelos comandos de ticket. */
+export function isTicketStaff(member: GuildMember, type: TicketTypeRecord | null): boolean {
+  if (member.permissions.has(PermissionFlagsBits.ManageChannels)) return true;
+  return type !== null && type.staffRoleIds.some((id) => member.roles.cache.has(id));
+}
+
 function mention(userId: string): string {
   return `<@${userId}>`;
 }
@@ -386,14 +392,8 @@ export function createTicketService(options: TicketServiceOptions): TicketServic
     return typeId === null ? null : db.ticketTypes.get(guildId, typeId);
   }
 
-  /** Staff: cargo de staff do tipo (se o tipo ainda existe) ou Gerenciar canais. */
-  function isStaff(member: GuildMember, type: TicketTypeRecord | null): boolean {
-    if (member.permissions.has(PermissionFlagsBits.ManageChannels)) return true;
-    return type !== null && type.staffRoleIds.some((id) => member.roles.cache.has(id));
-  }
-
   async function mayManage(member: GuildMember, ticket: TicketRecord): Promise<boolean> {
-    return isStaff(member, await typeOf(member.guild.id, ticket.typeId));
+    return isTicketStaff(member, await typeOf(member.guild.id, ticket.typeId));
   }
 
   async function mayClose(member: GuildMember, ticket: TicketRecord): Promise<boolean> {

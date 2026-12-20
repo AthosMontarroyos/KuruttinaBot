@@ -120,13 +120,17 @@ function isCommandRoute(value: unknown, commandName: string): boolean {
     readonly execute?: unknown;
     readonly access?: unknown;
     readonly examples?: unknown;
+    readonly mentionDefault?: unknown;
   };
   if (route.access !== undefined && !isRouteAccess(route.access)) return false;
+  if (route.mentionDefault !== undefined && route.mentionDefault !== true) return false;
+  // A mention default is also reached by the bare `k!<nome>`, so its examples may show that form.
+  const prefixNames = route.mentionDefault === true && Array.isArray(route.aliases) ? [...route.aliases, commandName] : route.aliases;
   return (
     typeof route.execute === 'function' &&
     isStringList(route.path, routeSegmentPattern) &&
     isStringList(route.aliases, routeAliasPattern) &&
-    hasValidExamples(route.examples, `/${commandName} ${route.path.join(' ')}`, route.aliases)
+    hasValidExamples(route.examples, `/${commandName} ${route.path.join(' ')}`, prefixNames as readonly string[])
   );
 }
 
@@ -157,6 +161,7 @@ function isChatInputCommand(value: unknown): value is ChatInputCommand {
   if (candidate.routes !== undefined) {
     if (!Array.isArray(candidate.routes) || candidate.routes.length === 0) return false;
     if (!candidate.routes.every((route) => isCommandRoute(route, commandName)) || !hasUniqueRoutes(candidate.routes)) return false;
+    if (candidate.routes.filter((route) => (route as { mentionDefault?: unknown }).mentionDefault === true).length > 1) return false;
     if (candidate.execute !== undefined || candidate.help.examples !== undefined) return false;
   } else if (typeof candidate.execute !== 'function' || !hasValidExamples(candidate.help.examples, `/${commandName}`, [commandName])) {
     return false;

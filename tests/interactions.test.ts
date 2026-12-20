@@ -217,6 +217,7 @@ describe('roteamento de tickets', () => {
       isChatInputCommand: () => false,
       isButton: () => true,
       isModalSubmit: () => false,
+      isAutocomplete: () => false,
       isAnySelectMenu: () => false,
       customId: 'kt:tk:close:7',
     } as unknown as Interaction;
@@ -224,6 +225,7 @@ describe('roteamento de tickets', () => {
       isChatInputCommand: () => false,
       isButton: () => false,
       isModalSubmit: () => true,
+      isAutocomplete: () => false,
       customId: 'kt:tk:closemodal:7',
     } as unknown as Interaction;
 
@@ -240,6 +242,7 @@ describe('roteamento de tickets', () => {
       isChatInputCommand: () => false,
       isButton: () => true,
       isModalSubmit: () => false,
+      isAutocomplete: () => false,
       isAnySelectMenu: () => false,
       customId: 'kt:tk:close:7',
       client: { application: { emojis: { fetch: vi.fn(async () => ({ find: () => undefined })) } } },

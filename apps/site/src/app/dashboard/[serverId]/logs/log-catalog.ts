@@ -3,7 +3,7 @@
  * títulos, níveis, frases e campos espelham `LOG_EVENTS` do bot (`apps/bot/src/application/logs/events.ts`);
  * `tests/site-logs.test.ts` falha quando os dois divergem. O site não importa o bot.
  */
-export type LogCategoryId = 'members' | 'moderation' | 'messages' | 'voice' | 'channels' | 'roles' | 'server';
+export type LogCategoryId = 'members' | 'moderation' | 'messages' | 'voice' | 'channels' | 'roles' | 'server' | 'tickets';
 export type LogLevel = 'default' | 'warning' | 'danger';
 
 export type LogCategory = { id: LogCategoryId; label: string; description: string; icon: string };
@@ -16,6 +16,7 @@ export const LOG_CATEGORIES: readonly LogCategory[] = [
   { id: 'channels', label: 'Canais', description: 'Criação, mudanças e permissões dos canais.', icon: 'M5 9h14M5 15h14M10 4L8 20M16 4l-2 16' },
   { id: 'roles', label: 'Cargos', description: 'Criação e mudanças dos cargos.', icon: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01' },
   { id: 'server', label: 'Servidor', description: 'Emojis, figurinhas, efeitos sonoros e convites.', icon: 'M4 8l8-4 8 4v10l-8 4-8-4zM4 8l8 4 8-4M12 12v10' },
+  { id: 'tickets', label: 'Tickets', description: 'Abertura, atendimento e fechamento dos tickets.', icon: 'M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12' },
 ];
 
 export type LogField = { name: string; value: string; inline?: true };
@@ -120,6 +121,14 @@ export const LOG_EVENTS: readonly LogEvent[] = [
   { key: "server.template_create", category: "server", level: "warning", title: "Modelo do servidor criado", description: "Avisa quando um modelo do servidor é criado. O bot confere de 5 em 5 minutos, então o aviso pode atrasar.", phrase: "O modelo do servidor **{name}** foi criado.", fields: [{ name: "Link", value: "{link}" }, { name: "Descrição", value: "{description}" }, { name: "Criado por", value: "{creator}", inline: true }] },
   { key: "server.template_update", category: "server", level: "warning", title: "Modelo do servidor atualizado", description: "Avisa quando o modelo do servidor muda de nome, descrição ou é sincronizado. Conferido de 5 em 5 minutos.", phrase: "O modelo do servidor **{name}** foi atualizado.", fields: [{ name: "Mudanças", value: "{changes}" }, { name: "Link", value: "{link}" }] },
   { key: "server.template_delete", category: "server", level: "warning", title: "Modelo do servidor apagado", description: "Avisa quando o modelo do servidor é apagado. Conferido de 5 em 5 minutos.", phrase: "O modelo do servidor **{name}** foi apagado.", fields: [{ name: "Link", value: "{link}" }] },
+  { key: "ticket.open", category: "tickets", level: "default", title: "Ticket aberto", description: "Avisa quando um ticket é aberto, com o tipo, o número e quem abriu.", phrase: "{opener} abriu o ticket {ticket}.", fields: [{ name: "Tipo", value: "{type}", inline: true }, { name: "Número", value: "{number}", inline: true }, { name: "Aberto por", value: "{opener}", inline: true }] },
+  { key: "ticket.claim", category: "tickets", level: "default", title: "Ticket assumido", description: "Avisa quando um membro da equipe assume o atendimento de um ticket.", phrase: "{actor} assumiu o ticket {ticket}.", fields: [{ name: "Tipo", value: "{type}", inline: true }, { name: "Aberto por", value: "{opener}", inline: true }] },
+  { key: "ticket.close", category: "tickets", level: "warning", title: "Ticket fechado", description: "Avisa quando um ticket é fechado, com quem atendeu, a duração e o motivo, se houver.", phrase: "{actor} fechou o ticket {ticket}.", fields: [{ name: "Tipo", value: "{type}", inline: true }, { name: "Aberto por", value: "{opener}", inline: true }, { name: "Assumido por", value: "{claimer}", inline: true }, { name: "Duração", value: "{duration}", inline: true }, { name: "Motivo", value: "{reason}" }] },
+  { key: "ticket.reopen", category: "tickets", level: "default", title: "Ticket reaberto", description: "Avisa quando um ticket fechado volta a ficar aberto.", phrase: "{actor} reabriu o ticket {ticket}.", fields: [{ name: "Tipo", value: "{type}", inline: true }, { name: "Aberto por", value: "{opener}", inline: true }] },
+  { key: "ticket.delete", category: "tickets", level: "danger", title: "Ticket apagado", description: "Avisa quando um ticket é apagado de vez.", phrase: "{actor} apagou o ticket **{name}**.", fields: [{ name: "Tipo", value: "{type}", inline: true }, { name: "Aberto por", value: "{opener}", inline: true }] },
+  { key: "ticket.member_add", category: "tickets", level: "default", title: "Membro adicionado ao ticket", description: "Avisa quando alguém é adicionado a um ticket.", phrase: "{actor} adicionou {member} ao ticket {ticket}.", fields: [{ name: "Membro", value: "{member}", inline: true }] },
+  { key: "ticket.member_remove", category: "tickets", level: "default", title: "Membro removido do ticket", description: "Avisa quando alguém é removido de um ticket.", phrase: "{actor} removeu {member} do ticket {ticket}.", fields: [{ name: "Membro", value: "{member}", inline: true }] },
+  { key: "ticket.rename", category: "tickets", level: "default", title: "Ticket renomeado", description: "Avisa quando o nome de um ticket muda, com o nome anterior e o novo.", phrase: "{actor} renomeou o ticket {ticket}.", fields: [{ name: "Antes", value: "{before}", inline: true }, { name: "Depois", value: "{after}", inline: true }] },
 ];
 
 /** Valores de exemplo que preenchem `{valor}` na prévia. */
@@ -129,6 +138,7 @@ const SAMPLE_VALUES: Record<string, string> = {
   reason: 'Spam nos canais', until: 'em 1 hora', channel: '#geral', content: 'Alguém viu o aviso de hoje?', attachments: 'foto.png · 240 KB · imagem anexada abaixo, oculta', replyTo: 'Ir para a mensagem', link: 'Ir para a mensagem',
   count: '12', cached: '8', from: '#Call 1', to: '#Call 2', name: 'novidades', type: 'Canal de texto', parent: 'Comunidade',
   changes: 'Nome: geral → bate-papo', color: '#8b1a2b', emoji: ':kuruttina:', code: 'aBcD123', expires: 'em 7 dias', maxUses: 'Sem limite',
+  ticket: '#ticket-0001-fulano', number: '0001', opener: '@Fulano', claimer: '@Moderador', duration: '2 h 5 min',
 };
 
 /** Texto do exemplo: troca cada `{valor}` pelo exemplo. */

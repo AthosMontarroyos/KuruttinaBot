@@ -69,6 +69,42 @@ describe('embed do log', () => {
     expect(embed.color).toBe(0x010101);
   });
 
+  it('ticket aberto mostra tipo, número e quem abriu, com o emoji do título', () => {
+    const embed = renderLogEmbed({
+      entry: entry({ key: 'ticket.open', values: { opener: '<@2>', ticket: '<#5>', type: 'Suporte', number: '0001' } }),
+      author: { name: 'Fulano' }, emojis: { add: '➕', folder: '📁' },
+    });
+    expect(embed.title).toBe('➕ 📁 Ticket aberto');
+    expect(embed.description).toBe('<@2> abriu o ticket <#5>.');
+    expect(embed.color).toBe(0x010101);
+    expect(embed.fields).toEqual([
+      { name: 'Tipo', value: 'Suporte', inline: true },
+      { name: 'Número', value: '0001', inline: true },
+      { name: 'Aberto por', value: '<@2>', inline: true },
+    ]);
+  });
+
+  it('ticket fechado com motivo leva a barra de aviso, o atendimento, a duração e o motivo', () => {
+    const embed = renderLogEmbed({
+      entry: entry({ key: 'ticket.close', values: { actor: '<@9>', ticket: '<#5>', type: 'Suporte', opener: '<@2>', claimer: '<@9>', duration: '2 h 5 min', reason: 'Resolvido' } }),
+      author: { name: 'Ana' }, emojis: { lock: '🔒', sucess: '✅', Note: '📝' },
+    });
+    expect(embed.color).toBe(0xb8860b);
+    expect(embed.title).toBe('🔒 ✅ Ticket fechado');
+    expect(embed.description).toBe('<@9> fechou o ticket <#5>.');
+    expect(embed.fields?.map((field) => field.name)).toEqual(['Tipo', 'Aberto por', 'Assumido por', 'Duração', '📝 Motivo']);
+    expect(embed.fields?.at(-1)?.value).toBe('Resolvido');
+  });
+
+  it('ticket fechado sem motivo omite o campo Motivo e mantém os demais', () => {
+    const embed = renderLogEmbed({
+      entry: entry({ key: 'ticket.close', values: { actor: '<@9>', ticket: '<#5>', type: 'Suporte', opener: '<@2>', claimer: '<@9>', duration: '2 h 5 min' } }),
+      author: { name: 'Ana' }, emojis: { lock: '🔒', sucess: '✅', Note: '📝' },
+    });
+    expect(embed.fields?.map((field) => field.name)).toEqual(['Tipo', 'Aberto por', 'Assumido por', 'Duração']);
+    expect(embed.description).toBe('<@9> fechou o ticket <#5>.');
+  });
+
   it('corta valor longo e respeita o limite total do Discord', () => {
     const long = 'x'.repeat(5000);
     const embed = renderLogEmbed({ entry: entry({ key: 'message.edit', values: { author: '<@2>', channel: '<#3>', before: long, after: long, link: long } }), author: { name: 'A' }, emojis });

@@ -409,6 +409,10 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'role_preset_import_items',
       'role_preset_imports',
       'site_sessions',
+      'ticket_counters',
+      'ticket_panels',
+      'ticket_types',
+      'tickets',
     ];
     expect(policies.rows).toEqual(appTables.map((relname) => ({ relname, relrowsecurity: true, relforcerowsecurity: true })));
 
@@ -453,6 +457,11 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       role_preset_imports: { kuruttina_bot: ['SELECT'], kuruttina_site: ['SELECT'] },
       // Sessões de login do site (20261214120000_site_sessions.sql): só o site, o bot não recebe grant.
       site_sessions: { kuruttina_site: siteWrite },
+      // Tickets (20261220120000_tickets.sql): o site configura tipos e painéis e só lê os tickets; o bot numera e escreve os tickets.
+      ticket_counters: { kuruttina_bot: ['INSERT', 'SELECT', 'UPDATE'] },
+      ticket_panels: { kuruttina_site: ['DELETE', 'INSERT', 'SELECT'] },
+      ticket_types: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
+      tickets: { kuruttina_bot: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'], kuruttina_site: ['SELECT'] },
     };
     expect(Object.keys(tableGrants).sort()).toEqual(appTables);
     const expectedGrants = Object.entries(tableGrants).flatMap(([relname, roles]) => Object.entries(roles).flatMap(([grantee, privileges]) =>

@@ -15,6 +15,8 @@ import type { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { createChannelContext, createEmojiResolver, createRenderer, type CommandClientPort } from '#bot/infrastructure/discord/commands/commandContext.js';
 import { handleComponentInteraction, type ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
 import { handleHelpButton } from '#bot/infrastructure/discord/messages/helpNavigation.js';
+import { handleTicketButton, handleTicketModal, isTicketCustomId } from '#bot/infrastructure/discord/tickets/ticketRouter.js';
+import type { TicketService } from '#bot/infrastructure/discord/tickets/ticketService.js';
 import { log } from '#bot/infrastructure/logging/logger.js';
 
 
@@ -123,9 +125,19 @@ export async function handleInteractionCreate(
   interaction: Interaction,
   commandsHandler: CommandsHandler,
   componentPort?: ComponentActionPort,
+  ticketService?: TicketService,
 ): Promise<void> {
   if (interaction.isChatInputCommand()) {
     await handleChatInputCommand(adaptInteraction(interaction), commandsHandler);
+    return;
+  }
+  // Tickets vêm antes da ajuda e dos Components: o prefixo `kt:tk:` é só deles.
+  if (ticketService && interaction.isButton() && isTicketCustomId(interaction.customId)) {
+    await handleTicketButton(interaction, ticketService);
+    return;
+  }
+  if (ticketService && interaction.isModalSubmit() && isTicketCustomId(interaction.customId)) {
+    await handleTicketModal(interaction, ticketService);
     return;
   }
   if (interaction.isButton()) {

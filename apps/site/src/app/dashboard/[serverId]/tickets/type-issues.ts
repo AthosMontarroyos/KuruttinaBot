@@ -1,6 +1,6 @@
-import { describeTemplateIssues } from '../../../../components/message-editor/format-issue';
+import { describeTemplateIssues } from '../../../../components/message-editor/format-issue.js';
 import { MAX_OPEN_PER_USER, MAX_STAFF_ROLES, MAX_TICKET_TYPES, NAME_PATTERN_MAX, TICKET_TYPE_NAME_MAX } from '@kuruttina/message-templates/ticket-config';
-import type { TicketErrorCode, TicketMessageKind, TicketTypeIssue } from './tickets-api';
+import type { TicketErrorCode, TicketMessageKind, TicketTypeIssue } from './tickets-api.js';
 
 /** Campo do formulário que recebe a mensagem de erro; `messages` é o bloco das cinco mensagens (com `kind`, vai ao card). */
 export type TypeFormField = 'name' | 'parentId' | 'staffRoleIds' | 'namePattern' | 'maxOpenPerUser' | 'enabled' | 'mode' | 'messages';
@@ -40,6 +40,8 @@ export function describeTypeIssue(issue: TicketTypeIssue): TypeIssueMessage {
       if (kind === null) return { field, kind, message: 'As mensagens do tipo não são válidas.' };
       return { field, kind, message: 'Esta mensagem não está no formato certo. Confira o conteúdo.' };
     }
+    default:
+      return { field: 'messages', kind: null, message: 'Confira os campos do tipo.' };
   }
 }
 

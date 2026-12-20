@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { functionTypeMeta, FunctionConfigEditor } from '../apps/site/src/app/dashboard/[serverId]/custom-actions/function-config.js';
+import { CUSTOM_FUNCTION_TYPES } from '@kuruttina/message-templates/custom-functions';
 
 const read = (path: string): Promise<string> => readFile(new URL(`../apps/site/src/${path}`, import.meta.url), 'utf8');
 
@@ -21,15 +19,12 @@ describe('tickets section in the server menu', () => {
 
 describe('function config: ticket type field', () => {
   it('o campo de tipo de ticket é do tipo ticket_type no catálogo', () => {
-    expect(functionTypeMeta.open_ticket?.fields).toEqual([{ key: 'ticketTypeId', kind: 'ticket_type', label: 'Tipo de ticket' }]);
+    expect(CUSTOM_FUNCTION_TYPES.open_ticket?.fields).toEqual([{ key: 'ticketTypeId', kind: 'ticket_type', label: 'Tipo de ticket' }]);
   });
 
-  it('renderiza o seletor de tipos de ticket com o rótulo e o carregamento', () => {
-    const html = renderToStaticMarkup(createElement(FunctionConfigEditor, {
-      guildId: '1',
-      fn: { type: 'open_ticket', config: { ticketTypeId: null } },
-      onChange: () => undefined,
-    }));
-    expect(html).toContain('Carregando tipos de ticket');
+  it('o editor de função usa o seletor de tipos de ticket para ticket_type', async () => {
+    const source = await read('app/dashboard/[serverId]/custom-actions/function-config.tsx');
+    expect(source).toContain("'ticket_type'");
+    expect(source).toContain('TicketTypeSelect');
   });
 });

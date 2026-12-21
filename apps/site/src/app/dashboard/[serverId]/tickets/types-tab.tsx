@@ -5,6 +5,7 @@ import { MAX_TICKET_TYPES } from '@kuruttina/message-templates/ticket-config';
 import { ConfirmDialog } from '../../../../components/ConfirmDialog';
 import { Modal } from '../../../../components/Modal';
 import { listCategories, listChannels, listRoles } from '../../../../lib/guild-api';
+import { useFreshRoles } from '../../../../lib/fresh-roles';
 import { errorText } from '../../../../lib/error-messages';
 import { card, dangerIconButton, Message, outlineButton, primaryButton, StatusSkeleton, TrashIcon } from '../../ui';
 import { deleteTicketType, listTicketTypes, type TicketErrorCode, type TicketTypeRecord } from './tickets-api';
@@ -72,6 +73,10 @@ function TypesTab({ guildId }: { guildId: string }) {
   }, [fetchTypes, guildId]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  const shownRoleIds = state.status === 'ready' ? state.types.flatMap((type) => type.staffRoleIds) : [];
+  // Mapa de nomes vazio é lista ainda não lida (ou que falhou): nesse caso não há o que repetir.
+  useFreshRoles(guildId, shownRoleIds, names.roles.size === 0 ? null : names.roles, (roles) => setNames((current) => ({ ...current, roles: new Map(roles.map((role) => [role.id, role.name])) })));
 
   /** Depois de um conflito: busca o tipo de novo e abre o formulário com a versão atual. */
   async function reopenLatest(id: number) {

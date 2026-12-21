@@ -340,6 +340,13 @@ describe('Discord OAuth HTTP boundary', () => {
     expect(response.headers.get('set-cookie')).toContain(`kuruttina_oauth=${location.searchParams.get('state')}`);
     expect(location.href).not.toContain('test-secret');
   });
+  it('skips the consent screen only when refreshing the server list', async () => {
+    const plain = new URL((await fetch(origin + '/auth/discord', { redirect: 'manual' })).headers.get('location') ?? '');
+    expect(plain.searchParams.has('prompt')).toBe(false);
+    const refresh = new URL((await fetch(origin + '/auth/discord?atualizar=1', { redirect: 'manual' })).headers.get('location') ?? '');
+    expect(refresh.searchParams.get('prompt')).toBe('none');
+    expect(refresh.searchParams.get('scope')).toBe('identify guilds');
+  });
   it('rejects a callback without a matching state', async () => {
     const response = await fetch(origin + '/auth/callback?code=abc&state=forged', { redirect: 'manual', headers: { Cookie: 'kuruttina_oauth=forged' } });
     expect(response.status).toBe(302);

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { ArrowRightIcon, PlusIcon } from '../../components/icons';
+import { useEffect, useState } from 'react';
+import { ArrowRightIcon, PlusIcon, RefreshIcon, SpinnerIcon } from '../../components/icons';
 import type { Guild, Session } from '../../lib/session';
 import { primaryButton, memberFormat, StatusSkeleton, Message } from './ui';
 
@@ -9,6 +9,8 @@ type DashboardPageProps = {
   session: Session | null;
   failed: boolean;
   onLogout: () => void;
+  /** Login do DevMock: no lugar do Discord, é ele que relê os servidores. */
+  onMockLogin: () => Promise<boolean>;
 };
 
 const wrapper = 'mx-auto flex w-full max-w-[760px] flex-col gap-10 px-5 pt-7 pb-8 min-[701px]:w-[90%] min-[701px]:pt-14 min-[701px]:pb-16';
@@ -91,7 +93,38 @@ function InviteRow({ guild }: { guild: Guild }) {
   );
 }
 
-function DashboardPage({ session, failed, onLogout }: DashboardPageProps) {
+const refreshClass = 'inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[6px] border border-text bg-transparent px-[18px] text-[15px] font-semibold text-text hover:bg-surface disabled:cursor-wait';
+
+/**
+ * Relê os servidores que a pessoa administra. A lista é lida no login, então um servidor criado depois só aparece
+ * assim: com Discord, o login refeito sem a tela de autorização (`?atualizar=1`); no DevMock, o login mock de novo.
+ */
+function RefreshButton({ discord, onMockLogin }: { discord: boolean; onMockLogin: () => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+  const content = (
+    <>
+      {busy ? <SpinnerIcon className="size-[18px]" /> : <RefreshIcon />}
+      <span className="hidden min-[701px]:inline">Atualizar lista</span>
+      <span className="min-[701px]:hidden">Atualizar</span>
+    </>
+  );
+  if (discord) {
+    return <a className={refreshClass} href="/auth/discord?atualizar=1" aria-label="Atualizar a lista de servidores" onClick={() => setBusy(true)}>{content}</a>;
+  }
+  return (
+    <button
+      className={refreshClass}
+      type="button"
+      aria-label="Atualizar a lista de servidores"
+      disabled={busy}
+      onClick={() => { setBusy(true); void onMockLogin().finally(() => setBusy(false)); }}
+    >
+      {content}
+    </button>
+  );
+}
+
+function DashboardPage({ session, failed, onLogout, onMockLogin }: DashboardPageProps) {
   useEffect(() => {
     if (session && !session.authenticated) location.replace('/login');
   }, [session]);
@@ -120,22 +153,27 @@ function DashboardPage({ session, failed, onLogout }: DashboardPageProps) {
     );
   }
 
+  // Sem OAuth nem DevMock não há como reler a lista: o botão some em vez de falhar.
+  const canRefresh = session.discord || session.mock;
   const logout = (className: string) => (
     <button className={className} type="button" onClick={onLogout}>Sair</button>
   );
 
   return (
     <main id="conteudo" className={wrapper}>
-      <div className="flex items-end justify-between gap-6">
+      <div className="flex flex-col items-start gap-6 min-[701px]:flex-row min-[701px]:items-end min-[701px]:justify-between">
         <div className="flex flex-col gap-[14px]">
           <h1 className="m-0 font-display text-[40px] font-medium leading-none tracking-[-0.04em] text-text [font-variation-settings:'SOFT'_100,'opsz'_144] min-[701px]:text-[44px]">
             Escolha um servidor
           </h1>
           <p className="m-0 max-w-[52ch] text-base leading-[1.45] text-muted min-[701px]:text-[18px]">
-            Aparecem os servidores em que você é administrador ou tem a permissão de gerenciar.
+            Aparecem os servidores em que você é administrador ou tem a permissão de gerenciar.{canRefresh ? ' Criou um servidor agora? Atualize a lista.' : ''}
           </p>
         </div>
-        {logout('hidden min-h-11 shrink-0 bg-transparent px-1 text-[15px] font-semibold text-muted hover:text-text min-[701px]:inline-flex min-[701px]:items-center')}
+        <div className="flex shrink-0 items-center gap-5">
+          {canRefresh ? <RefreshButton discord={session.discord} onMockLogin={onMockLogin} /> : null}
+          {logout('hidden min-h-11 shrink-0 bg-transparent px-1 text-[15px] font-semibold text-muted hover:text-text min-[701px]:inline-flex min-[701px]:items-center')}
+        </div>
       </div>
 
       {guilds.length === 0 ? (

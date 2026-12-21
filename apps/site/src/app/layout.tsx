@@ -54,7 +54,7 @@ function RootLayout() {
           <TopBar appIconUrl={appIconUrl} onNotice={showNotice} session={session} onLogout={() => void logout()} overlay={pathname === '/'} />
         )}
         {pathname === '/dashboard' ? (
-          <DashboardPage session={session} failed={failed} onLogout={() => void logout()} />
+          <DashboardPage session={session} failed={failed} onLogout={() => void logout()} onMockLogin={mockLogin} />
         ) : serverId ? (
           <ServerDashboardPage session={session} failed={failed} serverId={serverId} />
         ) : pathname === '/login' ? (

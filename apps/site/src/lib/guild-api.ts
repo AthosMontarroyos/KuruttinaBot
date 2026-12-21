@@ -29,11 +29,26 @@ async function readList<T>(guildId: string, list: 'channels' | 'categories' | 'r
   }
 }
 
+/** Servidor em comum (que a pessoa administra e onde o bot está) com seus emojis personalizados. */
+type SharedEmojiGuild = { id: string; name: string; iconUrl: string | null; emojis: GuildEmoji[] };
+
+async function readShared(guildId: string): Promise<GuildListResult<SharedEmojiGuild>> {
+  try {
+    const response = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/shared-emojis`, { method: 'GET', credentials: 'same-origin' });
+    const body = (await response.json()) as { items?: unknown; error?: unknown };
+    if (response.ok && Array.isArray(body.items)) return { ok: true, items: body.items as SharedEmojiGuild[] };
+    return { ok: false, error: knownErrors.find((known) => known === body.error) ?? 'unavailable' };
+  } catch {
+    return { ok: false, error: 'unavailable' };
+  }
+}
+
 const listChannels = (guildId: string) => readList<Channel>(guildId, 'channels');
 const listCategories = (guildId: string) => readList<Category>(guildId, 'categories');
 const listRoles = (guildId: string) => readList<Role>(guildId, 'roles');
 const listVoiceChannels = (guildId: string) => readList<VoiceChannel>(guildId, 'voice-channels');
+const listSharedEmojis = readShared;
 const listEmojis = (guildId: string) => readList<GuildEmoji>(guildId, 'emojis');
 
-export { listChannels, listCategories, listRoles, listVoiceChannels, listEmojis };
-export type { Channel, VoiceChannel, Category, Role, GuildEmoji, GuildListError, GuildListResult };
+export { listSharedEmojis, listChannels, listCategories, listRoles, listVoiceChannels, listEmojis };
+export type { SharedEmojiGuild, Channel, VoiceChannel, Category, Role, GuildEmoji, GuildListError, GuildListResult };

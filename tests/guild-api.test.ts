@@ -252,13 +252,18 @@ describe('guild lists API', () => {
   let authorization: { status: 'unauthenticated' } | { status: 'forbidden' } | { status: 'ok'; discordId: string } = { status: 'ok', discordId: '111111111111111111' };
   const discord = { listChannels: vi.fn(), listCategories: vi.fn(), listRoles: vi.fn(), listEmojis: vi.fn() };
   const authorizedGuilds: string[] = [];
+  let commonGuilds: Array<{ id: string; name: string; iconUrl: string | null }> = [];
 
   beforeEach(async () => {
     authorization = { status: 'ok', discordId: '111111111111111111' };
     for (const mock of Object.values(discord)) mock.mockReset();
     authorizedGuilds.length = 0;
+    commonGuilds = [];
     const api = createGuildApi(
-      { getAuthorizedGuild: (_req: IncomingMessage, id: string) => { authorizedGuilds.push(id); return authorization; } } as never,
+      {
+        getAuthorizedGuild: (_req: IncomingMessage, id: string) => { authorizedGuilds.push(id); return authorization; },
+        getCommonGuilds: async () => commonGuilds,
+      } as never,
       discord as never,
     );
     server = createServer((req, res) => {
@@ -270,6 +275,32 @@ describe('guild lists API', () => {
     origin = `http://127.0.0.1:${address.port}`;
   });
   afterEach(async () => { await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))); });
+
+  it('lists the emojis of the other common guilds, skipping the open one, empty ones and failures', async () => {
+    commonGuilds = [
+      { id: guildId, name: 'Aberto', iconUrl: null },
+      { id: '500000000000000001', name: 'Outro', iconUrl: 'https://cdn.example/i.png' },
+      { id: '500000000000000002', name: 'Vazio', iconUrl: null },
+      { id: '500000000000000003', name: 'Caiu', iconUrl: null },
+    ];
+    const emoji = { id: '9', name: 'gato', animated: false, url: 'https://cdn.example/9.png' };
+    discord.listEmojis
+      .mockResolvedValueOnce({ ok: true, items: [emoji] })
+      .mockResolvedValueOnce({ ok: true, items: [] })
+      .mockResolvedValueOnce({ ok: false, reason: 'bot_not_in_guild' });
+    const response = await fetch(`${origin}/api/guilds/${guildId}/shared-emojis`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [{ id: '500000000000000001', name: 'Outro', iconUrl: 'https://cdn.example/i.png', emojis: [emoji] }] });
+    expect(discord.listEmojis).toHaveBeenCalledTimes(3);
+    expect(authorizedGuilds).toEqual([guildId]);
+  });
+
+  it('refuses the shared emojis to someone who cannot manage the guild', async () => {
+    authorization = { status: 'forbidden' };
+    const response = await fetch(`${origin}/api/guilds/${guildId}/shared-emojis`);
+    expect(response.status).toBeGreaterThanOrEqual(401);
+    expect(discord.listEmojis).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['channels', 'listChannels'],

@@ -374,6 +374,15 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     return { status: 'ok', discordId: session.user.id };
   }
 
+  // Servidores que a pessoa administra e em que o bot também está (os "em comum"), na ordem da sessão. Sem sessão,
+  // ou sem como saber onde o bot está, devolve vazio.
+  async function getCommonGuilds(req: IncomingMessage): Promise<SessionGuild[]> {
+    const session = currentSession(req);
+    if (!session) return [];
+    const present = await botGuildIds();
+    return present ? session.guilds.filter((guild) => present.has(guild.id)) : [];
+  }
+
   // Devolve true quando a rota é de autenticação e já foi respondida.
   const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string, search: string): boolean {
     if (path === '/auth/discord' && (req.method === 'GET' || req.method === 'HEAD')) { startLogin(req, res, search); return true; }
@@ -400,5 +409,5 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     return true;
   };
 
-  return { handle, getAuthorizedGuild, botImages };
+  return { handle, getAuthorizedGuild, getCommonGuilds, botImages };
 }

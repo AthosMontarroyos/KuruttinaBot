@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* Design system: neutros (cinzas, matiz e saturação zero) mais um único destaque, a lavanda dos olhos da personagem do bot (matiz ~260°): `button`, `secondary` (hover), `accent`, `accent-fg` e `accent-soft`. Claro `#5c3e98`, escuro `#af9cde` (o mesmo tom clareado para o preto). As outras cores do sistema são os três estados funcionais (danger, success, warning). O texto sobre o destaque (`button-text`, `accent-text`) segue a polaridade do tema. */
+/* Design system: neutros com uma leve tinta lavanda (matiz ~260°, saturação baixa: `background`, `surface`, `border`, `text`, `muted`, `subtle`, `control`) mais um destaque, a lavanda dos olhos da personagem do bot (matiz ~260°): `button`, `secondary` (hover), `accent`, `accent-fg` e `accent-soft`. Claro `#5c3e98`, escuro `#af9cde` (o mesmo tom clareado para o preto). As outras cores do sistema são os três estados funcionais (danger, success, warning). O texto sobre o destaque (`button-text`, `accent-text`) segue a polaridade do tema. */
 /* `static`: os tokens de gradiente dos tópicos só são lidos em estilo inline; sem isso o Tailwind os descarta do CSS. */
 @theme static {
   --font-sans: "Outfit", ui-sans-serif, sans-serif;
   --font-display: "Fraunces", Georgia, serif;
   --color-stage-disc: #e5e5e5;
-  --color-halo: #fafafa;
+  --color-halo: #faf9fd;
   --color-glow-low: rgb(10 10 10 / 0.08);
   --color-glow-high: rgb(10 10 10 / 0.26);
-  --color-background: #fafafa;
-  --color-surface: #f0f0f0;
-  --color-border: #d4d4d4;
-  --color-text: #0a0a0a;
-  --color-muted: #525252;
-  --color-subtle: #5c5c5c;
-  --color-control: #767676;
+  --color-background: #faf9fd;
+  --color-surface: #f1eff8;
+  --color-border: #d9d4e8;
+  --color-text: #14101f;
+  --color-muted: #55506a;
+  --color-subtle: #5e5873;
+  --color-control: #7a7491;
   --color-button: #5c3e98;
   --color-button-text: #fafafa;
   --color-secondary: #6e50ab;
@@ -53,8 +53,8 @@
   --color-topic-public-to: #4d4d4d;
   /* Céu da Home: neutros, claro de dia e escuro de noite. */
   --color-veil: #ffffff;
-  --color-title: #0a0a0a;
-  --color-title-shine: #5a5a5a;
+  --color-title: #14101f;
+  --color-title-shine: #5e5873;
 }
 
 /* Tema: o claro é o padrão (tokens do @theme). O escuro troca só os valores, nos mesmos nomes, em dois blocos idênticos: o do sistema (sem escolha manual) e o da escolha manual. Mantenha os dois iguais. */
@@ -74,12 +74,12 @@
     --color-glow-low: rgb(255 255 255 / 0.28);
     --color-glow-high: rgb(255 255 255 / 0.75);
     --color-background: #000000;
-    --color-surface: #0f0f0f;
-    --color-border: #262626;
+    --color-surface: #120e1a;
+    --color-border: #2a2238;
     --color-text: #ffffff;
-    --color-muted: #a6a6a6;
-    --color-subtle: #8a8a8a;
-    --color-control: #6b6b6b;
+    --color-muted: #aaa3bd;
+    --color-subtle: #8d85a3;
+    --color-control: #6e6685;
     --color-button: #af9cde;
     --color-button-text: #000000;
     --color-secondary: #9d85d6;
@@ -127,12 +127,12 @@
   --color-glow-low: rgb(255 255 255 / 0.28);
   --color-glow-high: rgb(255 255 255 / 0.75);
   --color-background: #000000;
-  --color-surface: #0f0f0f;
-  --color-border: #262626;
+  --color-surface: #120e1a;
+  --color-border: #2a2238;
   --color-text: #ffffff;
-  --color-muted: #a6a6a6;
-  --color-subtle: #8a8a8a;
-  --color-control: #6b6b6b;
+  --color-muted: #aaa3bd;
+  --color-subtle: #8d85a3;
+  --color-control: #6e6685;
   --color-button: #af9cde;
   --color-button-text: #000000;
   --color-secondary: #9d85d6;

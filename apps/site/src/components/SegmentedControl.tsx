@@ -30,7 +30,7 @@ function SegmentedControl<T extends string>({ label, options, value, onChange, s
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`rounded-[8px] border-0 font-semibold transition-colors motion-reduce:transition-none ${buttonSize[size]} ${value === option.value ? 'bg-accent-soft text-accent-fg' : 'bg-transparent text-muted hover:text-text'}`}
+          className={`rounded-[8px] border-0 font-semibold transition-colors motion-reduce:transition-none ${buttonSize[size]} ${value === option.value ? 'bg-accent text-accent-text' : 'bg-transparent text-muted hover:text-text'}`}
         >
           {option.label}
         </button>

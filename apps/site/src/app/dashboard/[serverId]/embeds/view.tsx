@@ -8,8 +8,8 @@ import { ChevronRightIcon, GridIcon, PencilIcon } from '../../../../components/i
 
 type EmbedsSection = 'menu' | 'templates' | 'components';
 
-const menuRow = `${card} flex w-full items-center gap-4 px-5 py-4 text-left text-text hover:border-text`;
-const iconBox = 'flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-border text-text';
+const menuRow = `${card} flex w-full items-center gap-4 px-5 py-4 text-left text-text hover:border-accent-fg`;
+const iconBox = 'flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent-fg';
 
 function BackButton({ onClick }: { onClick: () => void }) {
   return (

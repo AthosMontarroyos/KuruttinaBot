@@ -34,7 +34,7 @@ function GuildIcon({ guild, size }: { guild: Guild; size: keyof typeof guildIcon
   return guild.iconUrl ? (
     <img className={`${box} shrink-0 object-cover`} src={guild.iconUrl} alt="" width={64} height={64} />
   ) : (
-    <span aria-hidden="true" className={`${box} flex shrink-0 items-center justify-center bg-border font-semibold`}>{initials(guild.name)}</span>
+    <span aria-hidden="true" className={`${box} flex shrink-0 items-center justify-center bg-accent-soft font-semibold text-accent-fg`}>{initials(guild.name)}</span>
   );
 }
 

@@ -10,7 +10,7 @@ O tratador do Gateway só descreve o que viu e nunca decide. Quem escolhe qual l
 
 ## Adicionar um evento
 
-1. `application/logs/events.ts`: nova entrada em `LOG_EVENTS` (categoria, nível, emojis, título, frase e campos). A chave `categoria.evento` é a mesma gravada no banco. O primeiro emoji precisa ter alternativa Unicode no resolver (`commandContext.ts`); os outros são complementos. Campo cujo `{valor}` falta some; a frase nunca some.
+1. `application/logs/events.ts`: nova entrada em `LOG_EVENTS` (categoria, nível, emojis, título, frase e campos). A chave `categoria.evento` é a mesma gravada no banco. O primeiro emoji precisa ter alternativa Unicode no resolver (`commandContext.ts`); os outros são complementos. Campo cujo `{valor}` falta some; a frase nunca some. Cargo entra nos `values` pelo nome (`roleLabel`), nunca como `<@&id>`: apagado o cargo, a menção vira "@cargo desconhecido", inclusive nos logs já enviados.
 2. `events/logs/logEvents.ts`: um tratador que monta o candidato (`values` já formatados, `subjectId`/`channelId`/`roleId` para casar com o audit log, `actor` só quando o próprio evento prova quem foi). Candidato novo passa por `submit`, que ignora servidor sem log ligado.
 3. Se o fato pode coincidir com outro, regra em `rules.ts`. Sem regra, não use `AuditKind` novo à toa: cada um é uma leitura do audit log.
 4. Teste em `tests/log-resolver.test.ts` (regra) e `tests/log-events.test.ts` (tradução). Não há tabela de falas para atualizar à mão: `events.ts` é a fonte.

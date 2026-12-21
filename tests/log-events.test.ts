@@ -29,7 +29,7 @@ function setup(attachments: AttachmentCopier = noAttachments, guilds: Array<{ id
 
 const noAttachments: AttachmentCopier = { collect: async () => ({ files: [], description: '' }) };
 
-const roles = (...items: Array<{ id: string; managed?: boolean }>) => ({ cache: new Map(items.map((role) => [role.id, { managed: false, ...role }])) });
+const roles = (...items: Array<{ id: string; name?: string; managed?: boolean }>) => ({ cache: new Map(items.map((role) => [role.id, { managed: false, ...role }])) });
 
 describe('Gateway para candidatos de log', () => {
   it('membro e aplicativo entrando viram eventos diferentes', async () => {
@@ -47,9 +47,9 @@ describe('Gateway para candidatos de log', () => {
     const { submitted, emit } = setup();
     const guild = { id: guildId };
     const before = { partial: false, id: userId, guild, nickname: null, roles: roles({ id: '1' }), communicationDisabledUntilTimestamp: null };
-    const after = { ...before, roles: roles({ id: '1' }, { id: '2', managed: true }) };
+    const after = { ...before, roles: roles({ id: '1' }, { id: '2', name: 'Helper', managed: true }) };
     await emit(Events.GuildMemberUpdate, before, after);
-    expect(submitted).toEqual([expect.objectContaining({ key: 'member.role_add', roleId: '2', meta: { managed: true }, values: { member: `<@${userId}>`, role: '<@&2>' } })]);
+    expect(submitted).toEqual([expect.objectContaining({ key: 'member.role_add', roleId: '2', meta: { managed: true }, values: { member: `<@${userId}>`, role: '**Helper**' } })]);
   });
 
   it('apelido definido, alterado e removido', async () => {

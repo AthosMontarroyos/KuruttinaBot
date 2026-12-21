@@ -20,7 +20,6 @@ const IMAGE_OPTIONS = { size: 512, extension: 'png' } as const;
 const picture = (url: string | null | undefined, none: string): string => (url ? `[Ver imagem](${url})` : none);
 const imagesOf = (before: string | null | undefined, after: string | null | undefined): LogImages => ({ ...(after ? { image: after } : {}), ...(before ? { thumbnail: before } : {}) });
 const channelMention = (id: string): string => `<#${id}>`;
-const roleMention = (id: string): string => `<@&${id}>`;
 const relative = (timestamp: number): string => `<t:${Math.floor(timestamp / 1000)}:R>`;
 const absolute = (timestamp: number): string => `<t:${Math.floor(timestamp / 1000)}:f>`;
 const hex = (color: number): string => (color === 0 ? 'Padrão' : `#${color.toString(16).padStart(6, '0')}`);
@@ -49,6 +48,12 @@ function change(label: string, before: unknown, after: unknown): string | undefi
   const show = (value: unknown): string => (value === null || value === undefined || value === '' ? 'nenhum' : typeof value === 'boolean' ? (value ? 'sim' : 'não') : String(value));
   return before === after ? undefined : `${label}: ${show(before)} → ${show(after)}`;
 }
+/**
+ * Cargo nos logs sai pelo nome, nunca por menção `<@&id>`: apagado o cargo, o Discord mostra "@cargo desconhecido"
+ * no lugar da menção, inclusive nos logs já enviados.
+ */
+const roleLabel = (role: { readonly name: string }): string => `**${text(role.name)}**`;
+
 const present = (lines: ReadonlyArray<string | undefined>): string[] => lines.filter((line): line is string => line !== undefined);
 
 /**
@@ -277,7 +282,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   on(Events.GuildMemberRemove, (member: GuildMember | PartialGuildMember) => {
     unwatchTimeout(member.guild.id, member.id);
     const app = member.user.bot;
-    const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map((role) => roleMention(role.id)).join(' ');
+    const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map((role) => text(role.name)).join(', ');
     submit(base(app ? 'app.remove' : 'member.leave', member.guild.id, {
       subjectId: member.id,
       ...(app ? {} : { actor: user(member.id) }),
@@ -297,11 +302,11 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       }
       for (const role of after.roles.cache.values()) {
         if (before.roles.cache.has(role.id)) continue;
-        submit(base('member.role_add', guildId, { ...common, roleId: role.id, values: { member, role: roleMention(role.id) }, meta: { managed: role.managed } }));
+        submit(base('member.role_add', guildId, { ...common, roleId: role.id, values: { member, role: roleLabel(role) }, meta: { managed: role.managed } }));
       }
       for (const role of before.roles.cache.values()) {
         if (after.roles.cache.has(role.id)) continue;
-        submit(base('member.role_remove', guildId, { ...common, roleId: role.id, values: { member, role: roleMention(role.id) }, meta: { managed: role.managed } }));
+        submit(base('member.role_remove', guildId, { ...common, roleId: role.id, values: { member, role: roleLabel(role) }, meta: { managed: role.managed } }));
       }
     }
     if (!before.partial) {
@@ -838,7 +843,8 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
         { allow: current?.allow.bitfield ?? 0n, deny: current?.deny.bitfield ?? 0n },
       );
       if (changes.length === 0) continue;
-      const target = (current ?? previous)?.type === 0 ? roleMention(id) : mention(id);
+      const role = after.guild.roles.cache.get(id);
+      const target = (current ?? previous)?.type !== 0 ? mention(id) : role ? roleLabel(role) : `Cargo apagado (ID ${id})`;
       submit(base('channel.permissions', guildId, { channelId: after.id, values: { channel: channelMention(after.id), target, changes: changes.join('\n') }, footer: `ID do canal: ${after.id}` }));
     }
   });
@@ -846,7 +852,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   // Cargos
   // Cor principal do cargo; `Role.color` está obsoleto no discord.js 14.27 em favor de `colors`.
   const roleColor = (role: Role): number => role.colors.primaryColor;
-  const roleValues = (role: Role): Record<string, string> => ({ role: roleMention(role.id), name: text(role.name), color: hex(roleColor(role)) });
+  const roleValues = (role: Role): Record<string, string> => ({ role: roleLabel(role), name: text(role.name), color: hex(roleColor(role)) });
   const roleMeta = (role: Role): Record<string, unknown> => ({ managed: role.managed, ...(role.tags?.botId ? { botId: role.tags.botId } : {}) });
   on(Events.GuildRoleCreate, (role: Role) => {
     submit(base('role.create', role.guild.id, { roleId: role.id, values: roleValues(role), meta: roleMeta(role), footer: `ID do cargo: ${role.id}`, ...(role.tags?.botId ? { subjectId: role.tags.botId } : {}) }));
@@ -861,7 +867,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
       ...rolePermissionChanges(before.permissions.bitfield, after.permissions.bitfield),
     ];
     if (lines.length === 0) return;
-    submit(base('role.update', after.guild.id, { roleId: after.id, values: { role: roleMention(after.id), changes: lines.join('\n') }, footer: `ID do cargo: ${after.id}` }));
+    submit(base('role.update', after.guild.id, { roleId: after.id, values: { role: roleLabel(after), changes: lines.join('\n') }, footer: `ID do cargo: ${after.id}` }));
   });
 
   // Servidor: emojis, figurinhas, efeitos sonoros e convites

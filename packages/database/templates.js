@@ -35,6 +35,20 @@ async function insertComponents(client, guildId, templateId, components) {
   }
 }
 
+/** Insere a linha do template e o mapa de ações dos componentes, dentro da transação já aberta pelo chamador.
+ * @param {import('pg').PoolClient} client
+ * @param {{guildId: string, name: string, content: unknown, buttonCount: number, menuCount: number, components?: readonly ComponentInput[], actorId: string, folderId?: number|null|undefined}} input
+ * @returns {Promise<number>} id do template */
+export async function insertTemplate(client, { guildId, name, content, buttonCount, menuCount, components, actorId, folderId }) {
+  const inserted = await client.query(
+    `INSERT INTO bot_private.message_templates (guild_id, name, content, button_count, menu_count, created_by, updated_by, folder_id)
+     VALUES ($1, $2, $3::jsonb, $4, $5, $6, $6, $7) RETURNING id`,
+    [guildId, name, JSON.stringify(content), buttonCount, menuCount, actorId, folderId ?? null],
+  );
+  await insertComponents(client, guildId, inserted.rows[0].id, components ?? []);
+  return Number(inserted.rows[0].id);
+}
+
 /** @param {unknown} error @returns {error is {code: string, constraint?: string}} */
 function hasCode(error) {
   return error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string';
@@ -129,12 +143,7 @@ export async function usage(client, guildId) {
 export async function create(client, { guildId, name, content, buttonCount, menuCount, components, actorId, folderId }) {
   try {
     return await withGuildTransaction(client, guildId, async (tx) => {
-      const inserted = await tx.query(
-        `INSERT INTO bot_private.message_templates (guild_id, name, content, button_count, menu_count, created_by, updated_by, folder_id)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $6, $7) RETURNING id`,
-        [guildId, name, JSON.stringify(content), buttonCount, menuCount, actorId, folderId ?? null],
-      );
-      await insertComponents(tx, guildId, inserted.rows[0].id, components ?? []);
+      await insertTemplate(tx, { guildId, name, content, buttonCount, menuCount, components: components ?? [], actorId, folderId });
       return { ok: true };
     });
   } catch (error) {

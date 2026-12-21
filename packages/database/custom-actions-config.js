@@ -14,7 +14,7 @@ import { withGuildTransaction } from './transaction.js';
 
 /** Grava as funções de um botão na ordem recebida (position = índice), dentro da transação do chamador.
  * @param {import('pg').PoolClient} client @param {string} guildId @param {number} buttonId @param {readonly ConfiguredFunction[]} functions */
-async function insertButtonFunctions(client, guildId, buttonId, functions) {
+export async function insertButtonFunctions(client, guildId, buttonId, functions) {
   for (const [position, fn] of functions.entries()) {
     await client.query(
       'INSERT INTO bot_private.custom_button_functions (guild_id, button_id, position, type, config) VALUES ($1, $2, $3, $4, $5::jsonb)',
@@ -25,7 +25,7 @@ async function insertButtonFunctions(client, guildId, buttonId, functions) {
 
 /** Grava as opções de um menu na ordem recebida (com a chave de cada uma), e as funções de cada opção, dentro da transação do chamador.
  * @param {import('pg').PoolClient} client @param {string} guildId @param {number} selectId @param {readonly SelectOptionConfig[]} options */
-async function insertSelectOptions(client, guildId, selectId, options) {
+export async function insertSelectOptions(client, guildId, selectId, options) {
   for (const [position, option] of options.entries()) {
     const inserted = await client.query(
       'INSERT INTO bot_private.custom_select_options (guild_id, select_id, position, option_key, label) VALUES ($1, $2, $3, $4, $5) RETURNING id',

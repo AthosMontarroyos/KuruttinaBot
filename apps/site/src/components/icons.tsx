@@ -274,7 +274,25 @@ function WarningIcon({ className = 'size-5' }: IconProps) {
   );
 }
 
+function DownloadIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+    </StrokeIcon>
+  );
+}
+
+function UploadIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M12 20V9M7 13l5-5 5 5M5 4h14" />
+    </StrokeIcon>
+  );
+}
+
 export {
+  DownloadIcon,
+  UploadIcon,
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,

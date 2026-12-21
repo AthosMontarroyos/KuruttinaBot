@@ -12,6 +12,7 @@ import * as guildLogs from './guild-logs.js';
 import * as messageLogCache from './message-log-cache.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
+import * as templateImport from './template-import.js';
 import * as siteSessions from './site-sessions.js';
 import * as ticketTypes from './ticket-types.js';
 import * as ticketPanels from './ticket-panels.js';
@@ -260,6 +261,11 @@ export function createDatabase(config, environment, onError = () => {}) {
       getSelect: (guildId, id) => connection((client) => customActionsConfig.getSelect(client, guildId, id), 'get_custom_select_config'),
       /** @param {{guildId: string, id: number, expectedVersion: number, keepSelection: boolean, options: readonly import('./custom-actions-config.js').SelectOptionConfig[], actorId: string}} input */
       saveSelect: (input) => connection((client) => customActionsConfig.saveSelect(client, input), 'save_custom_select_config'),
+    },
+    // Importação de um pacote de modelos com seus Components, numa transação só (o site grava; veja template-import.js).
+    templateImport: {
+      /** @param {Parameters<typeof templateImport.importBundle>[1]} input */
+      importBundle: (input) => connection((client) => templateImport.importBundle(client, input), 'import_template_bundle'),
     },
     // Sessões de login do site (só o hash do token); sobrevivem a reinícios do contêiner. Só o site usa.
     siteSessions: {

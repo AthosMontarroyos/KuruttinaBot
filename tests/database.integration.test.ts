@@ -1108,6 +1108,59 @@ describe('ações personalizadas: botões e menus (site administra, bot só lê)
   });
   afterAll(dispose, 30_000);
 
+  describe('importação de um pacote de modelos', () => {
+    const prepare = (content: unknown, refs: ReadonlyMap<string, number>) => ({
+      content: { ...(content as object), linked: [...refs.values()] },
+      buttonCount: refs.size,
+      menuCount: 0,
+      components: [],
+    });
+    const bundle = (templates: Array<{ name: string; content: unknown }>) => ({
+      guildId: ids.guildId,
+      actorId: ids.creatorId,
+      buttons: [{ ref: 'b1', name: 'Aceitar', functions: [{ type: 'add_roles', config: { pending: true } }] }],
+      selects: [{ ref: 's1', name: 'Cores', keepSelection: true, options: [{ key: 'a1b2c3', label: 'Azul', functions: [] }] }],
+      templates,
+      prepare,
+    });
+
+    // Os testes deste arquivo compartilham o servidor: cada um deixa o estado como encontrou.
+    afterEach(async () => {
+      for (const name of ['um', 'dois']) await site.templates.remove(ids.guildId, name);
+      for (const kind of ['buttons', 'selects'] as const) {
+        for (const item of await site.customActions.list(kind, ids.guildId)) await site.customActions.remove(kind, ids.guildId, item.id);
+      }
+    });
+
+    it('grava Components, funções, opções e modelos juntos, e os Components pendentes aparecem na lista', async () => {
+      const result = await site.templateImport.importBundle(bundle([{ name: 'um', content: { embeds: [] } }, { name: 'dois', content: { embeds: [] } }]));
+      expect(result).toEqual({ ok: true, buttons: 1, selects: 1, templates: 2 });
+      expect((await site.customActions.list('buttons', ids.guildId)).map((item) => [item.name, item.pending])).toEqual([['Aceitar', true]]);
+      const select = (await site.customActions.list('selects', ids.guildId))[0];
+      expect(select?.name).toBe('Cores');
+      expect((await site.customActionsConfig.getSelect(ids.guildId, select?.id ?? 0))?.keepSelection).toBe(true);
+      expect((await site.templates.get(ids.guildId, 'um'))?.content).toEqual(expect.objectContaining({ linked: expect.any(Array) }));
+      expect(await site.templates.get(ids.guildId, 'dois')).not.toBeNull();
+    });
+
+    it('não deixa nada gravado quando um dos modelos já existe', async () => {
+      await site.templates.create({ guildId: ids.guildId, name: 'dois', content: { embeds: [] }, buttonCount: 0, menuCount: 0, actorId: ids.creatorId });
+      const result = await site.templateImport.importBundle(bundle([{ name: 'um', content: { embeds: [] } }, { name: 'dois', content: { embeds: [] } }]));
+      expect(result).toEqual({ ok: false, code: 'duplicate' });
+      expect(await site.customActions.list('buttons', ids.guildId)).toEqual([]);
+      expect(await site.customActions.list('selects', ids.guildId)).toEqual([]);
+      expect(await site.templates.get(ids.guildId, 'um')).toBeNull();
+    });
+
+    it('recusa nome de Component que já existe no servidor sem gravar o resto', async () => {
+      await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'Aceitar', actorId: ids.creatorId });
+      const result = await site.templateImport.importBundle(bundle([{ name: 'um', content: { embeds: [] } }]));
+      expect(result).toEqual({ ok: false, code: 'duplicate_component_name' });
+      expect(await site.customActions.list('selects', ids.guildId)).toEqual([]);
+      expect(await site.templates.get(ids.guildId, 'um')).toBeNull();
+    });
+  });
+
   it('marca na lista o botão e o menu que têm função pendente e desmarca ao completar', async () => {
     const button = await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'pendente-botao', actorId: ids.creatorId });
     const select = await site.customActions.create({ kind: 'selects', guildId: ids.guildId, name: 'pendente-menu', actorId: ids.creatorId });

@@ -162,7 +162,6 @@ async function process(
       await replyEphemeral(interaction, withEmojis(await emoji('search'), 'Essa ação não está mais disponível.'));
       return;
     }
-    if (config.functions.length === 0) return;
     await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, openTicket: port.openTicket, emoji });
     return;
   }

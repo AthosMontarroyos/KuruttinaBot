@@ -52,7 +52,7 @@ A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Pr
 | `pin` | Mensagem fixada | disponível | disponível |
 | `right_arrow` | Avançar ou próxima página | disponível | disponível |
 | `Server_Boost` | Impulso do servidor | disponível | disponível |
-| `settings` | Configurações | disponível | disponível |
+| `settings` | Configurações; aviso de que um botão ou menu ainda não foi configurado (função pendente ou Component sem funções) | disponível | disponível |
 | `share` | Compartilhamento ou encaminhamento | disponível | disponível |
 | `ShareScreen` | Transmissão de tela | disponível | disponível |
 | `shield` | URL de origem fora do CDN do Discord | disponível | disponível |

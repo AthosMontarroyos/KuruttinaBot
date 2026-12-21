@@ -171,6 +171,7 @@ export function createCustomActionsApi(config: SiteConfig, auth: Auth, database:
         version: item.version,
         createdAt: item.createdAt.toISOString(),
         updatedAt: item.updatedAt.toISOString(),
+        pending: item.pending,
       })),
     });
   }

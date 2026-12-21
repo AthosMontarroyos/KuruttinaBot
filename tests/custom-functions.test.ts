@@ -4,6 +4,8 @@ import {
   MAX_ROLES_PER_FUNCTION,
   functionReferences,
   isFunctionConfigComplete,
+  isPendingFunction,
+  settleFunction,
   validateFunctions,
 } from '@kuruttina/message-templates/custom-functions';
 
@@ -217,5 +219,67 @@ describe('isFunctionConfigComplete', () => {
     expect(isFunctionConfigComplete('x')).toBe(false);
     expect(isFunctionConfigComplete({ type: 'delete_message' })).toBe(false);
     expect(isFunctionConfigComplete(fn('nope', {}))).toBe(false);
+  });
+});
+
+describe('função pendente', () => {
+  const pending = (type: string, config: Record<string, unknown>) => fn(type, { ...config, pending: true });
+  const valueOf = (functions: unknown) => {
+    const result = validateFunctions(functions);
+    if (!result.ok) throw new Error('expected a valid list');
+    return result.value;
+  };
+
+  it('accepts a function marked pending without the fields the type requires', () => {
+    expect(valueOf([pending('toggle_roles', {})])).toEqual([fn('toggle_roles', { pending: true })]);
+    expect(valueOf([pending('open_ticket', {})])).toEqual([fn('open_ticket', { pending: true })]);
+  });
+
+  it('still rejects an incomplete function that is not marked pending', () => {
+    expect(accepts([fn('toggle_roles', {})])).toBe(false);
+    expect(accepts([fn('toggle_roles', { roleIds: [] })])).toBe(false);
+  });
+
+  it('keeps the values that are valid and drops the ones that are not', () => {
+    expect(valueOf([pending('send_channel_message', { template: 'welcome', channelId: 'x' })])).toEqual([
+      fn('send_channel_message', { template: 'welcome', pending: true }),
+    ]);
+    expect(valueOf([pending('toggle_roles', { roleIds: [ROLE, ROLE] })])).toEqual([fn('toggle_roles', { pending: true })]);
+  });
+
+  it('drops the pending mark once everything the type requires is present', () => {
+    expect(valueOf([pending('toggle_roles', { roleIds: [ROLE] })])).toEqual([fn('toggle_roles', { roleIds: [ROLE] })]);
+    expect(valueOf([pending('delete_message', {})])).toEqual([fn('delete_message', {})]);
+  });
+
+  it('turns a missing ephemeral into false and still waits for the template', () => {
+    expect(valueOf([pending('send_message', {})])).toEqual([fn('send_message', { ephemeral: false, pending: true })]);
+  });
+
+  it('rejects an unknown key and a pending that is not true', () => {
+    expect(accepts([fn('toggle_roles', { pending: false })])).toBe(false);
+    expect(accepts([fn('toggle_roles', { pending: 'true' })])).toBe(false);
+    expect(accepts([pending('toggle_roles', { extra: 1 })])).toBe(false);
+  });
+
+  it('is not complete and is recognised as pending, but a settled complete function is not', () => {
+    const stored = fn('toggle_roles', { pending: true });
+    expect(isPendingFunction(stored)).toBe(true);
+    expect(isFunctionConfigComplete(stored)).toBe(false);
+    expect(isPendingFunction(fn('toggle_roles', { roleIds: [ROLE] }))).toBe(false);
+    expect(isPendingFunction(null)).toBe(false);
+    expect(isPendingFunction({ type: 'x', config: null })).toBe(false);
+  });
+
+  it('settles a function as the editor shows it', () => {
+    expect(settleFunction(fn('add_roles', { roleIds: [] }))).toEqual(fn('add_roles', { pending: true }));
+    expect(settleFunction(fn('add_roles', { roleIds: [ROLE], pending: true }))).toEqual(fn('add_roles', { roleIds: [ROLE] }));
+    expect(settleFunction(fn('nope', {}))).toBeNull();
+    expect(settleFunction('x')).toBeNull();
+  });
+
+  it('lists only the references that exist in a pending function', () => {
+    const [stored] = valueOf([pending('send_channel_message', { template: 'welcome' })]);
+    expect(functionReferences(stored as never)).toEqual(expect.objectContaining({ templates: ['welcome'], channels: [] }));
   });
 });

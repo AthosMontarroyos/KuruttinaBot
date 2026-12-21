@@ -8,7 +8,7 @@ import {
   type Role,
 } from 'discord.js';
 import { ACTION_VARIABLES, renderTemplate, type MessageTemplate } from '@kuruttina/message-templates';
-import { isFunctionConfigComplete } from '@kuruttina/message-templates/custom-functions';
+import { isFunctionConfigComplete, isPendingFunction } from '@kuruttina/message-templates/custom-functions';
 import { withEmojis } from '#bot/command-system/responses.js';
 import type { CommandContext, CommandReply } from '#bot/command-system/types.js';
 import { DANGEROUS_ROLE_PERMISSIONS } from '#bot/events/members/autoRole.js';
@@ -54,6 +54,7 @@ const GROUP_GONE = 'O grupo de cargos desta ação não existe mais.';
 const CATEGORY_GONE = 'A categoria de cargos desta ação não existe mais ou está sem grupos.';
 const UNKNOWN_FUNCTION = 'Função desconhecida.';
 const INCOMPLETE_FUNCTION = 'Esta ação está incompleta. Revise a configuração no painel.';
+const NOT_CONFIGURED = 'Esta ação ainda não foi configurada. Peça a quem administra o servidor para terminar a configuração.';
 const NOT_IN_GUILD = 'Isso só funciona em servidor.';
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
@@ -412,7 +413,7 @@ async function notifyFailure(interaction: MessageComponentInteraction, deps: Com
  * Executa, em ordem, as funções configuradas em um botão ou menu do site. Confirma o clique
  * (deferUpdate) antes de tudo; cada função tem seu próprio try/catch, então a falha de
  * uma não impede as seguintes. Se alguma falhou, manda um único followUp efêmero com a
- * primeira falha. Sucesso fica silencioso.
+ * primeira falha. Sucesso fica silencioso. Sem funções, ou com alguma pendente, não roda nenhuma e avisa só quem clicou.
  */
 export async function runComponentFunctions(
   interaction: MessageComponentInteraction,
@@ -431,6 +432,12 @@ export async function runComponentFunctions(
   const guild = interaction.guild;
   if (!guild) {
     await notifyFailure(interaction, deps, { emojiName: 'ops', message: NOT_IN_GUILD, errorName: 'NotInGuild' });
+    return;
+  }
+
+  // Sem funções, ou com alguma pendente (veio de outro servidor e falta configurar): nada roda e quem clicou é avisado.
+  if (functions.length === 0 || functions.some(isPendingFunction)) {
+    await notifyFailure(interaction, deps, { emojiName: 'settings', message: NOT_CONFIGURED, errorName: 'NotConfigured' });
     return;
   }
 

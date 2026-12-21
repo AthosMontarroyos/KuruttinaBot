@@ -311,7 +311,7 @@ describe('component router com Component de botão', () => {
     expect(runComponentFunctions).not.toHaveBeenCalled();
   });
 
-  it('only acknowledges the click when the Component has no functions', async () => {
+  it('hands a Component with no functions to the runner, which tells the user it is not configured', async () => {
     const interaction = makeButtonInteraction({ customId: 'kt:c:7-abc' });
     const port = makePort({
       getButtonConfig: vi.fn().mockResolvedValue({ id: 7, name: 'Vazio', functions: [] }),
@@ -320,7 +320,7 @@ describe('component router com Component de botão', () => {
     await handleComponentInteraction(interaction as never, port, emoji);
 
     expect(interaction.deferUpdate).toHaveBeenCalledOnce();
-    expect(runComponentFunctions).not.toHaveBeenCalled();
+    expect(runComponentFunctions).toHaveBeenCalledExactlyOnceWith(interaction, [], expect.anything());
   });
 
   it('keeps resolving legacy kt:b custom_ids through message_components', async () => {

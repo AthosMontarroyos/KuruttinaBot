@@ -208,8 +208,59 @@ function normalizeConfig(type, config) {
   return fitsConfigLimit(normalized) ? normalized : null;
 }
 
+/** Chave reservada do `config` que marca a função como pendente (a configurar). */
+const PENDING_KEY = 'pending';
+
+/** Função pendente: guardada com o tipo e só os valores que já valem, mas ainda sem o que ela exige (por exemplo,
+ * o cargo de um servidor de onde o modelo foi importado). O bot não executa um Component com função pendente.
+ * @param {unknown} fn
+ * @returns {boolean} */
+export function isPendingFunction(fn) {
+  return isRecord(fn) && isRecord(fn.config) && fn.config[PENDING_KEY] === true;
+}
+
+/** Config de função pendente: tolerante. Mantém só os campos do tipo que já têm valor válido e descarta o resto
+ * (sem rejeitar). Se sobrar tudo o que o tipo exige, a função deixa de ser pendente e volta o config completo;
+ * senão volta o parcial com `pending: true`. Chave estranha ainda invalida. `null` se inválido.
+ * @param {FunctionType} type
+ * @param {Record<string, unknown>} config
+ * @returns {Record<string, unknown>|null} */
+function normalizePendingConfig(type, config) {
+  const keys = new Set([...type.fields.map((field) => field.key), PENDING_KEY]);
+  if (Object.keys(config).some((key) => !keys.has(key))) return null;
+  if (config[PENDING_KEY] !== true) return null;
+  /** @type {Record<string, unknown>} */
+  const kept = {};
+  let complete = true;
+  for (const field of type.fields) {
+    const value = config[field.key];
+    if (Object.hasOwn(config, field.key) && isFieldValue(field.kind, value)) {
+      kept[field.key] = value;
+    } else if (field.kind === 'boolean' && field.key === 'ephemeral') {
+      kept[field.key] = false;
+    } else {
+      complete = false;
+    }
+  }
+  const normalized = complete ? kept : { ...kept, [PENDING_KEY]: true };
+  return fitsConfigLimit(normalized) ? normalized : null;
+}
+
+/** Normaliza uma função como o editor a mostra e o servidor a grava: completa, vira config completo sem a marca;
+ * incompleta, vira pendente com os valores que já valem. Devolve `null` se o tipo não existe ou o config é malformado.
+ * @param {unknown} fn
+ * @returns {CustomFunction|null} */
+export function settleFunction(fn) {
+  if (!isRecord(fn) || typeof fn.type !== 'string' || !Object.hasOwn(CUSTOM_FUNCTION_TYPES, fn.type)) return null;
+  const definition = CUSTOM_FUNCTION_TYPES[fn.type];
+  if (definition === undefined || !isRecord(fn.config)) return null;
+  const config = normalizePendingConfig(definition, { ...fn.config, [PENDING_KEY]: true });
+  return config === null ? null : { type: fn.type, config };
+}
+
 /** Valida a lista de funções de um botão ou de uma opção de menu. Devolve cópias limpas
- * (só `type` e `config`, com o config normalizado), na ordem recebida.
+ * (só `type` e `config`, com o config normalizado), na ordem recebida. Função com `pending: true` no config é aceita
+ * incompleta (veja `normalizePendingConfig`); sem a marca, o config precisa estar completo.
  * @param {unknown} value
  * @returns {{ok: true, value: CustomFunction[]}|{ok: false}} */
 export function validateFunctions(value) {
@@ -223,7 +274,7 @@ export function validateFunctions(value) {
     if (typeof type !== 'string' || !Object.hasOwn(CUSTOM_FUNCTION_TYPES, type)) return { ok: false };
     const definition = CUSTOM_FUNCTION_TYPES[type];
     if (definition === undefined || !isRecord(config)) return { ok: false };
-    const normalized = normalizeConfig(definition, config);
+    const normalized = Object.hasOwn(config, PENDING_KEY) ? normalizePendingConfig(definition, config) : normalizeConfig(definition, config);
     if (normalized === null) return { ok: false };
     functions.push({ type, config: normalized });
   }

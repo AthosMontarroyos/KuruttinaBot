@@ -154,14 +154,14 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
           >
             {sectionGroups.map((group) => (
               <div key={group.label} role="group" aria-label={group.label} className="flex flex-col gap-0.5 pt-2.5">
-                <h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{group.label}</h2>
+                <h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.14em] text-accent-fg">{group.label}</h2>
                 {group.items.map((item) => {
                   const Icon = sectionIcons[item.id];
                   const active = item.id === section;
                   return (
                     <button
                       key={item.id}
-                      className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] border-0 px-3 text-left text-base font-medium ${active ? 'bg-surface font-semibold text-text' : 'bg-transparent text-muted hover:text-text'}`}
+                      className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] border-0 px-3 text-left text-base font-medium ${active ? 'bg-accent-soft font-semibold text-accent-fg shadow-[inset_3px_0_0_var(--color-accent)]' : 'bg-transparent text-muted hover:text-text'}`}
                       type="button"
                       aria-current={active ? 'page' : undefined}
                       onClick={() => pickSection(item.id)}
@@ -183,14 +183,14 @@ function ServerDashboardPage({ session, failed, serverId }: ServerDashboardPageP
           <nav aria-label="Seções do servidor" className="flex flex-col">
             {sectionGroups.map((group, index) => (
               <div key={group.label} role="group" aria-label={group.label} className={`flex flex-col gap-1 ${index > 0 ? (sidebar.compact ? 'mt-3 border-t border-border pt-3' : 'mt-[22px]') : ''}`}>
-                {sidebar.compact ? null : <h2 className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle">{group.label}</h2>}
+                {sidebar.compact ? null : <h2 className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-fg">{group.label}</h2>}
                 {group.items.map((item) => {
                   const Icon = sectionIcons[item.id];
                   const active = item.id === section;
                   return (
                     <button
                       key={item.id}
-                      className={`flex min-h-[38px] items-center rounded-lg border-0 text-left text-sm font-medium ${sidebar.compact ? 'w-11 justify-center px-0' : 'w-full gap-3 px-2.5'} ${active ? 'bg-surface font-semibold text-text' : 'bg-transparent text-muted hover:text-text'}`}
+                      className={`flex min-h-[38px] items-center rounded-lg border-0 text-left text-sm font-medium ${sidebar.compact ? 'w-11 justify-center px-0' : 'w-full gap-3 px-2.5'} ${active ? 'bg-accent-soft font-semibold text-accent-fg shadow-[inset_3px_0_0_var(--color-accent)]' : 'bg-transparent text-muted hover:text-text'}`}
                       type="button"
                       aria-current={active ? 'page' : undefined}
                       aria-label={sidebar.compact ? item.label : undefined}

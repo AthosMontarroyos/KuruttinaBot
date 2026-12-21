@@ -142,10 +142,10 @@ function CloneTemplateDialog({ guildId, onClone, onClose }: { guildId: string; o
                 aria-checked={checked}
                 disabled={cloning}
                 onClick={() => setSelected(template.name)}
-                className={`flex min-h-16 items-center gap-3.5 rounded-[10px] px-3 text-left ${checked ? 'bg-border' : 'hover:bg-border/60'}`}
+                className={`flex min-h-16 items-center gap-3.5 rounded-[10px] px-3 text-left ${checked ? 'bg-accent-soft' : 'hover:bg-border/60'}`}
               >
-                <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-text' : 'border-control'}`}>
-                  {checked ? <span className="size-2.5 rounded-full bg-text" /> : null}
+                <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-accent-fg' : 'border-control'}`}>
+                  {checked ? <span className="size-2.5 rounded-full bg-accent-fg" /> : null}
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-base font-semibold">{template.name}</span>

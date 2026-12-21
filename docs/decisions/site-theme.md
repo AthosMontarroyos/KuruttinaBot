@@ -36,3 +36,11 @@ Status: aprovado pelo responsável pelo projeto em 21 de dezembro de 2026. Revê
 - **Uso.** Ação principal, link, item ativo, foco e marca. Não colore texto corrido nem comunica estado: erro, sucesso e aviso seguem `danger`, `success` e `warning`.
 - **Fora da regra.** A arte da capa e as cores do Discord no preview de mensagens. A chuva de caracteres de Comandos, que lê `accent`, passa a ser lavanda.
 - **Alternativas descartadas:** um roxo saturado (`#6d28d9`) por destoar do olho da personagem; o azul do cardigã e o vermelho dos óculos por variarem conforme a arte (o vermelho ainda colidiria com `danger`).
+
+### Cinzas lavanda e destaque nos estados (21 de dezembro de 2026)
+
+Status: aprovado pelo responsável pelo projeto no mesmo dia, depois de ver o painel em três intensidades (só o destaque, destaque nos estados, destaque nos estados mais cinzas lavanda). O destaque só nos botões quase não aparecia: o item ativo do menu, as abas e os títulos de grupo liam `surface` e `text`.
+
+- **Cinzas com tinta lavanda.** Claro: `background` `#faf9fd`, `surface` `#f1eff8`, `border` `#d9d4e8`, `text` `#14101f`, `muted` `#55506a`, `subtle` `#5e5873`, `control` `#7a7491`. Escuro: `surface` `#120e1a`, `border` `#2a2238`, `muted` `#aaa3bd`, `subtle` `#8d85a3`, `control` `#6e6685`. O fundo escuro e o texto escuro continuam `#000000` e `#ffffff`. Revê "preto e branco puros" só nas superfícies, bordas e cinzas intermediários. Contraste: texto secundário 7,3:1 (claro) e 8,7:1 (escuro); controles acima de 3:1 em fundo e cartão.
+- **Onde o destaque aparece.** Item ativo do menu lateral (`accent-soft`, texto `accent-fg`, barra de 3px), rótulos de grupo do menu, aba ativa do `SegmentedControl` (`accent` com `accent-text`), ícones dos cartões de menu e avatar de servidor sem foto, tile e opção marcada (borda `accent-fg` e fundo `accent-soft`), barra de progresso.
+- **Fora da regra.** Terminal e chips de tópicos de Comandos continuam cinzas neutros, como exceção aprovada de `commands.md`.

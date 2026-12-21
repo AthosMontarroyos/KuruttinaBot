@@ -31,6 +31,18 @@ O design do site já está pronto e vive em artefatos do Claude. Quando o **Clau
 
 Esta regra é só do Claude: os artefatos ficam na conta dele, e outro agente no mesmo repositório (Codex, Copilot) não é obrigado a segui-la nem tem acesso a eles. Não imponha esse fluxo a outro agente nem reverta o código dele por divergir do artefato; avise o usuário.
 
+## Modelo por tipo de agente
+
+Ao delegar a subagentes, use estes modelos (preferência do usuário):
+
+| Função | Modelo |
+| --- | --- |
+| Search (busca e exploração) | Haiku |
+| Plan (planejamento) | Opus |
+| Coding (implementação) | Haiku |
+| Design (telas e artefatos) | Sonnet |
+| Leitura visual (capturas, artefatos renderizados) | Sonnet |
+
 ## Branches e PRs
 
 - `main` é a única branch permanente. Todo trabalho entra nela por PR com squash; não se faz push direto.

@@ -1108,6 +1108,27 @@ describe('ações personalizadas: botões e menus (site administra, bot só lê)
   });
   afterAll(dispose, 30_000);
 
+  it('marca na lista o botão e o menu que têm função pendente e desmarca ao completar', async () => {
+    const button = await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'pendente-botao', actorId: ids.creatorId });
+    const select = await site.customActions.create({ kind: 'selects', guildId: ids.guildId, name: 'pendente-menu', actorId: ids.creatorId });
+    const buttonId = (button as { ok: true; id: number }).id;
+    const selectId = (select as { ok: true; id: number }).id;
+    const pendingOf = async (kind: 'buttons' | 'selects', name: string) =>
+      (await site.customActions.list(kind, ids.guildId)).find((item) => item.name === name)?.pending;
+
+    expect(await pendingOf('buttons', 'pendente-botao')).toBe(false);
+    await site.customActionsConfig.saveButton({ guildId: ids.guildId, id: buttonId, expectedVersion: 1, functions: [{ type: 'add_roles', config: { pending: true } }], actorId: ids.creatorId });
+    await site.customActionsConfig.saveSelect({
+      guildId: ids.guildId, id: selectId, expectedVersion: 1, keepSelection: false, actorId: ids.creatorId,
+      options: [{ key: 'a1b2c3', label: 'Sim', functions: [{ type: 'add_role_group', config: { pending: true } }] }],
+    });
+    expect(await pendingOf('buttons', 'pendente-botao')).toBe(true);
+    expect(await pendingOf('selects', 'pendente-menu')).toBe(true);
+
+    await site.customActionsConfig.saveButton({ guildId: ids.guildId, id: buttonId, expectedVersion: 2, functions: [{ type: 'delete_message', config: {} }], actorId: ids.creatorId });
+    expect(await pendingOf('buttons', 'pendente-botao')).toBe(false);
+  });
+
   it('cria, lista em ordem de nome e remove, separando botões e menus', async () => {
     expect(await site.customActions.create({ kind: 'buttons', guildId: ids.guildId, name: 'beta', actorId: ids.creatorId }))
       .toEqual({ ok: true, id: expect.any(Number), version: 1 });
@@ -1118,7 +1139,7 @@ describe('ações personalizadas: botões e menus (site administra, bot só lê)
 
     const buttons = await site.customActions.list('buttons', ids.guildId);
     expect(buttons.map((item) => item.name)).toEqual(['alfa', 'beta']);
-    expect(buttons[0]).toEqual({ id: expect.any(Number), name: 'alfa', version: 1, createdAt: expect.any(Date), updatedAt: expect.any(Date) });
+    expect(buttons[0]).toEqual({ id: expect.any(Number), name: 'alfa', version: 1, createdAt: expect.any(Date), updatedAt: expect.any(Date), pending: false });
     expect(await site.customActions.list('selects', ids.guildId)).toEqual([expect.objectContaining({ name: 'cargos' })]);
 
     const alfaId = (alfa as { ok: true; id: number }).id;

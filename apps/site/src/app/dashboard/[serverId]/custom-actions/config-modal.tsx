@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { isFunctionConfigComplete, MAX_FUNCTIONS, MAX_OPTIONS, MAX_OPTION_LABEL, MAX_ROLES_PER_FUNCTION } from '@kuruttina/message-templates/custom-functions';
+import { isFunctionConfigComplete, settleFunction, MAX_FUNCTIONS, MAX_OPTIONS, MAX_OPTION_LABEL, MAX_ROLES_PER_FUNCTION } from '@kuruttina/message-templates/custom-functions';
 import { Modal } from '../../../../components/Modal';
 import { RoleMultiPicker } from '../../../../components/selectors/RoleMultiPicker';
 import { Switch } from '../../../../components/Switch';
@@ -23,7 +23,12 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], select
 const CONFLICT_TEXT = 'Esta ação foi alterada em outro lugar. Feche e abra de novo para ver a versão atual.';
 const INVALID_TEXT = 'A configuração é inválida. Revise e tente de novo.';
 const DUPLICATE_OPTION_TEXT = 'Dê um nome único a cada opção.';
-const INCOMPLETE_TEXT = 'Configure todas as funções antes de salvar.';
+const INCOMPLETE_TEXT = 'Funções sem configuração completa ficam pendentes e só funcionam depois de configuradas.';
+
+/** Funções incompletas guardam só o que já vale e ficam marcadas como pendentes; as completas perdem a marca. */
+function settleAll(functions: CustomFunction[]): CustomFunction[] {
+  return functions.map((fn) => settleFunction(fn) ?? fn);
+}
 const LOAD_FALLBACK = 'Não foi possível carregar a configuração.';
 const SAVE_FALLBACK = 'Não foi possível salvar a configuração.';
 
@@ -498,10 +503,10 @@ export function ButtonConfigModal({ guildId, action, onClose, onSaved }: ModalPr
 
   const dirty = phase === 'ready' && JSON.stringify(functions) !== saved;
   const incomplete = functions.some((fn) => !isFunctionConfigComplete(fn));
-  const canSave = dirty && !incomplete && !saving;
+  const canSave = dirty && !saving;
 
   function changeFunctions(next: CustomFunction[]) {
-    setFunctions(next);
+    setFunctions(settleAll(next));
     setSaveError(null);
   }
 
@@ -602,7 +607,7 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
   const labelsValid = trimmed.every((_, index) => !optionInvalid(trimmed, index));
   const incomplete = options.some((option) => option.functions.some((fn) => !isFunctionConfigComplete(fn)));
   const dirty = phase === 'ready' && snapshot(keepSelection, options) !== saved;
-  const canSave = dirty && labelsValid && !incomplete && !saving;
+  const canSave = dirty && labelsValid && !saving;
 
   function changeOptions(next: OptionDraft[]) {
     setOptions(next);
@@ -610,7 +615,7 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
   }
 
   function updateOption(key: number, patch: { label?: string; functions?: CustomFunction[] }) {
-    changeOptions(options.map((option) => (option.key === key ? { ...option, ...patch } : option)));
+    changeOptions(options.map((option) => (option.key === key ? { ...option, ...patch, ...(patch.functions ? { functions: settleAll(patch.functions) } : {}) } : option)));
   }
 
   function addOption() {

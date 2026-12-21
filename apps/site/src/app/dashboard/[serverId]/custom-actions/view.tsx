@@ -136,12 +136,15 @@ function ActionPanel({ guildId, kind, title, description }: { guildId: string; k
               <li key={item.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-1">
                 <button
                   type="button"
-                  className="min-w-0 cursor-pointer truncate bg-transparent p-0 text-left text-sm font-medium text-text hover:underline"
+                  className="min-w-0 flex-1 cursor-pointer truncate bg-transparent p-0 text-left text-sm font-medium text-text hover:underline"
                   aria-label={`Configurar ${item.name}`}
                   onClick={() => setConfigTarget(item)}
                 >
                   {item.name}
                 </button>
+                {item.pending ? (
+                  <span className="shrink-0 rounded-full border border-warning px-3 py-0.5 text-xs font-medium text-warning">Precisa configurar</span>
+                ) : null}
                 <button
                   className={dangerIconButton}
                   type="button"

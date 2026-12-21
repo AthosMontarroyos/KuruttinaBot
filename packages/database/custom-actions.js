@@ -4,15 +4,27 @@
  * Cada operação abre sua própria transação. A tabela vem de uma allowlist fixa por `kind`;
  * nenhuma entrada do usuário entra no SQL como identificador.
  * @typedef {'buttons'|'selects'} CustomActionKind
- * @typedef {{id: number, name: string, version: number, createdAt: Date, updatedAt: Date}} CustomAction
+ * @typedef {{id: number, name: string, version: number, createdAt: Date, updatedAt: Date, pending: boolean}} CustomAction
  * @typedef {(content: unknown, kind: 'button'|'select', id: number) => {content: unknown, changed: boolean}} RewriteTemplate */
 
 import { withGuildTransaction } from './transaction.js';
 
 /** Tabela, constraint de nome e código de cota (trigger KT007 para botões, KT008 para menus) de cada tipo. */
 const KINDS = Object.freeze({
-  buttons: Object.freeze({ table: 'bot_private.custom_buttons', nameConstraint: 'custom_buttons_guild_id_name_key' }),
-  selects: Object.freeze({ table: 'bot_private.custom_selects', nameConstraint: 'custom_selects_guild_id_name_key' }),
+  buttons: Object.freeze({
+    table: 'bot_private.custom_buttons',
+    nameConstraint: 'custom_buttons_guild_id_name_key',
+    // Algum botão tem função pendente (`config.pending`, veja custom-functions.js do pacote message-templates).
+    pending: `EXISTS (SELECT 1 FROM bot_private.custom_button_functions fn
+                       WHERE fn.guild_id = t.guild_id AND fn.button_id = t.id AND fn.config @> '{"pending": true}'::jsonb)`,
+  }),
+  selects: Object.freeze({
+    table: 'bot_private.custom_selects',
+    nameConstraint: 'custom_selects_guild_id_name_key',
+    pending: `EXISTS (SELECT 1 FROM bot_private.custom_select_options opt
+                       JOIN bot_private.custom_select_option_functions fn ON fn.option_id = opt.id AND fn.guild_id = opt.guild_id
+                      WHERE opt.guild_id = t.guild_id AND opt.select_id = t.id AND fn.config @> '{"pending": true}'::jsonb)`,
+  }),
 });
 const QUOTA_CODES = new Set(['KT007', 'KT008']);
 
@@ -29,12 +41,12 @@ function kindConfig(kind) {
 
 /** @param {import('pg').PoolClient} client @param {CustomActionKind} kind @param {string} guildId @returns {Promise<CustomAction[]>} */
 export async function list(client, kind, guildId) {
-  const { table } = kindConfig(kind);
+  const { table, pending } = kindConfig(kind);
   return withGuildTransaction(client, guildId, async (tx) => {
     // A RLS já escopa por servidor; o filtro explícito segue o padrão do resto do projeto.
     const result = await tx.query(
-      `SELECT id, name, version, created_at, updated_at FROM ${table}
-        WHERE guild_id = $1 ORDER BY name`,
+      `SELECT t.id, t.name, t.version, t.created_at, t.updated_at, ${pending} AS pending FROM ${table} t
+        WHERE t.guild_id = $1 ORDER BY t.name`,
       [guildId],
     );
     return result.rows.map((row) => ({
@@ -43,6 +55,7 @@ export async function list(client, kind, guildId) {
       version: row.version,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      pending: row.pending === true,
     }));
   });
 }

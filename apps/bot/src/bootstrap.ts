@@ -20,6 +20,11 @@ import { createMessageStore } from '#bot/infrastructure/discord/logs/messageStor
 import { handleMemberEvent } from '#bot/events/members/memberEvents.js';
 import { handleAutoRoleJoin, handleAutoRoleRules } from '#bot/events/members/autoRole.js';
 import { handleMessageCreate } from '#bot/events/messages/messageCreate.js';
+import { handleTicketChannelDelete } from '#bot/events/tickets/ticketChannelEvents.js';
+import type { LogCandidate } from '#bot/application/logs/types.js';
+import { createEmojiResolver } from '#bot/infrastructure/discord/commands/commandContext.js';
+import { createTicketService } from '#bot/infrastructure/discord/tickets/ticketService.js';
+import { createTicketCommandPort } from '#bot/infrastructure/discord/tickets/ticketCommands.js';
 import { CommandsHandler } from '#bot/command-system/CommandsHandler.js';
 import { DeploymentsHandler } from '#bot/handlers/DeploymentsHandler.js';
 import { verifyBotIdentity } from '#bot/infrastructure/discord/identity.js';
@@ -80,31 +85,51 @@ export async function startBot(correlationId: string): Promise<void> {
     const productionEmojiDispatch = config.githubWorkflowToken === undefined
       ? undefined
       : createProductionEmojiDispatch({ token: config.githubWorkflowToken });
+    // Adapta `database.templates` ao formato que o roteador de componentes e o
+    // poller de entregas esperam. O conteúdo salvo é validado de novo ao ler.
+    const getTemplate = async (guildId: string, name: string) => {
+      const record = await database.templates.getContent(guildId, name);
+      if (!record) return null;
+      // O conteúdo do banco é entrada não confiável: um template que não passa na validação conta como ausente.
+      const content = readStoredTemplate(record.content);
+      if (!content) {
+        log('warn', 'stored_template_invalid', { guildId, source: 'template' });
+        return null;
+      }
+      return { content };
+    };
+    // Tickets: o serviço nasce antes do Gateway (a função `open_ticket` e os botões precisam dele). Os logs de ticket
+    // saem pelo resolvedor, criado mais abaixo; o login só acontece depois, então nenhum evento chega antes disso.
+    let submitTicketLog: ((candidate: LogCandidate) => void) | undefined;
+    const ticketService = createTicketService({
+      db: database,
+      logs: { submit: (candidate) => submitTicketLog?.(candidate) },
+      // A aplicação do Discord só existe depois do login; o serviço só roda com o bot conectado.
+      emoji: async (name) => {
+        const application = client?.application;
+        if (!application) throw new Error('aplicação do Discord ainda não carregada');
+        return createEmojiResolver(application)(name);
+      },
+      getTemplate,
+    });
+    // Comandos de ticket (`/abrir-ticket`, `/ticket`): o mesmo serviço dos botões, por ids. Entra no despacho junto
+    // com os demais adapters, por isso o handler é montado depois do serviço.
+    const ticketCommands = createTicketCommandPort({ client, db: database, service: ticketService });
     const commandsHandler = new CommandsHandler(
       commands,
       database,
       emojiImport,
       createEmojiLookup(client),
       productionEmojiDispatch,
+      ticketCommands,
     );
-    // Adapta `database.templates` ao formato que o roteador de componentes e o
-    // poller de entregas esperam. O conteúdo salvo é validado de novo ao ler.
     const componentPort: ComponentActionPort = {
       findComponent: async (guildId, customId) => {
         const component = await database.templates.findComponent(guildId, customId);
         return component ? { kind: component.kind, action: component.action as ComponentAction } : null;
       },
-      getTemplate: async (guildId, name) => {
-        const record = await database.templates.getContent(guildId, name);
-        if (!record) return null;
-        // O conteúdo do banco é entrada não confiável: um template que não passa na validação conta como ausente.
-        const content = readStoredTemplate(record.content);
-        if (!content) {
-          log('warn', 'stored_template_invalid', { guildId, source: 'template' });
-          return null;
-        }
-        return { content };
-      },
+      getTemplate,
+      openTicket: ({ guild, member, typeId }) => ticketService.open({ guild, opener: member, typeId, actorId: member.id }),
       getRoleGroups: (guildId) => database.roleGroups.list(guildId),
       getButtonConfig: (guildId, id) => database.customActionsConfig.getButton(guildId, id),
       getSelectConfig: (guildId, id) => database.customActionsConfig.getSelect(guildId, id),
@@ -125,8 +150,11 @@ export async function startBot(correlationId: string): Promise<void> {
     client.once(Events.ClientReady, (readyClient) => handleClientReady(readyClient, config.target, correlationId));
     // Erro do cliente do Discord sem listener derrubaria o processo; registra só o nome.
     client.on(Events.Error, (error) => log('error', 'discord_client_error', { correlationId, errorName: error.name }));
-    client.on(Events.InteractionCreate, (interaction) => { void handleInteractionCreate(interaction, commandsHandler, componentPort); });
+    client.on(Events.InteractionCreate, (interaction) => { void handleInteractionCreate(interaction, commandsHandler, componentPort, ticketService, ticketCommands); });
     client.on(Events.MessageCreate, (message) => { void handleMessageCreate(message, commandsHandler); });
+    // Canal ou tópico de ticket apagado no Discord sai do banco, para o limite e o monitoramento não contarem um canal que não existe.
+    client.on(Events.ChannelDelete, (channel) => { void handleTicketChannelDelete(channel, database.tickets); });
+    client.on(Events.ThreadDelete, (thread) => { void handleTicketChannelDelete(thread, database.tickets); });
     client.on(Events.GuildMemberAdd, (member) => { void handleMemberEvent('join', member, database); });
     client.on(Events.GuildMemberRemove, (member) => { void handleMemberEvent('leave', member, database); });
     client.on(Events.GuildMemberAdd, (member) => { void handleAutoRoleJoin(member, database); });
@@ -143,6 +171,7 @@ export async function startBot(correlationId: string): Promise<void> {
       onRuleError: (key, error) => log('error', 'log_rule_failed', { correlationId, eventKey: key, errorName: error instanceof Error ? error.name : 'UnknownError' }),
       onSuppressed: (key, reason) => log('info', 'log_suppressed', { correlationId, eventKey: key, reason }),
     });
+    submitTicketLog = (candidate) => logResolver.submit(candidate);
     // Com LOG_FILES_DIR, os anexos são guardados ao chegar (24 h, até 2 GB) para o log de mensagem apagada reenviar.
     const attachmentStore = config.logFilesDir
       ? await createAttachmentStore({ dir: config.logFilesDir, onError: (error) => log('error', 'log_files_failed', { correlationId, errorName: error instanceof Error ? error.name : 'UnknownError' }) })

@@ -31,19 +31,21 @@ const EXAMPLES: Array<[string, Record<string, unknown>]> = [
   ['remove_role_group', { groupId: 3 }],
   ['add_role_category', { categoryId: 1 }],
   ['remove_role_category', { categoryId: 1 }],
+  ['open_ticket', { ticketTypeId: 7 }],
 ];
 
 describe('catálogo de funções', () => {
-  it('lists the fourteen types in the selector order, with pt-BR labels', () => {
+  it('lists the fifteen types in the selector order, with pt-BR labels', () => {
     expect(Object.keys(CUSTOM_FUNCTION_TYPES)).toEqual([
       'send_message', 'send_channel_message', 'edit_message', 'delete_message', 'dm_user',
       'move_users_in_voice', 'toggle_roles', 'add_roles', 'remove_roles', 'set_roles',
-      'add_role_group', 'remove_role_group', 'add_role_category', 'remove_role_category',
+      'add_role_group', 'remove_role_group', 'add_role_category', 'remove_role_category', 'open_ticket',
     ]);
     expect(Object.values(CUSTOM_FUNCTION_TYPES).map((type) => type.label)).toEqual([
       'Enviar mensagem', 'Enviar mensagem em canal', 'Editar mensagem', 'Apagar mensagem', 'Enviar DM',
       'Mover usuário na voz', 'Alternar cargos', 'Adicionar cargos', 'Remover cargos', 'Definir cargos',
       'Adicionar cargos de um grupo', 'Remover cargos de um grupo', 'Adicionar cargos de uma categoria', 'Remover cargos de uma categoria',
+      'Abrir ticket',
     ]);
   });
 
@@ -56,7 +58,19 @@ describe('catálogo de funções', () => {
     expect(CUSTOM_FUNCTION_TYPES.move_users_in_voice?.fields.map((field) => field.kind)).toEqual(['voice_channel']);
     expect(CUSTOM_FUNCTION_TYPES.add_role_group?.fields.map((field) => [field.key, field.kind])).toEqual([['groupId', 'role_group']]);
     expect(CUSTOM_FUNCTION_TYPES.remove_role_category?.fields.map((field) => [field.key, field.kind])).toEqual([['categoryId', 'role_category']]);
+    expect(CUSTOM_FUNCTION_TYPES.open_ticket?.fields.map((field) => [field.key, field.kind])).toEqual([['ticketTypeId', 'ticket_type']]);
     expect(MAX_ROLES_PER_FUNCTION).toBe(25);
+  });
+
+  it('accepts open_ticket only with a positive integer ticket type id and lists it as a reference', () => {
+    expect(accepts([fn('open_ticket', { ticketTypeId: 7 })])).toBe(true);
+    expect(accepts([fn('open_ticket', { ticketTypeId: 0 })])).toBe(false);
+    expect(accepts([fn('open_ticket', { ticketTypeId: '7' })])).toBe(false);
+    expect(accepts([fn('open_ticket', { ticketTypeId: 1.5 })])).toBe(false);
+    expect(accepts([fn('open_ticket', {})])).toBe(false);
+    expect(accepts([fn('open_ticket', { ticketTypeId: 7, extra: true })])).toBe(false);
+    expect(functionReferences({ type: 'open_ticket', config: { ticketTypeId: 7 } }))
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [7] });
   });
 });
 
@@ -152,27 +166,27 @@ describe('validateFunctions', () => {
 describe('functionReferences', () => {
   it('lists the templates, channels, voice channels and roles referenced', () => {
     expect(functionReferences({ type: 'send_channel_message', config: { template: 'welcome', channelId: CHANNEL } }))
-      .toEqual({ templates: ['welcome'], channels: [CHANNEL], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: ['welcome'], channels: [CHANNEL], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [] });
     expect(functionReferences({ type: 'move_users_in_voice', config: { channelId: VOICE } }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [VOICE], roles: [], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [VOICE], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [] });
     expect(functionReferences({ type: 'set_roles', config: { roleIds: [ROLE, ROLE_2] } }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [ROLE, ROLE_2], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [ROLE, ROLE_2], roleGroups: [], roleCategories: [], ticketTypes: [] });
     expect(functionReferences({ type: 'send_message', config: { template: 'welcome', ephemeral: false } }))
-      .toEqual({ templates: ['welcome'], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: ['welcome'], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [] });
   });
 
   it('lists the role groups and categories referenced, without duplicates', () => {
     expect(functionReferences({ type: 'add_role_group', config: { groupId: 3 } }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [3], roleCategories: [] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [3], roleCategories: [], ticketTypes: [] });
     expect(functionReferences({ type: 'remove_role_category', config: { categoryId: 9 } }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [9] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [9], ticketTypes: [] });
   });
 
   it('returns nothing for delete_message and removes duplicates', () => {
     expect(functionReferences({ type: 'delete_message', config: {} }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [], roleGroups: [], roleCategories: [], ticketTypes: [] });
     expect(functionReferences({ type: 'add_roles', config: { roleIds: [ROLE, ROLE] } }))
-      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [ROLE], roleGroups: [], roleCategories: [] });
+      .toEqual({ templates: [], channels: [], voiceChannels: [], roles: [ROLE], roleGroups: [], roleCategories: [], ticketTypes: [] });
   });
 });
 

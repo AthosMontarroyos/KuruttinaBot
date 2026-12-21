@@ -9,6 +9,7 @@ import { ChatMessage, MessagePreview } from './ChatMessagePreview';
 import { LIMITS, emptyEmbed, isSavedRow, parseState, record, toTemplate, type EditorState } from './message-model';
 import { ErrorMessage } from '../ErrorMessage';
 import { SegmentedControl } from '../SegmentedControl';
+import { ACTION_VARIABLES, type ActionVariable } from '@kuruttina/message-templates/variables';
 
 /** Aba do topo do editor: os dois modos de edição e os dois painéis. */
 type EditorTab = 'visual' | 'json' | 'variables' | 'send';
@@ -33,6 +34,10 @@ type MessageEditorProps = {
   initialPanel?: 'send';
   /** Ação extra no cabeçalho, entre o título e as abas (ex.: "Clonar de um template"). */
   headerAction?: ReactNode;
+  /** Variáveis da aba Variáveis e da prévia; padrão: as de ação. Passe uma constante de módulo (ex.: as de ticket). */
+  variables?: readonly ActionVariable[];
+  /** Valores de exemplo extras para a prévia, por nome de variável (ex.: `ticket.number`). */
+  sampleValues?: Record<string, string>;
 };
 
 /**
@@ -43,7 +48,7 @@ type MessageEditorProps = {
  *
  *     <MessageEditor key={name} initialJson={json} onChange={setJson} label="Mensagem de boas-vindas" />
  */
-function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true, initialPanel, headerAction }: MessageEditorProps) {
+function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true, initialPanel, headerAction, variables = ACTION_VARIABLES, sampleValues }: MessageEditorProps) {
   const [initial] = useState(() => parseState(initialJson));
   const [mode, setMode] = useState<'visual' | 'json'>(initial ? 'visual' : 'json');
   const [state, setState] = useState<EditorState>(initial ?? { content: '', embeds: [], components: [] });
@@ -98,7 +103,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
   const rowsFull = state.components.length >= LIMITS.actionRows;
 
   return (
-    <PreviewProvider>
+    <PreviewProvider variables={variables} {...(sampleValues ? { sampleValues } : {})}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <span className="mr-auto text-sm font-medium">{label}</span>
@@ -107,7 +112,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
         </div>
         {modeError ? <ErrorMessage message={modeError} /> : null}
         {panel === 'variables' ? (
-          <TemplateGuide />
+          <TemplateGuide variables={variables} />
         ) : panel === 'send' ? (
           sendPanel
         ) : mode === 'json' ? (

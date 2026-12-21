@@ -13,6 +13,9 @@ import * as messageLogCache from './message-log-cache.js';
 import * as customActions from './custom-actions.js';
 import * as customActionsConfig from './custom-actions-config.js';
 import * as siteSessions from './site-sessions.js';
+import * as ticketTypes from './ticket-types.js';
+import * as ticketPanels from './ticket-panels.js';
+import * as tickets from './tickets.js';
 export { readDatabaseConfig } from './config.js';
 /** @typedef {'creator'|'dev'} StaffRole */
 /** @typedef {{devGuildIds: readonly string[], environment: 'development'|'production'}} BotSettings */
@@ -278,6 +281,60 @@ export function createDatabase(config, environment, onError = () => {}) {
       markSent: (id) => connection((client) => deliveries.markSent(client, id), 'mark_delivery_sent'),
       /** @param {number} id @param {string} errorCode */
       markFailed: (id, errorCode) => connection((client) => deliveries.markFailed(client, id, errorCode), 'mark_delivery_failed'),
+    },
+    // Tipos de ticket (aba Tipos); o site administra e o bot só lê (RLS por servidor).
+    ticketTypes: {
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => ticketTypes.list(client, guildId), 'list_ticket_types'),
+      /** @param {string} guildId @param {number} id */
+      get: (guildId, id) => connection((client) => ticketTypes.get(client, guildId, id), 'get_ticket_type'),
+      /** @param {{guildId: string, input: import('@kuruttina/message-templates/ticket-config').TicketTypeInput, actorId: string}} input */
+      create: (input) => connection((client) => ticketTypes.create(client, input), 'create_ticket_type'),
+      /** @param {{guildId: string, id: number, expectedVersion: number, input: import('@kuruttina/message-templates/ticket-config').TicketTypeInput, actorId: string}} input */
+      update: (input) => connection((client) => ticketTypes.update(client, input), 'update_ticket_type'),
+      /** @param {string} guildId @param {number} id */
+      remove: (guildId, id) => connection((client) => ticketTypes.remove(client, guildId, id), 'remove_ticket_type'),
+      /** Botões e menus que abrem este tipo. @param {string} guildId @param {number} id */
+      usage: (guildId, id) => connection((client) => ticketTypes.usage(client, guildId, id), 'ticket_type_usage'),
+    },
+    // Mensagens marcadas como painel de ticket (aba Painel); só o site administra.
+    ticketPanels: {
+      /** @param {string} guildId */
+      list: (guildId) => connection((client) => ticketPanels.list(client, guildId), 'list_ticket_panels'),
+      /** @param {{guildId: string, templateName: string, actorId: string}} input */
+      add: (input) => connection((client) => ticketPanels.add(client, input), 'add_ticket_panel'),
+      /** @param {string} guildId @param {string} templateName */
+      remove: (guildId, templateName) => connection((client) => ticketPanels.remove(client, guildId, templateName), 'remove_ticket_panel'),
+    },
+    // Tickets: o bot abre, assume, fecha e apaga; o site só lê (monitoramento). Cada chamada tem sua transação.
+    tickets: {
+      /** @param {{guildId: string, typeId: number, typeName: string, mode: 'channel'|'thread', openerId: string, maxOpen: number}} input */
+      reserve: (input) => connection((client) => tickets.reserve(client, input), 'reserve_ticket'),
+      /** @param {string} guildId @param {number} id @param {string} channelId @param {string} channelName */
+      markOpen: (guildId, id, channelId, channelName) => connection((client) => tickets.markOpen(client, guildId, id, channelId, channelName), 'mark_ticket_open'),
+      /** @param {string} guildId @param {number} id */
+      discard: (guildId, id) => connection((client) => tickets.discard(client, guildId, id), 'discard_ticket'),
+      /** @param {string} guildId @param {string} channelId */
+      findByChannel: (guildId, channelId) => connection((client) => tickets.findByChannel(client, guildId, channelId), 'find_ticket_by_channel'),
+      /** @param {string} guildId @param {number} id */
+      get: (guildId, id) => connection((client) => tickets.get(client, guildId, id), 'get_ticket'),
+      /** @param {string} guildId @param {number} id @param {string} closedBy */
+      close: (guildId, id, closedBy) => connection((client) => tickets.close(client, guildId, id, closedBy), 'close_ticket'),
+      /** @param {string} guildId @param {number} id */
+      reopen: (guildId, id) => connection((client) => tickets.reopen(client, guildId, id), 'reopen_ticket'),
+      /** @param {string} guildId @param {number} id @param {string} userId */
+      claim: (guildId, id, userId) => connection((client) => tickets.claim(client, guildId, id, userId), 'claim_ticket'),
+      /** @param {string} guildId @param {number} id @param {string} channelName */
+      rename: (guildId, id, channelName) => connection((client) => tickets.rename(client, guildId, id, channelName), 'rename_ticket'),
+      /** @param {string} guildId @param {number} id */
+      remove: (guildId, id) => connection((client) => tickets.remove(client, guildId, id), 'remove_ticket'),
+      /** @param {string} guildId @param {string} channelId */
+      removeByChannel: (guildId, channelId) => connection((client) => tickets.removeByChannel(client, guildId, channelId), 'remove_ticket'),
+      /** Monitoramento: paginação por cursor (created_at, id), do mais novo para o mais antigo.
+       * @param {string} guildId @param {{status?: 'open'|'closed', typeId?: number, limit?: number, before?: {createdAt: string, id: number}}} [options] */
+      list: (guildId, options) => connection((client) => tickets.list(client, guildId, options), 'list_tickets'),
+      /** @param {string} guildId */
+      counts: (guildId) => connection((client) => tickets.counts(client, guildId), 'count_tickets'),
     },
   };
 }

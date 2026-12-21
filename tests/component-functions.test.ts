@@ -611,3 +611,41 @@ describe('grupos e categorias de cargos', () => {
     });
   });
 });
+
+describe('função open_ticket', () => {
+  /** Roda só a função de abrir ticket, com o serviço de tickets indicado. */
+  async function runOpenTicket(interaction: ReturnType<typeof makeInteraction>, openTicket?: ComponentFunctionDeps['openTicket']) {
+    await runComponentFunctions(interaction as never, [{ type: 'open_ticket', config: { ticketTypeId: 3 } }], { ...makeDeps(), openTicket });
+  }
+
+  it('abre o ticket para quem clicou e confirma em efêmero com o canal', async () => {
+    const member = makeMember([]);
+    const interaction = makeInteraction(makeGuild({ member }));
+    const openTicket = vi.fn(async (_input: { guild: unknown; member: unknown; typeId: number }) => ({ ok: true as const, channelId: TEXT_CHANNEL_ID }));
+
+    await runOpenTicket(interaction, openTicket);
+
+    expect(openTicket).toHaveBeenCalledWith({ guild: interaction.guild, member, typeId: 3 });
+    expect(followUpContents(interaction)).toEqual([`[sucess] Pronto! Seu ticket está em <#${TEXT_CHANNEL_ID}>.`]);
+    expect(vi.mocked(interaction.followUp).mock.calls[0]?.[0]).toMatchObject({ flags: MessageFlags.Ephemeral });
+  });
+
+  it('falha do serviço vira a mensagem da função com o emoji da falha', async () => {
+    const interaction = makeInteraction(makeGuild({ member: makeMember([]) }));
+    const openTicket = vi.fn(async () => ({ ok: false as const, emojiName: 'warning', message: 'Este servidor chegou ao limite de tickets abertos. Peça para a equipe fechar alguns.' }));
+
+    await runOpenTicket(interaction, openTicket);
+
+    expect(followUpContents(interaction)).toEqual([
+      '[warning] Este servidor chegou ao limite de tickets abertos. Peça para a equipe fechar alguns.',
+    ]);
+  });
+
+  it('sem serviço de tickets no contexto, falha com a mensagem genérica', async () => {
+    const interaction = makeInteraction(makeGuild({ member: makeMember([]) }));
+
+    await runOpenTicket(interaction, undefined);
+
+    expect(followUpContents(interaction)).toEqual(['[error] Não consegui executar esta ação. Tente de novo daqui a pouco.']);
+  });
+});

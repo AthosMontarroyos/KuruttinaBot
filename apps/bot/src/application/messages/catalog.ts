@@ -273,6 +273,45 @@ const entries = {
   ),
   'emojiinfo.unavailable': plain('{emoji.ops} Não consegui consultar este emoji agora. Tente de novo daqui a pouco.', emojisOf('ops')),
   'emojiinfo.not_available': plain('{emoji.ops} Não consigo consultar emojis agora. Tente de novo daqui a pouco.', emojisOf('ops')),
+
+  // Comandos de ticket (`/abrir-ticket`, `/ticket` e os `k!` correspondentes). Menções e canais são `raw`: são
+  // formatos fixos gerados pelo bot (`<@id>` e `<#id>`).
+  'ticket.opened': plain(
+    '{emoji.sucess} Pronto! Seu ticket está em {channel}.',
+    emojisOf('sucess'),
+    [{ name: 'channel', maxLength: 30, format: 'raw' }],
+  ),
+  'ticket.opened_for': plain(
+    '{emoji.sucess} Pronto. O ticket de {member} está em {channel}.',
+    emojisOf('sucess'),
+    [
+      { name: 'member', maxLength: 30, format: 'raw' },
+      { name: 'channel', maxLength: 30, format: 'raw' },
+    ],
+  ),
+  'ticket.guild_only': plain('{emoji.channelbrowser} Este comando só funciona em um servidor.', emojisOf('ChannelBrowser')),
+  'ticket.type_missing': plain('{emoji.question} Diga qual tipo de ticket abrir. Use o nome que aparece na lista.', emojisOf('question')),
+  'ticket.type_unknown': plain('{emoji.search} Não encontrei esse tipo de ticket. Use o nome que aparece na lista.', emojisOf('search')),
+  'ticket.not_staff': plain('{emoji.lock} Só a equipe deste tipo de ticket pode abrir ticket para outra pessoa.', emojisOf('lock')),
+  'ticket.member_missing': plain('{emoji.search} Não encontrei esse membro neste servidor.', emojisOf('search')),
+  'ticket.missing_member': plain('{emoji.question} Diga quem é o membro. Mencione alguém ou digite o ID!', emojisOf('question')),
+  'ticket.not_ticket': plain('{emoji.book} Use este comando dentro de um ticket.', emojisOf('book')),
+  'ticket.opener_protected': plain('{emoji.warning} Não dá para remover quem abriu o ticket.', emojisOf('warning')),
+  'ticket.closed': plain('{emoji.sucess} Pronto. Ticket fechado.', emojisOf('sucess')),
+  'ticket.reason_too_long': plain('{emoji.warning} O motivo pode ter no máximo **300** caracteres.', emojisOf('warning')),
+  'ticket.member_added': plain(
+    '{emoji.sucess} Pronto. {member} foi adicionado a este ticket.',
+    emojisOf('sucess'),
+    [{ name: 'member', maxLength: 30, format: 'raw' }],
+  ),
+  'ticket.member_removed': plain(
+    '{emoji.sucess} Pronto. {member} foi removido deste ticket.',
+    emojisOf('sucess'),
+    [{ name: 'member', maxLength: 30, format: 'raw' }],
+  ),
+  'ticket.missing_name': plain('{emoji.question} Diga o novo nome do ticket.', emojisOf('question')),
+  'ticket.renamed': plain('{emoji.sucess} Pronto. Renomeei o ticket.', emojisOf('sucess')),
+  'ticket.failed': plain('{emoji.ops} Não consegui fazer isso agora. Tente de novo daqui a pouco.', emojisOf('ops')),
 } satisfies Record<string, MessageCatalogEntry>;
 
 export const MESSAGE_CATALOG: Readonly<Record<MessageKey, MessageCatalogEntry>> = Object.freeze(entries);

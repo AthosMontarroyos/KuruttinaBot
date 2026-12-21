@@ -1,7 +1,7 @@
 import type { EmbedLevel } from '#bot/application/messages/embedColors.js';
 
 /** Categorias de log. O site agrupa a configuração por elas. */
-export const LOG_CATEGORIES = ['members', 'moderation', 'messages', 'voice', 'channels', 'roles', 'server'] as const;
+export const LOG_CATEGORIES = ['members', 'moderation', 'messages', 'voice', 'channels', 'roles', 'server', 'tickets'] as const;
 export type LogCategory = typeof LOG_CATEGORIES[number];
 
 export interface LogFieldDefinition {
@@ -35,6 +35,9 @@ const channel = { name: 'Canal', value: '{channel}', inline: true } as const;
 const replyTo = { name: 'Em resposta a', value: '{replyTo}' } as const;
 const reason = { name: 'Motivo', emoji: 'Note', value: '{reason}' } as const;
 const changes = { name: 'Alterações', value: '{changes}' } as const;
+const ticketType = { name: 'Tipo', value: '{type}', inline: true } as const;
+const ticketNumber = { name: 'Número', value: '{number}', inline: true } as const;
+const ticketOpener = { name: 'Aberto por', value: '{opener}', inline: true } as const;
 
 /**
  * Todos os eventos de log, na ordem do catálogo aprovado. A chave é a mesma gravada em
@@ -142,6 +145,16 @@ export const LOG_EVENTS = {
   'server.template_create': { category: 'server', level: 'warning', emojis: ['guild', 'add'], title: 'Modelo do servidor criado', phrase: 'O modelo do servidor **{name}** foi criado.', fields: [{ name: 'Link', value: '{link}' }, { name: 'Descrição', value: '{description}' }, { name: 'Criado por', value: '{creator}', inline: true }] },
   'server.template_update': { category: 'server', level: 'warning', emojis: ['guild', 'settings'], title: 'Modelo do servidor atualizado', phrase: 'O modelo do servidor **{name}** foi atualizado.', fields: [{ name: 'Mudanças', value: '{changes}', long: true }, { name: 'Link', value: '{link}' }] },
   'server.template_delete': { category: 'server', level: 'warning', emojis: ['guild', 'trash'], title: 'Modelo do servidor apagado', phrase: 'O modelo do servidor **{name}** foi apagado.', fields: [{ name: 'Link', value: '{link}' }] },
+
+  // Tickets
+  'ticket.open': { category: 'tickets', level: 'default', emojis: ['add', 'folder'], title: 'Ticket aberto', phrase: '{opener} abriu o ticket {ticket}.', fields: [ticketType, ticketNumber, ticketOpener] },
+  'ticket.claim': { category: 'tickets', level: 'default', emojis: ['moderation', 'StaffPing'], title: 'Ticket assumido', phrase: '{actor} assumiu o ticket {ticket}.', fields: [ticketType, ticketOpener] },
+  'ticket.close': { category: 'tickets', level: 'warning', emojis: ['lock', 'sucess'], title: 'Ticket fechado', phrase: '{actor} fechou o ticket {ticket}.', fields: [ticketType, ticketOpener, { name: 'Assumido por', value: '{claimer}', inline: true }, { name: 'Duração', value: '{duration}', inline: true }, reason] },
+  'ticket.reopen': { category: 'tickets', level: 'default', emojis: ['settings', 'unlock'], title: 'Ticket reaberto', phrase: '{actor} reabriu o ticket {ticket}.', fields: [ticketType, ticketOpener] },
+  'ticket.delete': { category: 'tickets', level: 'danger', emojis: ['cleaning', 'trash'], title: 'Ticket apagado', phrase: '{actor} apagou o ticket **{name}**.', fields: [ticketType, ticketOpener] },
+  'ticket.member_add': { category: 'tickets', level: 'default', emojis: ['add', 'ID'], title: 'Membro adicionado ao ticket', phrase: '{actor} adicionou {member} ao ticket {ticket}.', fields: [member] },
+  'ticket.member_remove': { category: 'tickets', level: 'default', emojis: ['error', 'ID'], title: 'Membro removido do ticket', phrase: '{actor} removeu {member} do ticket {ticket}.', fields: [member] },
+  'ticket.rename': { category: 'tickets', level: 'default', emojis: ['label', 'settings'], title: 'Ticket renomeado', phrase: '{actor} renomeou o ticket {ticket}.', fields: [{ name: 'Antes', value: '{before}', inline: true }, { name: 'Depois', value: '{after}', inline: true }] },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventKey = keyof typeof LOG_EVENTS;

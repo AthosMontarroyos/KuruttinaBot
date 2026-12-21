@@ -98,15 +98,20 @@ function groupByFolder(folders: FolderSummary[], items: TemplateSummary[]): Temp
   return [...groups.values(), noFolder];
 }
 
-function TemplatesView({ guildId }: { guildId: string }) {
+/**
+ * Lista e editor de modelos de Mensagens. Com `editName`, a tela é só o editor desse modelo (sem lista nem criar):
+ * é como a aba Painel de Tickets edita um painel, com o mesmo editor. `onClose` substitui o Cancelar dessa tela.
+ */
+function TemplatesView({ guildId, editName, onClose }: { guildId: string; editName?: string; onClose?: () => void }) {
+  const listless = editName !== undefined;
   const [items, setItems] = useState<TemplateSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!listless);
   const [loadingMore, setLoadingMore] = useState(false);
   // `unauthenticated` é sessão expirada (ex.: o servidor foi reiniciado); qualquer outra falha é `unavailable`.
   const [listError, setListError] = useState<false | 'unauthenticated' | 'unavailable'>(false);
   const [folders, setFolders] = useState<FolderSummary[]>([]);
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<View>(listless ? { kind: 'edit', name: editName } : { kind: 'list' });
   const [form, setForm] = useState<FormState>(emptyForm());
   const [savedBaseline, setSavedBaseline] = useState<{ name: string; contentJson: string } | null>(null);
   const [saveConfirmed, setSaveConfirmed] = useState(false);
@@ -150,9 +155,10 @@ function TemplatesView({ guildId }: { guildId: string }) {
   }, [guildId]);
 
   useEffect(() => {
+    if (listless) return;
     void loadFirstPage();
     void loadFolders();
-  }, [loadFirstPage, loadFolders]);
+  }, [loadFirstPage, loadFolders, listless]);
 
   useEffect(() => {
     if (view.kind === 'create') nameInputRef.current?.focus();
@@ -210,6 +216,11 @@ function TemplatesView({ guildId }: { guildId: string }) {
     }
   }, [guildId]);
 
+  // Modo só-editor: abre o modelo ao montar. Quem quer outro modelo remonta a tela com outra `key`.
+  useEffect(() => {
+    if (editName !== undefined) void openEdit(editName);
+  }, [editName, openEdit]);
+
   const openDetail = useCallback(async (name: string) => {
     setView({ kind: 'detail', name });
     setShowJson(false);
@@ -221,12 +232,16 @@ function TemplatesView({ guildId }: { guildId: string }) {
   }, [guildId]);
 
   const closeForm = useCallback(() => {
+    if (onClose) {
+      onClose();
+      return;
+    }
     setView({ kind: 'list' });
     setForm(emptyForm());
     setSavedBaseline(null);
     setSaveConfirmed(false);
     createButtonRef.current?.focus();
-  }, []);
+  }, [onClose]);
 
   const closeDetail = useCallback(() => {
     setView({ kind: 'list' });
@@ -420,15 +435,17 @@ function TemplatesView({ guildId }: { guildId: string }) {
   return (
     <>
       {editorNotice ? <FloatingNotice key={editorNotice} motionClass={noticeMotion} action={noticeAction}>{editorNotice}</FloatingNotice> : null}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className="text-[22px] font-semibold">Templates de mensagem</h2>
-        <div className="flex items-center gap-2">
-          <button className={iconButton} type="button" aria-label="Nova pasta" title="Nova pasta" onClick={openFolderForm}>
-            <FolderPlusIcon className="size-5" />
-          </button>
-          <button ref={createButtonRef} className={primaryButton} type="button" onClick={openCreate}>Criar modelo</button>
+      {listless ? null : (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <h2 className="text-[22px] font-semibold">Templates de mensagem</h2>
+          <div className="flex items-center gap-2">
+            <button className={iconButton} type="button" aria-label="Nova pasta" title="Nova pasta" onClick={openFolderForm}>
+              <FolderPlusIcon className="size-5" />
+            </button>
+            <button ref={createButtonRef} className={primaryButton} type="button" onClick={openCreate}>Criar modelo</button>
+          </div>
         </div>
-      </div>
+      )}
 
       {showFolderForm ? (
         <NameForm

@@ -11,7 +11,7 @@ import type { CommandContext, CommandReply } from '#bot/command-system/types.js'
 import { log } from '#bot/infrastructure/logging/logger.js';
 import { actionValuesFor } from './actionValues.js';
 import { toCommandReply } from './toCommandReply.js';
-import { runComponentFunctions } from './componentFunctions.js';
+import { runComponentFunctions, type ComponentFunctionDeps } from './componentFunctions.js';
 
 /**
  * Porta mínima para o roteador de componentes: resolve a ação de um
@@ -26,6 +26,8 @@ export interface ComponentActionPort {
   getTemplate(guildId: string, name: string): Promise<{ content: MessageTemplate } | null>;
   /** Grupos de cargos do servidor (para as funções de grupo e de categoria de cargos). */
   getRoleGroups(guildId: string): Promise<readonly { id: number; categoryId: number | null; roleIds: readonly string[] }[]>;
+  /** Abre ticket para a função `open_ticket`; ausente, a função falha com a mensagem genérica. */
+  openTicket?: ComponentFunctionDeps['openTicket'];
   getButtonConfig(
     guildId: string,
     id: number,
@@ -161,7 +163,7 @@ async function process(
       return;
     }
     if (config.functions.length === 0) return;
-    await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
+    await runComponentFunctions(interaction, config.functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, openTicket: port.openTicket, emoji });
     return;
   }
 
@@ -208,7 +210,7 @@ async function runSelect(
   }
 
   const functions = chosenOptions.flatMap((option) => option.functions);
-  await runComponentFunctions(interaction, functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, emoji });
+  await runComponentFunctions(interaction, functions, { getTemplate: port.getTemplate, getRoleGroups: port.getRoleGroups, openTicket: port.openTicket, emoji });
 
   const changesMessage = functions.some((fn) => fn.type === 'edit_message' || fn.type === 'delete_message');
   if (config.keepSelection === false && !changesMessage) await restoreSelection(interaction);

@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ACTION_VARIABLES } from '@kuruttina/message-templates/variables';
+import { ACTION_VARIABLES, type ActionVariable } from '@kuruttina/message-templates/variables';
 
-/** Lista das variáveis de ação (as mesmas que o bot preenche); clicar copia `{chave}`. */
-function TemplateGuide() {
+/** Lista das variáveis aceitas (padrão: as de ação, as mesmas que o bot preenche); clicar copia `{chave}`. */
+function TemplateGuide({ variables = ACTION_VARIABLES }: { variables?: readonly ActionVariable[] }) {
   const [copied, setCopied] = useState<string | null>(null);
 
   const copy = (name: string) => {
@@ -20,7 +20,7 @@ function TemplateGuide() {
 
   return (
     <ul className="flex flex-col gap-1 text-sm">
-      {ACTION_VARIABLES.map((variable) => (
+      {variables.map((variable) => (
         <li key={variable.name}>
           <button type="button" className="flex w-full flex-wrap items-baseline gap-x-3 rounded-[8px] px-2 py-1.5 text-left hover:bg-border" onClick={() => copy(variable.name)}>
             <code className="font-mono text-[13px]">{`{${variable.name}}`}</code>

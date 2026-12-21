@@ -745,7 +745,7 @@ describe('emoji command deployment scopes', () => {
 
     const globalNames = discord.deployGlobalCommands.mock.calls[0]?.[2].map(({ name }: { name: string }) => name);
     const guildNames = discord.deployGuildCommands.mock.calls[0]?.[3].map(({ name }: { name: string }) => name);
-    expect(globalNames).toEqual(['ban', 'clear', 'emoji', 'kick', 'timeout', 'unban', 'untimeout', 'help', 'ping']);
+    expect(globalNames).toEqual(['ban', 'clear', 'emoji', 'kick', 'ticket', 'timeout', 'unban', 'untimeout', 'abrir-ticket', 'help', 'ping']);
     expect(guildNames).toEqual(['dev']);
     expect(discord.deployGuildCommands).toHaveBeenCalledExactlyOnceWith('fake-token', CREATOR, DEV_GUILD, expect.any(Array), { correlationId: 'test' });
     expect(globalNames).not.toContain('dev');

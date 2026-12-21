@@ -61,12 +61,6 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || (base.port && base.port !== '443')) throw new Error('ASSETS_BASE_URL deve ser uma URL HTTPS pública sem credenciais ou parâmetros.');
   // Only relative object keys are persisted; the browser loads media directly from R2.
   const avatarPath = 'icons/Icons/1.jpg';
-  // Capa da Home: recorte transparente de uma garota em preto e branco, usado nos dois temas.
-  const homeCoverPath = 'dashboard/LaddingPage/KuruttinaCard.webp';
-  // Lua da Home: foto recortada (NASA), mesma nos dois temas; o CSS só ajusta brilho e contraste.
-  const homeMoonPath = 'dashboard/LaddingPage/KuruttinaMoon.webp';
-  // Brilho da lua: a imagem do design (branco com alfa, com raios e estrias), desenhada por cima da lua; gradiente CSS não reproduz.
-  const homeMoonGlowPath = 'dashboard/LaddingPage/KuruttinaMoonGlow.webp';
   base.pathname = `${base.pathname.replace(/\/$/u, '')}/`;
   const siteUrl = readSiteUrl(env.SITE_URL ?? (env.APP_ENV === 'development' ? `http://localhost:${Number(rawPort)}` : undefined), env.APP_ENV === 'production');
   const oauth = readDiscordOAuth(env, siteUrl);
@@ -81,9 +75,6 @@ export function readSiteConfig(env: NodeJS.ProcessEnv) {
     siteUrl,
     assetsOrigin: base.origin,
     avatarUrl: new URL(avatarPath, base).href,
-    homeCoverUrl: new URL(homeCoverPath, base).href,
-    homeMoonUrl: new URL(homeMoonPath, base).href,
-    homeMoonGlowUrl: new URL(homeMoonGlowPath, base).href,
     devMock,
     oauth,
     ...readSessionStore(env),

@@ -19,9 +19,6 @@ describe('site configuration', () => {
     expect(readSiteConfig(environment)).toEqual({
       target: 'development', devMock: true, sessionStore: 'memory',
       port: 3666, host: '127.0.0.1', siteUrl: 'http://localhost:3666', assetsOrigin: 'https://assets.example.com', avatarUrl: 'https://assets.example.com/icons/Icons/1.jpg',
-      homeCoverUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp',
-      homeMoonUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp',
-      homeMoonGlowUrl: 'https://assets.example.com/dashboard/LaddingPage/KuruttinaMoonGlow.webp',
       database: {
         host: 'db.internal', port: 5432, user: 'kuruttina_site', database: 'kuruttina',
         ssl: { rejectUnauthorized: true },
@@ -371,13 +368,6 @@ describe('public Home HTTP boundary', () => {
     const html = await (await fetch(origin)).text();
     expect(html).toContain('<meta name="kuruttina-avatar" content="https://assets.example.com/icons/Icons/1.jpg">');
     expect(html).toContain('<meta name="kuruttina-app-icon" content="https://assets.example.com/icons/Icons/1.jpg">');
-    expect(html).toContain('<meta name="kuruttina-home-cover" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaCard.webp">');
-    expect(html).not.toContain('kuruttina-home-cover-dark');
-    expect(html).not.toContain('{{HOME_COVER_URL}}');
-    expect(html).not.toContain('{{HOME_MOON_URL}}');
-    expect(html).toContain('<meta name="kuruttina-home-moon" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaMoon.webp">');
-    expect(html).not.toContain('{{HOME_MOON_GLOW_URL}}');
-    expect(html).toContain('<meta name="kuruttina-home-moon-glow" content="https://assets.example.com/dashboard/LaddingPage/KuruttinaMoonGlow.webp">');
   });
   it('loads the theme before the first paint from a same-origin file, because the CSP blocks inline scripts', async () => {
     const response = await fetch(origin);

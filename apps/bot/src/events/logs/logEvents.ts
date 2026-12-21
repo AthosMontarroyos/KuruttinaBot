@@ -282,7 +282,7 @@ export function registerLogEvents(client: Client, resolver: LogResolver, config:
   on(Events.GuildMemberRemove, (member: GuildMember | PartialGuildMember) => {
     unwatchTimeout(member.guild.id, member.id);
     const app = member.user.bot;
-    const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map(roleLabel).join(', ');
+    const roles = [...member.roles.cache.values()].filter((role) => role.id !== member.guild.id).map((role) => text(role.name)).join(', ');
     submit(base(app ? 'app.remove' : 'member.leave', member.guild.id, {
       subjectId: member.id,
       ...(app ? {} : { actor: user(member.id) }),

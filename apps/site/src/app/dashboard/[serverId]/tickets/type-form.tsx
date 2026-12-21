@@ -26,6 +26,7 @@ import { SegmentedControl } from '../../../../components/SegmentedControl';
 import { SwitchField } from '../../../../components/Switch';
 import { CloseIcon } from '../../../../components/icons';
 import type { Role } from '../../../../lib/guild-api';
+import { useFreshRoles } from '../../../../lib/fresh-roles';
 import { card, compactOutlineButton, field, outlineButton, SaveButton } from '../../ui';
 import { createTicketType, updateTicketType, type TicketFailure, type TicketMessageKind, type TicketTypeInput, type TicketTypeRecord } from './tickets-api';
 import { describeTypeError, describeTypeIssue, type TypeFormField } from './type-issues';
@@ -178,6 +179,8 @@ function TypeForm({ guildId, type, onSaved, onCancel, onReload }: TypeFormProps)
   useEffect(() => {
     void listAssignableRoles(guildId).then((result) => { if (result.ok) setRoles(result.items); });
   }, [guildId]);
+
+  useFreshRoles(guildId, form.staffRoleIds, roles === null ? null : new Set(roles.map((role) => role.id)), (fresh) => setRoles(fresh.filter((role) => !role.managed)));
 
   const preview = useMemo(() => previewSample(form.name), [form.name]);
   const update = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));

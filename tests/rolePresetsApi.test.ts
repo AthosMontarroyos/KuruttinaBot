@@ -26,7 +26,7 @@ describe('role presets API', () => {
   let origin = '';
   let authorization: { status: 'unauthenticated' } | { status: 'forbidden' } | { status: 'ok'; discordId: string } = { status: 'ok', discordId: actorId };
   const database = { rolePresetImports: { create: vi.fn(), get: vi.fn(), listRecent: vi.fn() } };
-  const discord = { listRoles: vi.fn(), listReusableRoles: vi.fn(), canManageRoles: vi.fn() };
+  const discord = { listRoles: vi.fn(), listReusableRoles: vi.fn(), canManageRoles: vi.fn(), forgetRoles: vi.fn() };
 
   function send(method: string, path: string, body?: unknown, headers: Record<string, string> = { Origin: siteUrl }) {
     return fetch(`${origin}${path}`, {
@@ -220,6 +220,8 @@ describe('role presets API', () => {
     database.rolePresetImports.get.mockResolvedValueOnce(entry);
     expect((await send('GET', `${rolesUrl}/12`)).status).toBe(200);
     expect(database.rolePresetImports.get).toHaveBeenCalledWith(guildId, 12);
+    // Pedido encerrado: a lista de cargos guardada deixa de valer, senão os cargos novos aparecem como removidos.
+    expect(discord.forgetRoles).toHaveBeenCalledWith(guildId, 0);
     database.rolePresetImports.get.mockResolvedValueOnce(null);
     expect((await send('GET', `${rolesUrl}/99`)).status).toBe(404);
     expect((await send('GET', `${rolesUrl}/abc`)).status).toBe(404);

@@ -8,6 +8,7 @@ import { SwitchField } from '../../../../components/Switch';
 import { RoleMark } from '../../../../components/selectors/RoleMark';
 import { RoleMultiPicker } from '../../../../components/selectors/RoleMultiPicker';
 import { listRoles, type Role } from '../../../../lib/guild-api';
+import { useFreshRoles } from '../../../../lib/fresh-roles';
 import { errorText, serverUnavailable, sessionExpired } from '../../../../lib/error-messages';
 import { card, Message, outlineButton, primaryButton, SaveButton, StatusSkeleton } from '../../ui';
 import { listAutoRoles, saveAutoRole, type AutoRole, type AutoRoleErrorCode, type AutoRoleTarget } from './auto-role-api';
@@ -114,6 +115,9 @@ function AutoRoleView({ guildId }: { guildId: string }) {
     void listRoles(guildId).then((result) => { if (!cancelled) setRoles(result.ok ? result.items : []); });
     return () => { cancelled = true; };
   }, [guildId]);
+
+  const shownRoleIds = data ? Object.values(data).flatMap((tab) => tab.draft.roleIds) : [];
+  useFreshRoles(guildId, shownRoleIds, roles === null ? null : new Set(roles.map((role) => role.id)), setRoles);
 
   function patchTab(target: AutoRoleTarget, patch: Partial<TabData>) {
     setData((current) => (current ? { ...current, [target]: { ...current[target], ...patch } } : current));

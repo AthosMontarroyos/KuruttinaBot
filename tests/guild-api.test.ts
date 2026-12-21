@@ -388,3 +388,26 @@ describe('guild lists client', () => {
     expect(await listRoles(guildId)).toEqual({ ok: false, error: 'unavailable' });
   });
 });
+
+describe('cargo recém-criado', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { vi.useFakeTimers(); fetchMock = vi.fn(async () => jsonResponse(200, discordRoles)); vi.stubGlobal('fetch', fetchMock); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('reads the role list again once it is forgotten, but not right after a read unless asked', async () => {
+    const bot = createDiscordBot(readSiteConfig(environment));
+    await bot.listRoles(guildId);
+    bot.forgetRoles(guildId);
+    await bot.listRoles(guildId);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(3_000);
+    bot.forgetRoles(guildId);
+    await bot.listRoles(guildId);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    bot.forgetRoles(guildId, 0);
+    await bot.listRoles(guildId);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

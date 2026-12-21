@@ -39,6 +39,8 @@ const deniedCacheMs = 60_000;
 const minRetryMs = 1_000;
 const maxCachedPaths = 300;
 const maxItems = 500;
+/** Idade mínima de uma lista de cargos para ser lida de novo a pedido do painel: segura rajadas no Discord. */
+const freshRolesMinAgeMs = 2_000;
 
 /**
  * Permissões que um cargo entregue automaticamente nunca pode ter: quem entra ficaria com poder de administração ou
@@ -274,7 +276,18 @@ export function createDiscordBot(config: SiteConfig) {
     return { ok: true, allowed: (granted & bits) !== 0n };
   }
 
+  /**
+   * Esquece a lista de cargos guardada, para a próxima leitura ir ao Discord. Serve quando um cargo acabou de ser criado.
+   * Lista lida há menos de `minAgeMs` continua valendo.
+   */
+  function forgetRoles(guildId: string, minAgeMs = freshRolesMinAgeMs): void {
+    const path = `/guilds/${guildId}/roles`;
+    const cached = cache.get(path);
+    if (cached && !('denied' in cached) && Date.now() - (cached.expires - cacheMs) >= minAgeMs) cache.delete(path);
+  }
+
   return {
+    forgetRoles,
     /** Quem pode criar e editar cargos no servidor. */
     canManageRoles: (guildId: string, userId: string) => memberHasPermission(guildId, userId, manageRolesBits),
     /** Quem pode administrar o servidor no painel: a mesma regra do login (Administrador ou Gerenciar servidor). */

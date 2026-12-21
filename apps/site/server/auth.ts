@@ -107,7 +107,8 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     if (!loaded) dropped.add(key);
     return store.remove(key, sessions).catch(() => {});
   };
-  const pending = new Map<string, { verifier: string; expires: number }>();
+  // `replaces`: hash da sessão aberta quando o login começou ("Atualizar lista"); sai quando a nova abre.
+  const pending = new Map<string, { verifier: string; expires: number; replaces?: string }>();
   const { session: sessionCookie, oauth: oauthCookie } = cookieNames(config.siteUrl);
   const cookieAttributes = (maxAge: number, sameSite: 'Strict' | 'Lax'): string => `HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${maxAge}${config.siteUrl.startsWith('https:') ? '; Secure' : ''}`;
 
@@ -270,13 +271,19 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
     }
   }
 
-  function startLogin(res: ServerResponse): void {
+  // `?atualizar=1` (botão "Atualizar lista" do painel) relê os servidores: `prompt=none` dispensa a tela de
+  // autorização para quem já autorizou o app. O cookie da sessão é Strict e não volta no callback, que vem do
+  // Discord; por isso a sessão atual é anotada aqui e encerrada só quando a nova abrir.
+  function startLogin(req: IncomingMessage, res: ServerResponse, search: string): void {
     if (!config.oauth) { res.writeHead(302, { Location: '/login?erro=indisponivel' }).end(); return; }
     prune();
     if (pending.size >= maxPending) pending.delete(pending.keys().next().value as string);
     const state = randomToken();
     const verifier = randomToken();
-    pending.set(hashToken(state), { verifier, expires: Date.now() + oauthTtlSeconds * 1000 });
+    const refresh = new URLSearchParams(search).get('atualizar') === '1';
+    const currentKey = hashToken(readCookie(req.headers.cookie, sessionCookie));
+    const replaces = sessions.has(currentKey) ? currentKey : undefined;
+    pending.set(hashToken(state), { verifier, expires: Date.now() + oauthTtlSeconds * 1000, ...(replaces ? { replaces } : {}) });
     const query = new URLSearchParams({
       client_id: config.oauth.clientId,
       response_type: 'code',
@@ -285,6 +292,7 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
       state,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
+      ...(refresh ? { prompt: 'none' } : {}),
     });
     res.writeHead(302, {
       Location: `https://discord.com/oauth2/authorize?${query}`,
@@ -324,6 +332,7 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
       const rawGuilds = (await discordRequest('/users/@me/guilds?with_counts=true', { headers })) as DiscordGuild[];
       const guilds = rawGuilds.filter(canManage).flatMap((guild) => { const item = toSessionGuild(guild); return item ? [item] : []; });
       // O access token não é guardado: a lista de servidores vale pela sessão e o login seguinte a renova.
+      if (entry.replaces && sessions.delete(entry.replaces)) await drop(entry.replaces);
       res.writeHead(302, {
         Location: '/dashboard',
         'Set-Cookie': [await openSession({ id: profile.id, label: name.slice(0, 64), avatarUrl: avatar ? `https://cdn.discordapp.com/avatars/${profile.id}/${avatar}.png?size=64` : null }, guilds), clearOauth],
@@ -367,7 +376,7 @@ export async function createAuth(config: SiteConfig, loadActiveDevId: () => Prom
 
   // Devolve true quando a rota é de autenticação e já foi respondida.
   const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string, search: string): boolean {
-    if (path === '/auth/discord' && (req.method === 'GET' || req.method === 'HEAD')) { startLogin(res); return true; }
+    if (path === '/auth/discord' && (req.method === 'GET' || req.method === 'HEAD')) { startLogin(req, res, search); return true; }
     if (path === '/auth/callback' && (req.method === 'GET' || req.method === 'HEAD')) { void finishLogin(req, res, new URLSearchParams(search)); return true; }
     if (!path.startsWith('/api/')) return false;
     if (path === '/api/session') {

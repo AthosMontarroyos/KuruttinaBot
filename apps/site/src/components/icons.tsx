@@ -43,6 +43,15 @@ function PlusIcon({ className = 'size-4' }: IconProps) {
   );
 }
 
+/** Seta circular de recarregar: relê uma lista (ex.: "Atualizar lista" dos servidores). */
+function RefreshIcon({ className = 'size-[18px]' }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" />
+    </StrokeIcon>
+  );
+}
+
 /** Arco que gira enquanto uma ação está em andamento; parado quando o usuário prefere menos movimento. */
 function SpinnerIcon({ className = 'size-4' }: IconProps) {
   return (
@@ -286,6 +295,7 @@ export {
   PanelIcon,
   PencilIcon,
   PlusIcon,
+  RefreshIcon,
   SearchIcon,
   ShieldIcon,
   SlidersIcon,

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Design system monocromático: todo token é cinza neutro (matiz e saturação zero). A única cor do sistema são os três estados funcionais (danger, success, warning), que existem para o usuário distinguir erro, sucesso e aviso. Na escala, o botão e o destaque têm a polaridade do tema: quase preto no claro, quase branco no escuro. */
+/* Design system: neutros (cinzas, matiz e saturação zero) mais um único destaque, a lavanda dos olhos da personagem do bot (matiz ~260°): `button`, `secondary` (hover), `accent`, `accent-fg` e `accent-soft`. Claro `#5c3e98`, escuro `#af9cde` (o mesmo tom clareado para o preto). As outras cores do sistema são os três estados funcionais (danger, success, warning). O texto sobre o destaque (`button-text`, `accent-text`) segue a polaridade do tema. */
 /* `static`: os tokens de gradiente dos tópicos só são lidos em estilo inline; sem isso o Tailwind os descarta do CSS. */
 @theme static {
   --font-sans: "Outfit", ui-sans-serif, sans-serif;
@@ -16,13 +16,13 @@
   --color-muted: #525252;
   --color-subtle: #5c5c5c;
   --color-control: #767676;
-  --color-button: #171717;
+  --color-button: #5c3e98;
   --color-button-text: #fafafa;
-  --color-secondary: #404040;
-  --color-accent: #171717;
+  --color-secondary: #6e50ab;
+  --color-accent: #5c3e98;
   --color-accent-text: #fafafa;
-  --color-accent-fg: #171717;
-  --color-accent-soft: rgb(23 23 23 / 0.08);
+  --color-accent-fg: #5c3e98;
+  --color-accent-soft: rgb(92 62 152 / 0.10);
   --color-danger: #b3261e;
   --color-success: #1f7a4f;
   --color-warning: #a35405;
@@ -80,13 +80,13 @@
     --color-muted: #a6a6a6;
     --color-subtle: #8a8a8a;
     --color-control: #6b6b6b;
-    --color-button: #ffffff;
+    --color-button: #af9cde;
     --color-button-text: #000000;
-    --color-secondary: #d4d4d4;
-    --color-accent: #ffffff;
+    --color-secondary: #9d85d6;
+    --color-accent: #af9cde;
     --color-accent-text: #000000;
-    --color-accent-fg: #ffffff;
-    --color-accent-soft: rgb(255 255 255 / 0.1);
+    --color-accent-fg: #af9cde;
+    --color-accent-soft: rgb(175 156 222 / 0.15);
     --color-danger: #ff6b61;
     --color-success: #5fcf9a;
     --color-warning: #f0a050;
@@ -133,13 +133,13 @@
   --color-muted: #a6a6a6;
   --color-subtle: #8a8a8a;
   --color-control: #6b6b6b;
-  --color-button: #ffffff;
+  --color-button: #af9cde;
   --color-button-text: #000000;
-  --color-secondary: #d4d4d4;
-  --color-accent: #ffffff;
+  --color-secondary: #9d85d6;
+  --color-accent: #af9cde;
   --color-accent-text: #000000;
-  --color-accent-fg: #ffffff;
-  --color-accent-soft: rgb(255 255 255 / 0.1);
+  --color-accent-fg: #af9cde;
+  --color-accent-soft: rgb(175 156 222 / 0.15);
   --color-danger: #ff6b61;
   --color-success: #5fcf9a;
   --color-warning: #f0a050;

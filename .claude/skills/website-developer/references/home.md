@@ -6,7 +6,7 @@ Implementação: React e Tailwind em `apps/site/src`, com bundle Vite e o servid
 
 ## Direção da superfície
 
-- Dois temas, claro e escuro, com os mesmos nomes de token (decisão de 03/11/2026, [tema do site](../../../../docs/decisions/site-theme.md)). Paleta monocromática (cinzas neutros, matiz e saturação zero), nos mesmos tokens de `globals.css`; só `danger`, `success` e `warning` têm cor. Valores e contraste: [tema do site](../../../../docs/decisions/site-theme.md) e Design System.
+- Dois temas, claro e escuro, com os mesmos nomes de token (decisão de 03/11/2026, [tema do site](../../../../docs/decisions/site-theme.md)). Paleta neutra (cinzas, matiz e saturação zero) com um único destaque, a lavanda dos olhos da personagem (claro `#5c3e98`, escuro `#af9cde`), nos mesmos tokens de `globals.css`; fora o destaque, só `danger`, `success` e `warning` têm cor. Valores e contraste: [tema do site](../../../../docs/decisions/site-theme.md) e Design System.
 - Outfit 400/500/600/700 e Fraunces (`opsz` 72–144, peso 300–500, `SOFT` 0–100), via Google Fonts. Título da Home em Fraunces peso 300, 80px a partir de 701px e 56px no celular.
 - Home provisória ultraminimalista desde 21/12/2026 (ver [cover-design.md](cover-design.md)): só o nome "Kuruttina" em Fraunces peso 300 e os botões "Adicionar ao Discord" e "Painel de controle", centralizados sobre o fundo liso do tema (`bg-background`), sem imagens do R2, sem animação e sem rodapé. A barra superior continua transparente sobre a Home (`overlay`).
 - O painel (`/dashboard`) cresce com a largura a partir de 1101px, como a barra superior.

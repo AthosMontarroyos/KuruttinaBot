@@ -25,3 +25,14 @@ Status: aprovado pelo responsável pelo projeto.
 
 - **Escuro em preto e branco puros.** Fundo `#000000`, texto e botão `#ffffff`, superfície `#0f0f0f`, borda `#262626`; a hierarquia vem dos cinzas intermediários (`muted` `#a6a6a6`, `subtle` `#8a8a8a`, `control` `#6b6b6b`). Foi pedido assim pelo responsável, em lugar de um escuro suavizado (`#1e1e1e`/`#d6d6d6`) que chegou a ser desenhado. Risco conhecido: o contraste máximo (21:1) pode cansar a vista; se isso voltar, o ajuste mais barato é `text` em `#e5e5e5` mantendo o fundo preto.
 - **Capa editorial** substitui a mangá/zine e a tentativa com raios: veja `cover-design.md` na skill do site. Token novo `--color-halo` (contorno da arte no escuro).
+
+## Destaque lavanda (dezembro de 2026)
+
+Status: aprovado pelo responsável pelo projeto em 21 de dezembro de 2026. Revê a paleta monocromática: o site passa a ter **uma** cor de marca, além dos estados.
+
+- **Motivo.** O monocromático, segundo o responsável, tirava a vontade de usar o site. A cor vem do que é fixo na identidade: os olhos da personagem do bot, uma lavanda acinzentada de matiz em torno de 260° (medida nas artes de referência; a roupa e os acessórios mudam de arte para arte, os olhos não).
+- **Valores.** Claro `#5c3e98`, escuro `#af9cde` (o mesmo tom clareado para o preto). Hover (`secondary`): `#6e50ab` no claro e `#9d85d6` no escuro. `accent-soft`: o destaque a 10% (claro) e 15% (escuro). Texto sobre o destaque (`button-text`, `accent-text`) segue a polaridade do tema. Contraste: 7,7:1 e 8,6:1 com o texto do botão, 5,9:1 e 6,8:1 no hover, e acima de 7:1 como texto sobre fundo e cartão.
+- **Tokens que mudam:** `button`, `secondary`, `accent`, `accent-fg`, `accent-soft` (e o pulso `save-attention`, que lê `accent`). Nenhum componente muda: todos leem tokens. Fundo, superfície, borda, texto, terminal e gradientes de tópico continuam cinzas, e o escuro continua com fundo `#000000`.
+- **Uso.** Ação principal, link, item ativo, foco e marca. Não colore texto corrido nem comunica estado: erro, sucesso e aviso seguem `danger`, `success` e `warning`.
+- **Fora da regra.** A arte da capa e as cores do Discord no preview de mensagens. A chuva de caracteres de Comandos, que lê `accent`, passa a ser lavanda.
+- **Alternativas descartadas:** um roxo saturado (`#6d28d9`) por destoar do olho da personagem; o azul do cardigã e o vermelho dos óculos por variarem conforme a arte (o vermelho ainda colidiria com `danger`).

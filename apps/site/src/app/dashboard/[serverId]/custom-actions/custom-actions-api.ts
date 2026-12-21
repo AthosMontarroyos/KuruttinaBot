@@ -5,7 +5,8 @@ import { apiRequest, type ApiMethod } from '../../../../lib/api-request.js';
  */
 export type CustomActionKind = 'buttons' | 'selects';
 
-export type CustomAction = { id: number; name: string; version: number; createdAt: string; updatedAt: string };
+/** `pending`: alguma função do Component ainda precisa ser configurada (veio de outro servidor). */
+export type CustomAction = { id: number; name: string; version: number; createdAt: string; updatedAt: string; pending?: boolean };
 
 export type CustomFunction = { type: string; config: Record<string, unknown> };
 

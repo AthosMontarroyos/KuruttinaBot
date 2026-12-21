@@ -119,4 +119,33 @@ describe('custom actions: grupos e categorias de cargos referenciados', () => {
     const bad = await put(menu, options(77));
     expect([ok.status, bad.status]).toEqual([200, 422]);
   });
+  it('guarda a função pendente só com o que já vale e sem consultar o servidor pelo que falta', async () => {
+    const response = await put(button, buttonBody(
+      { type: 'add_role_group', config: { pending: true } },
+      { type: 'add_roles', config: { roleIds: [], pending: true } },
+      { type: 'send_message', config: { template: 'boas-vindas', pending: true } },
+    ));
+    expect(response.status).toBe(200);
+    expect(database.customActionsConfig.saveButton).toHaveBeenCalledWith(expect.objectContaining({
+      functions: [
+        { type: 'add_role_group', config: { pending: true } },
+        { type: 'add_roles', config: { pending: true } },
+        { type: 'send_message', config: { template: 'boas-vindas', ephemeral: false } },
+      ],
+    }));
+    expect(discord.listRoles).not.toHaveBeenCalled();
+  });
+
+  it('segue recusando função incompleta sem a marca de pendente', async () => {
+    const response = await put(button, buttonBody({ type: 'add_roles', config: {} }));
+    expect(response.status).toBe(422);
+    expect(database.customActionsConfig.saveButton).not.toHaveBeenCalled();
+  });
+
+  it('confere o que a função pendente já tem: grupo que não existe continua sendo recusado', async () => {
+    const response = await put(menu, { expectedVersion: 1, keepSelection: false, options: [
+      { key: 'k1abc234', label: 'Vermelho', functions: [{ type: 'add_role_group', config: { groupId: 77, pending: true } }] },
+    ] });
+    expect(response.status).toBe(422);
+  });
 });

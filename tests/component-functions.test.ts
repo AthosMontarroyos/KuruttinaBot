@@ -140,6 +140,33 @@ describe('runComponentFunctions', () => {
     );
   });
 
+  const NOT_CONFIGURED = '[settings] Esta ação ainda não foi configurada. Peça a quem administra o servidor para terminar a configuração.';
+
+  it('tells only the user who clicked that a Component with no functions is not configured', async () => {
+    const interaction = makeInteraction(makeGuild({}));
+
+    await run(interaction, []);
+
+    expect(interaction.deferUpdate).toHaveBeenCalledOnce();
+    expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ content: NOT_CONFIGURED, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }),
+    );
+  });
+
+  it('runs nothing when any function is pending, even the complete ones before it', async () => {
+    const member = makeMember([]);
+    const interaction = makeInteraction(makeGuild({ member }));
+
+    await run(interaction, [
+      { type: 'send_message', config: { template: 'ok', ephemeral: false } },
+      { type: 'toggle_roles', config: { pending: true } },
+    ]);
+
+    expect(followUpContents(interaction)).toEqual([NOT_CONFIGURED]);
+    expect(member.roles.add).not.toHaveBeenCalled();
+    expect(member.roles.remove).not.toHaveBeenCalled();
+  });
+
   it('does not defer again when the interaction is already acknowledged', async () => {
     const interaction = makeInteraction(makeGuild({}), { deferred: true });
 

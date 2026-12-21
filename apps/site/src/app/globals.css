@@ -62,10 +62,6 @@
   color-scheme: light;
   /* Os SVGs de /icons trazem cor fixa clara: no claro são escurecidos, no escuro ficam como estão. */
   --icon-filter: brightness(0.4);
-  --home-moon-filter: brightness(0.34) contrast(1.15);
-  --home-moon-glow-filter: brightness(0) opacity(0.5);
-  --home-art-filter: none;
-  --home-art-filter-small: none;
   scrollbar-color: var(--color-muted) var(--color-background);
 }
 
@@ -120,10 +116,6 @@
     --color-veil: #121212;
     --color-title: #d6d6d6;
     --color-title-shine: #ffffff;
-    --home-moon-filter: brightness(0.9) contrast(1.06);
-    --home-moon-glow-filter: opacity(0.6);
-    --home-art-filter: url(#home-highlight);
-    --home-art-filter-small: url(#home-highlight-small);
   }
 }
 
@@ -177,10 +169,6 @@
   --color-veil: #121212;
   --color-title: #d6d6d6;
   --color-title-shine: #ffffff;
-  --home-moon-filter: brightness(0.9) contrast(1.06);
-  --home-moon-glow-filter: opacity(0.6);
-  --home-art-filter: url(#home-highlight);
-  --home-art-filter-small: url(#home-highlight-small);
 }
 
 button img[src^="/icons/"],
@@ -362,137 +350,6 @@ a.icon-link img[src^="/icons/"] {
   }
 }
 
-/* Home: a guardiã diante da lua, sobre fundo liso (`bg-background`, sem névoa, estrelas nem meteoros). O claro e o escuro usam as mesmas camadas; só os tokens (e `--home-*`) trocam de valor. Só a entrada se mexe, com `no-preference`; quem prefere menos movimento vê a cena parada. */
-.home-stage {
-  --home-moon-k: 1.42;
-  --home-moon-dy: -0.145;
-  --p: min(88vw, clamp(300px, 46dvh, 560px));
-}
-
-@media (min-width: 1101px) {
-  .home-stage {
-    container-type: size;
-    /* Uma unidade do desenho (1440 × 900): a cena escala sem distorcer. */
-    --s: min(calc(100cqh / 900), calc(100cqw / 1440));
-    --home-moon-k: 1.316;
-    --home-moon-dy: -0.217;
-    --p: calc(760 * var(--s));
-  }
-}
-
-/* Lua: foto da NASA e brilho; fica atrás da personagem e acompanha o tamanho dela. */
-.home-portal {
-  position: relative;
-  width: var(--p);
-  height: var(--p);
-  flex-shrink: 0;
-}
-
-@media (min-width: 1101px) {
-  .home-portal {
-    position: absolute;
-    top: calc(70 * var(--s));
-    left: 50%;
-    margin-left: calc(var(--p) / -2);
-  }
-}
-
-.home-moon {
-  --moon: calc(var(--p) * var(--home-moon-k));
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  top: calc(50% + var(--p) * var(--home-moon-dy));
-  width: var(--moon);
-  height: var(--moon);
-  margin: calc(var(--moon) / -2) 0 0 calc(var(--moon) / -2);
-  pointer-events: none;
-}
-
-.home-moon img {
-  position: absolute;
-  inset: 26%;
-  width: 48%;
-  height: 48%;
-  max-width: none;
-  filter: var(--home-moon-filter);
-}
-
-/* Brilho da lua: a imagem do design (`KuruttinaMoonGlow.webp`, branco com alfa) por cima da lua, cobrindo o quadro todo. Ela traz neblina
-   semitransparente sobre a superfície (raio < 46%) e fumaça fora da borda (> 56%), que parecem nuvens; a máscara deixa só o anel fino
-   da borda (a lua tem 48,5% do raio do quadro), sem névoa por cima da lua nem ao redor. */
-.home-moon img.home-moon-glow {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  filter: var(--home-moon-glow-filter);
-  mask-image: radial-gradient(circle closest-side, transparent 0, transparent 46%, #000 48.5%, #000 51%, transparent 56%);
-}
-
-.home-art {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  filter: var(--home-art-filter-small);
-  mask-image: linear-gradient(to bottom, transparent 3%, #000 10%, #000 72%, transparent 97%), linear-gradient(to right, transparent 3%, #000 10%, #000 90%, transparent 97%);
-  mask-composite: intersect;
-}
-
-@media (min-width: 1101px) {
-  .home-art {
-    filter: var(--home-art-filter);
-  }
-}
-
-/* Título: degradê de brilho que passa devagar. */
-.home-mast {
-  position: relative;
-  z-index: 3;
-  background: linear-gradient(100deg, var(--color-title) 0, var(--color-title) 42%, var(--color-title-shine) 50%, var(--color-title) 58%, var(--color-title) 100%);
-  background-size: 320% 100%;
-  background-position: 120% 0;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-
-@media (min-width: 1101px) {
-  .home-mast-wrap {
-    position: absolute;
-    inset: calc(372 * var(--s)) 0 auto;
-    z-index: 3;
-    height: 0;
-    font-size: calc(176 * var(--s));
-    line-height: 1;
-  }
-
-  .home-mast-wrap > span {
-    position: absolute;
-    white-space: nowrap;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .home-art {
-    animation: home-fade 2.2s ease-out 1.2s both;
-  }
-
-  .home-mast {
-    animation: home-in-up 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.2s both, home-sheen 4s ease-in-out 3.2s 1 both;
-  }
-
-  .home-rise {
-    animation: home-in-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) var(--home-delay, 1s) both;
-  }
-}
-
-@keyframes home-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes home-in-up { from { opacity: 0; translate: 0 24px; filter: blur(8px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
-@keyframes home-in-rise { from { opacity: 0; translate: 0 22px; } to { opacity: 1; translate: 0 0; } }
-@keyframes home-sheen { 0%, 12% { background-position: 120% 0; } 55%, 100% { background-position: -20% 0; } }
 .noscript {
   padding: 20px 5%;
   color: var(--color-muted);

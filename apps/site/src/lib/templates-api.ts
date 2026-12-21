@@ -28,6 +28,10 @@ type TemplateErrorCode =
   | 'invalid_json'
   | 'validation'
   | 'duplicate'
+  | 'duplicate_custom_id'
+  | 'invalid_format'
+  | 'unsupported_version'
+  | 'invalid_template'
   | 'conflict'
   | 'quota'
   | 'invalid_folder'
@@ -54,6 +58,10 @@ const knownErrors: TemplateErrorCode[] = [
   'invalid_json',
   'validation',
   'duplicate',
+  'duplicate_custom_id',
+  'invalid_format',
+  'unsupported_version',
+  'invalid_template',
   'conflict',
   'quota',
   'invalid_folder',
@@ -133,6 +141,48 @@ async function requestDelivery(
   return request('POST', `${basePath(guildId)}/${encodeURIComponent(name)}/deliveries`, webhook ? { channelId, webhook } : { channelId });
 }
 
+/** O que a importação criou ou criaria, e o que ficou de fora ou mudou de nome. */
+type BundleSummary = { templates: string[]; buttons: number; selects: number };
+type BundleReport = {
+  pending: Array<{ kind: 'button' | 'select'; component: string; option?: string; type: string }>;
+  renamed: Array<{ kind: 'template' | 'button' | 'select'; from: string; to: string }>;
+  emojisRemoved: number;
+  mentionsRemoved: number;
+};
+type BundleOutcome = { name: string; summary: BundleSummary; report: BundleReport; preview?: boolean };
+
+function bundlesPath(guildId: string): string {
+  return `/api/guilds/${encodeURIComponent(guildId)}/template-bundles`;
+}
+
+/** Baixa o pacote de um modelo (texto do arquivo .json) do servidor aberto. */
+async function fetchBundle(guildId: string, name: string): Promise<ApiResult<string>> {
+  let response: Response;
+  try {
+    response = await fetch(`${bundlesPath(guildId)}/${encodeURIComponent(name)}`, { credentials: 'same-origin' });
+  } catch {
+    return { ok: false, status: 0, error: 'unavailable' };
+  }
+  const text = await response.text();
+  if (response.ok) return { ok: true, data: text };
+  try {
+    const code = (JSON.parse(text) as { error?: unknown }).error;
+    return { ok: false, status: response.status, error: knownErrors.find((known) => known === code) ?? 'unknown' };
+  } catch {
+    return { ok: false, status: response.status, error: 'unavailable' };
+  }
+}
+
+/** Importa o arquivo no servidor aberto; com `preview`, só mostra o que aconteceria. */
+async function importBundle(guildId: string, fileJson: string, name: string, preview: boolean): Promise<ApiResult<BundleOutcome>> {
+  return request('POST', bundlesPath(guildId), { fileJson, name, preview });
+}
+
+/** Exporta o modelo direto para outro servidor da pessoa; com `preview`, só mostra o que aconteceria. */
+async function transferBundle(guildId: string, name: string, targetGuildId: string, targetName: string, preview: boolean): Promise<ApiResult<BundleOutcome>> {
+  return request('POST', `${bundlesPath(guildId)}/${encodeURIComponent(name)}/transfer`, { targetGuildId, name: targetName, preview });
+}
+
 async function listFolders(guildId: string): Promise<ApiResult<{ items: FolderSummary[] }>> {
   return request('GET', `${foldersPath(guildId)}`);
 }
@@ -158,9 +208,12 @@ export {
   deleteTemplate,
   moveTemplate,
   requestDelivery,
+  fetchBundle,
+  importBundle,
+  transferBundle,
   listFolders,
   createFolder,
   renameFolder,
   removeFolder,
 };
-export type { TemplateSummary, TemplateDetail, FolderSummary, ValidationDetail, TemplateErrorCode, ApiResult };
+export type { BundleOutcome, BundleReport, BundleSummary, TemplateSummary, TemplateDetail, FolderSummary, ValidationDetail, TemplateErrorCode, ApiResult };

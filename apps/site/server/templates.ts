@@ -209,6 +209,7 @@ export function adminErrorResponse(error: TemplateAdminError): { status: number;
     case 'too_large': return { status: 413, body: { error: 'too_large' } };
     case 'validation': return { status: 422, body: { error: 'validation', details: (error.details ?? []).slice(0, 5) } };
     case 'duplicate': return { status: 409, body: { error: 'duplicate' } };
+    case 'duplicate_custom_id': return { status: 409, body: { error: 'duplicate_custom_id' } };
     case 'quota': return { status: 409, body: { error: 'quota' } };
     case 'not_found': return { status: 404, body: { error: 'not_found' } };
     case 'conflict': return { status: 409, body: { error: 'conflict' } };

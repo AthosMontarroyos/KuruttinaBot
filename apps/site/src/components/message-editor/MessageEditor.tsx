@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { EmbedCard, InlineText } from './EmbedCard';
 import { ActionRows } from './ActionRows';
 import { TemplateGuide } from './TemplateGuide';
@@ -12,7 +12,7 @@ import { SegmentedControl } from '../SegmentedControl';
 import { ACTION_VARIABLES, type ActionVariable } from '@kuruttina/message-templates/variables';
 
 /** Aba do topo do editor: os dois modos de edição e os dois painéis. */
-type EditorTab = 'visual' | 'json' | 'variables' | 'send';
+type EditorTab = 'visual' | 'export' | 'variables' | 'send';
 
 type MessageEditorProps = {
   /** JSON do modelo de mensagem (`{ content?, embeds, components }`) com que o editor começa; vazio para uma mensagem nova. */
@@ -21,8 +21,10 @@ type MessageEditorProps = {
   onChange: (json: string) => void;
   /** Título acima da mensagem; padrão "Mensagem". */
   label?: string;
-  /** Mostra a aba JSON (modo avançado); padrão `true`. A aba Variáveis aparece sempre. */
+  /** Mostra a aba Exportar, que traz o JSON da mensagem (modo avançado); padrão `true`. A aba Variáveis aparece sempre. */
   allowJson?: boolean;
+  /** Seção "Exportar" da aba Exportar, abaixo do JSON (exportar o modelo com seus Components); sem ela a aba só traz o JSON. */
+  exportPanel?: ReactNode;
   /** Conteúdo da aba Enviar, à direita de Variáveis; sem ele a aba não aparece. */
   sendPanel?: ReactNode;
   /**
@@ -48,7 +50,8 @@ type MessageEditorProps = {
  *
  *     <MessageEditor key={name} initialJson={json} onChange={setJson} label="Mensagem de boas-vindas" />
  */
-function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, sendPanel, allowComponents = true, initialPanel, headerAction, variables = ACTION_VARIABLES, sampleValues }: MessageEditorProps) {
+function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, exportPanel, sendPanel, allowComponents = true, initialPanel, headerAction, variables = ACTION_VARIABLES, sampleValues }: MessageEditorProps) {
+  const jsonFieldId = useId();
   const [initial] = useState(() => parseState(initialJson));
   const [mode, setMode] = useState<'visual' | 'json'>(initial ? 'visual' : 'json');
   const [state, setState] = useState<EditorState>(initial ?? { content: '', embeds: [], components: [] });
@@ -70,7 +73,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
   const showVisual = () => {
     const parsed = parseState(rawJson);
     if (!parsed) {
-      setModeError('Corrija o JSON antes de voltar ao modo visual.');
+      setModeError('Corrija o JSON da aba Exportar antes de voltar ao modo visual.');
       return;
     }
     setModeError(null);
@@ -88,16 +91,16 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
     if (mode !== 'json') showJson();
   };
 
-  const activeTab: EditorTab = panel ?? mode;
+  const activeTab: EditorTab = panel ?? (mode === 'json' ? 'export' : 'visual');
   const tabs: { value: EditorTab; label: string }[] = [
     { value: 'visual', label: 'Visual' },
-    ...(allowJson ? [{ value: 'json' as const, label: 'JSON' }] : []),
+    ...(allowJson ? [{ value: 'export' as const, label: 'Exportar' }] : []),
     { value: 'variables', label: 'Variáveis' },
     ...(sendPanel ? [{ value: 'send' as const, label: 'Enviar' }] : []),
   ];
   const selectTab = (next: EditorTab) => {
     if (next === 'visual') openVisual();
-    else if (next === 'json') openJson();
+    else if (next === 'export') openJson();
     else setPanel(next);
   };
   const rowsFull = state.components.length >= LIMITS.actionRows;
@@ -116,15 +119,23 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
         ) : panel === 'send' ? (
           sendPanel
         ) : mode === 'json' ? (
-          <textarea
-            aria-label="Conteúdo em JSON"
-            className="min-h-[320px] rounded-[10px] border border-control bg-transparent px-3 py-2 font-mono text-[13px] leading-5"
-            value={rawJson}
-            onChange={(event) => {
-              setRawJson(event.target.value);
-              onChange(event.target.value);
-            }}
-          />
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={jsonFieldId} className="text-sm font-medium">JSON da mensagem</label>
+              <textarea
+                id={jsonFieldId}
+                spellCheck={false}
+                className="min-h-[320px] rounded-[10px] border border-control bg-transparent px-3 py-2 font-mono text-[13px] leading-5"
+                value={rawJson}
+                onChange={(event) => {
+                  setRawJson(event.target.value);
+                  onChange(event.target.value);
+                }}
+              />
+              <p className="text-[13px] text-muted">Edite o JSON da mensagem aqui. As alterações aparecem no modo Visual.</p>
+            </div>
+            {exportPanel ? <div className="border-t border-border pt-5">{exportPanel}</div> : null}
+          </div>
         ) : (
           <ChatMessage>
             <InlineText rich label="Texto da mensagem" placeholder="Escreva a mensagem" maxLength={LIMITS.content} value={state.content} onChange={(content) => update({ ...state, content })} />
@@ -156,7 +167,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
             </div>
           </ChatMessage>
         )}
-        {allowComponents && panel === null && mode === 'visual' && state.components.some((row) => isSavedRow(row) && record(row).kind !== 'buttons' && record(row).kind !== 'select') ? <p className="text-[13px] text-muted">Linhas de formato desconhecido só podem ser editadas no modo JSON.</p> : null}
+        {allowComponents && panel === null && mode === 'visual' && state.components.some((row) => isSavedRow(row) && record(row).kind !== 'buttons' && record(row).kind !== 'select') ? <p className="text-[13px] text-muted">Linhas de formato desconhecido só podem ser editadas na aba Exportar, no JSON.</p> : null}
       </div>
     </PreviewProvider>
   );

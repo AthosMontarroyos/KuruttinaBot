@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { listEmojis, type GuildEmoji } from '../../lib/guild-api';
+import { listEmojis, listSharedEmojis, type GuildEmoji, type SharedEmojiGuild } from '../../lib/guild-api';
 import {
   CATEGORY_DEFS,
   SKIN_TONES,
@@ -60,13 +60,17 @@ function initials(name: string): string {
   return name.split(/\s+/u).filter(Boolean).slice(0, 2).map((part) => [...part][0] ?? '').join('').toUpperCase();
 }
 
-type SectionId = 'servidor' | CategoryId;
+type FixedSectionId = 'servidor' | CategoryId;
+/** Seção do painel: o servidor aberto, uma categoria padrão ou um servidor em comum (`outro:<id>`). */
+type SectionId = FixedSectionId | `outro:${string}`;
 type ServerLoad = { status: 'loading' } | { status: 'ready'; items: GuildEmoji[] } | { status: 'error' };
 type DataLoad = { status: 'loading' } | { status: 'ready'; categories: EmojiCategory[] } | { status: 'error' };
 type Hover = { kind: 'unicode'; emoji: EmojiEntry } | { kind: 'server'; emoji: GuildEmoji };
 
 /** Emojis do servidor já carregados, por guildId. Só sucesso entra; erro é tentado de novo na próxima abertura. */
 const serverCache = new Map<string, GuildEmoji[]>();
+/** Emojis dos servidores em comum, por guildId do painel aberto. Só sucesso entra. */
+const sharedCache = new Map<string, SharedEmojiGuild[]>();
 
 const TONE_COLORS: Record<SkinTone, string> = {
   0: 'bg-[#fdd835]',
@@ -90,7 +94,7 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-const ICONS: Record<SectionId, ReactNode> = {
+const ICONS: Record<FixedSectionId, ReactNode> = {
   servidor: (
     <Icon>
       <path d="M3 11l9-7 9 7" />
@@ -259,7 +263,10 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
     ? CATEGORY_DEFS.filter((def) => data.categories.some((category) => category.id === def.id && category.emojis.length > 0))
     : CATEGORY_DEFS;
   const firstSection: SectionId = guildId === null ? 'pessoas' : 'servidor';
-  const sections: SectionId[] = guildId === null ? defs.map((def) => def.id) : ['servidor', ...defs.map((def) => def.id)];
+  const [sharedState, setSharedState] = useState<{ guildId: string | null; items: SharedEmojiGuild[] }>({ guildId, items: [] });
+  const sharedGuilds: SharedEmojiGuild[] = guildId === null ? [] : sharedCache.get(guildId) ?? (sharedState.guildId === guildId ? sharedState.items : []);
+  const sharedIds: SectionId[] = sharedGuilds.map((guild) => `outro:${guild.id}` as const);
+  const sections: SectionId[] = guildId === null ? defs.map((def) => def.id) : ['servidor', ...sharedIds, ...defs.map((def) => def.id)];
   const shownActive = sections.includes(activeId) ? activeId : firstSection;
   const contentId = `${uid}-conteudo`;
 
@@ -284,6 +291,10 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
   const searching = terms.length > 0;
   const unicodeMatches = useMemo(() => (categories === null ? [] : searchEmojis(categories, query)), [categories, query]);
   const serverMatches = useMemo(() => (serverItems === null ? [] : matchServerEmojis(serverItems, query)), [serverItems, query]);
+  const sharedMatches = useMemo(
+    () => sharedGuilds.flatMap((guild) => matchServerEmojis(guild.emojis, query)),
+    [sharedGuilds, query],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -312,6 +323,19 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
       } else {
         setServerState({ guildId, load: { status: 'error' } });
       }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [guildId]);
+
+  useEffect(() => {
+    if (guildId === null || sharedCache.has(guildId)) return;
+    let alive = true;
+    listSharedEmojis(guildId).then((result) => {
+      if (!alive || !result.ok) return;
+      sharedCache.set(guildId, result.items);
+      setSharedState({ guildId, items: result.items });
     });
     return () => {
       alive = false;
@@ -393,7 +417,7 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
     [onSelect],
   );
 
-  const renderTab = (id: SectionId, label: string, content: ReactNode = ICONS[id]) => {
+  const renderTab = (id: SectionId, label: string, content: ReactNode = id.startsWith('outro:') ? null : ICONS[id as FixedSectionId]) => {
     const selected = shownActive === id;
     return (
       <button
@@ -449,6 +473,11 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
     return (
       <>
         {guildId !== null ? renderSection('servidor', 'Emojis do servidor', serverBody()) : null}
+        {sharedGuilds.map((guild) => renderSection(
+          `outro:${guild.id}`,
+          guild.name,
+          <ServerGrid emojis={guild.emojis} onHover={hoverServer} onPick={pickServer} />,
+        ))}
         {categoryBody}
       </>
     );
@@ -456,7 +485,7 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
 
   const renderResults = (): ReactNode => {
     const serverPending = guildId !== null && server.status === 'loading';
-    const total = serverMatches.length + unicodeMatches.length;
+    const total = serverMatches.length + sharedMatches.length + unicodeMatches.length;
     return (
       <div className="flex flex-col gap-1 pt-1">
         {data.status === 'loading' ? <p role="status" className={hintClass}>Carregando emojis…</p> : null}
@@ -464,6 +493,7 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
         {serverPending ? <p role="status" className={hintClass}>Carregando emojis do servidor…</p> : null}
         {total === 0 && data.status === 'ready' && !serverPending ? <p className={hintClass}>Nenhum emoji encontrado.</p> : null}
         {serverMatches.length > 0 ? <ServerGrid emojis={serverMatches} onHover={hoverServer} onPick={pickServer} /> : null}
+        {sharedMatches.length > 0 ? <ServerGrid emojis={sharedMatches} onHover={hoverServer} onPick={pickServer} /> : null}
         {unicodeMatches.length > 0 ? <UnicodeGrid emojis={unicodeMatches} tone={tone} onHover={hoverUnicode} onPick={pickUnicode} /> : null}
       </div>
     );
@@ -480,6 +510,13 @@ export function EmojiPanel({ guildId, onSelect, className, autoFocusSearch = fal
           onKeyDown={onTabKeyDown}
         >
           {guildId !== null ? renderTab('servidor', serverTabLabel, serverTabContent) : null}
+          {sharedGuilds.map((guild) => renderTab(
+            `outro:${guild.id}`,
+            guild.name,
+            guild.iconUrl
+              ? <img src={guild.iconUrl} alt="" width={24} height={24} className="size-6 rounded-lg object-cover" />
+              : <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-lg bg-[#5865f2] text-[10px] font-semibold leading-none text-white">{initials(guild.name)}</span>,
+          ))}
           {defs.map((def) => renderTab(def.id, def.label))}
         </div>
 

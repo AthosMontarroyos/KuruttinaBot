@@ -155,17 +155,24 @@ function collectEmojiRefs(contentJson: string): EmojiRef[] {
   return refs;
 }
 
-/** Erros `unknown_guild_emoji` para os botões e as opções de menu com emoji personalizado que o servidor não tem. Só consulta o Discord
- * quando há algum `emoji.id`. Falha do Discord responde 409 (bot fora do servidor) ou 503 e devolve `undefined`. */
-async function findUnknownEmojis(res: ServerResponse, discord: DiscordBot, guildId: string, contentJson: string) {
+/** Erros `unknown_guild_emoji` para os botões e as opções de menu com emoji personalizado que nem o servidor nem os servidores em
+ * comum (`commonGuildIds`, consultados só se sobrar emoji desconhecido) têm. Só consulta o Discord quando há algum `emoji.id`.
+ * Falha do Discord no servidor responde 409 (bot fora do servidor) ou 503 e devolve `undefined`; falha num servidor em comum só
+ * deixa o emoji como desconhecido. */
+async function findUnknownEmojis(res: ServerResponse, discord: DiscordBot, guildId: string, contentJson: string, commonGuildIds: () => Promise<string[]>) {
   const refs = collectEmojiRefs(contentJson);
   if (refs.length === 0) return [];
   const result = await discord.listEmojis(guildId);
   if (!result.ok) { sendDiscordFailure(res, result.reason); return undefined; }
   const known = new Set(result.items.map((emoji) => emoji.id));
-  return refs
-    .filter((ref) => !known.has(ref.id))
-    .map((ref) => ({ code: 'unknown_guild_emoji' as const, path: ref.path, message: ref.message }));
+  let missing = refs.filter((ref) => !known.has(ref.id));
+  if (missing.length > 0) {
+    const others = (await commonGuildIds()).filter((id) => id !== guildId);
+    const lists = await Promise.all(others.map((id) => discord.listEmojis(id)));
+    for (const list of lists) if (list.ok) for (const emoji of list.items) known.add(emoji.id);
+    missing = missing.filter((ref) => !known.has(ref.id));
+  }
+  return missing.map((ref) => ({ code: 'unknown_guild_emoji' as const, path: ref.path, message: ref.message }));
 }
 
 /** Adapta `database.templates` (datas como `Date`, pacote JS) ao port do caso de uso (datas como ISO string). */
@@ -245,7 +252,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     }
     const unknownComponents = await findUnknownComponents(database, guildId, contentJson);
     if (unknownComponents.length > 0) { sendJson(res, 422, { error: 'validation', details: unknownComponents.slice(0, 5) }); return; }
-    const unknownEmojis = await findUnknownEmojis(res, discord, guildId, contentJson);
+    const unknownEmojis = await findUnknownEmojis(res, discord, guildId, contentJson, async () => (await auth.getCommonGuilds(req)).map((guild) => guild.id));
     if (unknownEmojis === undefined) return;
     if (unknownEmojis.length > 0) { sendJson(res, 422, { error: 'validation', details: unknownEmojis.slice(0, 5) }); return; }
     try {
@@ -273,7 +280,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     }
     const unknownComponents = await findUnknownComponents(database, guildId, contentJson);
     if (unknownComponents.length > 0) { sendJson(res, 422, { error: 'validation', details: unknownComponents.slice(0, 5) }); return; }
-    const unknownEmojis = await findUnknownEmojis(res, discord, guildId, contentJson);
+    const unknownEmojis = await findUnknownEmojis(res, discord, guildId, contentJson, async () => (await auth.getCommonGuilds(req)).map((guild) => guild.id));
     if (unknownEmojis === undefined) return;
     if (unknownEmojis.length > 0) { sendJson(res, 422, { error: 'validation', details: unknownEmojis.slice(0, 5) }); return; }
     try {

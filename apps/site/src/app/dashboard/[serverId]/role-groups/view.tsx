@@ -11,6 +11,7 @@ import { ToggleAllButton } from '../../../../components/Collapsible';
 import { RolePresetsSection } from '../role-presets/view';
 import { errorText } from '../../../../lib/error-messages';
 import { listRoles, type Role } from '../../../../lib/guild-api';
+import { useFreshRoles } from '../../../../lib/fresh-roles';
 import { card, dangerIconButton, field, iconButton, outlineButton, primaryButton, Message, SaveButton, StatusSkeleton, TrashIcon } from '../../ui';
 import { CategoryHeader, MAX_CATEGORIES, UncategorizedHeader, categoryError } from './categories';
 import { NameForm } from '../../../../components/NameForm';
@@ -169,6 +170,9 @@ function RoleGroupsView({ guildId }: { guildId: string }) {
   }
 
   useEffect(() => { void load(); }, [guildId]);
+
+  const shownRoleIds = [...(groups ?? []).flatMap((group) => group.roleIds), ...(draft?.roleIds ?? [])];
+  useFreshRoles(guildId, shownRoleIds, groups === null ? null : rolesById, (roles) => setRolesById(new Map(roles.map((role) => [role.id, role]))));
 
   function startDraft(group?: RoleGroup) {
     setNotice(null);

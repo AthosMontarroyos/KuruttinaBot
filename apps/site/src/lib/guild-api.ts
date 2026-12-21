@@ -13,7 +13,7 @@ type GuildListResult<T> = { ok: true; items: T[] } | { ok: false; error: GuildLi
 
 const knownErrors: GuildListError[] = ['unauthenticated', 'not_found', 'bot_not_in_guild', 'unavailable'];
 
-async function readList<T>(guildId: string, list: 'channels' | 'categories' | 'roles' | 'voice-channels' | 'emojis'): Promise<GuildListResult<T>> {
+async function readList<T>(guildId: string, list: 'channels' | 'categories' | 'roles' | 'roles?fresh=1' | 'voice-channels' | 'emojis'): Promise<GuildListResult<T>> {
   let response: Response;
   try {
     response = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/${list}`, { method: 'GET', credentials: 'same-origin' });
@@ -46,9 +46,11 @@ async function readShared(guildId: string): Promise<GuildListResult<SharedEmojiG
 const listChannels = (guildId: string) => readList<Channel>(guildId, 'channels');
 const listCategories = (guildId: string) => readList<Category>(guildId, 'categories');
 const listRoles = (guildId: string) => readList<Role>(guildId, 'roles');
+/** Como `listRoles`, mas sem a lista guardada no servidor do site: para quando um cargo recém-criado ainda não aparece. */
+const listFreshRoles = (guildId: string) => readList<Role>(guildId, 'roles?fresh=1');
 const listVoiceChannels = (guildId: string) => readList<VoiceChannel>(guildId, 'voice-channels');
 const listSharedEmojis = readShared;
 const listEmojis = (guildId: string) => readList<GuildEmoji>(guildId, 'emojis');
 
-export { listSharedEmojis, listChannels, listCategories, listRoles, listVoiceChannels, listEmojis };
+export { listSharedEmojis, listChannels, listCategories, listRoles, listFreshRoles, listVoiceChannels, listEmojis };
 export type { SharedEmojiGuild, Channel, VoiceChannel, Category, Role, GuildEmoji, GuildListError, GuildListResult };

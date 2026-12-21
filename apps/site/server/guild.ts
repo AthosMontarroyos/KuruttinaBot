@@ -43,7 +43,7 @@ export function createGuildApi(auth: Auth, discord: DiscordBot) {
   }
 
   // Devolve true quando a rota é de uma dessas listas e já foi (ou será) respondida.
-  const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string): boolean {
+  const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string, search = ''): boolean {
     const shared = sharedEmojisPath.exec(path);
     if (shared) {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
@@ -55,7 +55,13 @@ export function createGuildApi(auth: Auth, discord: DiscordBot) {
     if (!match) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return true; }
     const guildId = match[1] ?? '';
-    runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), () => respond(res, guildId, match[2] as Lists));
+    const list = match[2] as Lists;
+    // `?fresh=1`: o painel achou um cargo que não está na lista e pede uma leitura nova (só depois da autorização).
+    const fresh = list === 'roles' && new URLSearchParams(search).get('fresh') === '1';
+    runForGuild(res, guildId, () => auth.getAuthorizedGuild(req, guildId), () => {
+      if (fresh) discord.forgetRoles(guildId);
+      return respond(res, guildId, list);
+    });
     return true;
   };
 

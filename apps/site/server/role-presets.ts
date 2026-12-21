@@ -62,6 +62,8 @@ export function createRolePresetsApi(config: SiteConfig, auth: Auth, database: D
   async function handleGet(res: ServerResponse, guildId: string, id: number): Promise<void> {
     const found = await database.rolePresetImports.get(guildId, id);
     if (!found) { sendJson(res, 404, { error: 'not_found' }); return; }
+    // Pedido encerrado: o bot criou cargos, e o painel vai recarregar as listas em seguida.
+    if (found.status !== 'pending' && found.status !== 'processing') discord.forgetRoles(guildId, 0);
     sendJson(res, 200, serialize(found));
   }
 

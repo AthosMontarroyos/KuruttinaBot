@@ -148,7 +148,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
     }
     if (templatesApi.handle(req, res, path, search)) return;
     if (portableApi.handle(req, res, path)) return;
-    if (guildApi.handle(req, res, path)) return;
+    if (guildApi.handle(req, res, path, search)) return;
     if (roleGroupsApi.handle(req, res, path)) return;
     if (rolePresetsApi.handle(req, res, path)) return;
     if (customActionsApi.handle(req, res, path)) return;

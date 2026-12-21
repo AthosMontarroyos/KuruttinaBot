@@ -375,6 +375,7 @@ describe('public Home HTTP boundary', () => {
     const html = await (await fetch(origin)).text();
     expect(html).toContain('<meta name="kuruttina-avatar" content="https://assets.example.com/icons/Icons/1.jpg">');
     expect(html).toContain('<meta name="kuruttina-app-icon" content="https://assets.example.com/icons/Icons/1.jpg">');
+    expect(html).toContain('<link rel="icon" href="https://assets.example.com/icons/Icons/1.jpg">');
   });
   it('loads the theme before the first paint from a same-origin file, because the CSP blocks inline scripts', async () => {
     const response = await fetch(origin);
@@ -461,11 +462,13 @@ describe('bot images from the Discord token', () => {
     const html = await (await fetch(await serve(200))).text();
     expect(html).toContain(`<meta name="kuruttina-app-icon" content="https://cdn.discordapp.com/app-icons/${appId}/abc123.png?size=128">`);
     expect(html).toContain(`<meta name="kuruttina-avatar" content="https://cdn.discordapp.com/avatars/${botId}/def456.png?size=512">`);
+    expect(html).toContain(`<link rel="icon" href="https://cdn.discordapp.com/app-icons/${appId}/abc123.png?size=128">`);
     expect(html).not.toContain('{{APP_ICON_URL}}');
   });
   it('falls back to the R2 image for the app icon alone when its lookup fails', async () => {
     const html = await (await fetch(await serve(500))).text();
     expect(html).toContain('<meta name="kuruttina-app-icon" content="https://assets.example.com/icons/Icons/1.jpg">');
+    expect(html).toContain('<link rel="icon" href="https://assets.example.com/icons/Icons/1.jpg">');
     expect(html).toContain(`<meta name="kuruttina-avatar" content="https://cdn.discordapp.com/avatars/${botId}/def456.png?size=512">`);
   });
 });

@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
-import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS } from '../../../../../components/FloatingNotice';
+import { FloatingNotice, NOTICE_CLEAR_MS, NOTICE_LEAVE_MS, useFloatingNotice } from '../../../../../components/FloatingNotice';
 import { describeTemplateIssues } from '../../../../../components/message-editor/format-issue';
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
 import { card, dangerIconButton, field, iconButton, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
 import { DeleteFolderDialog, DeleteTemplateDialog, SendPanel } from './TemplateModals';
+import { ExportPanel, ImportDialog } from './TemplateBundle';
 import { NameForm } from '../../../../../components/NameForm';
 import {
   createFolder,
@@ -26,7 +27,7 @@ import {
   type TemplateSummary,
   type ValidationDetail,
 } from '../../../../../lib/templates-api';
-import { FolderIcon, FolderPlusIcon } from '../../../../../components/icons';
+import { FolderIcon, FolderPlusIcon, UploadIcon } from '../../../../../components/icons';
 import { CollapsibleToggle, ToggleAllButton } from '../../../../../components/Collapsible';
 import { useCollapsedSet } from '../../../../../lib/collapsed';
 
@@ -46,6 +47,7 @@ function errorMessage(error: TemplateErrorCode, details?: ValidationDetail[]): s
     quota: 'Este servidor atingiu o limite de modelos de mensagem.',
     not_found: 'Esse modelo de mensagem não existe mais.',
     invalid_folder: 'Essa pasta não é válida para este servidor.',
+    duplicate_custom_id: 'Já existe um botão ou menu com esse identificador neste servidor. Tente de novo.',
   });
 }
 
@@ -120,6 +122,8 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
   const [detailError, setDetailError] = useState<string | null>(null);
   const [showJson, setShowJson] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const importNotice = useFloatingNotice();
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showFolderForm, setShowFolderForm] = useState(false);
@@ -434,6 +438,18 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
 
   return (
     <>
+      {importNotice.element}
+      {importOpen ? (
+        <ImportDialog
+          guildId={guildId}
+          onClose={() => setImportOpen(false)}
+          onImported={(outcome) => {
+            setImportOpen(false);
+            importNotice.show(`Modelo “${outcome.name}” importado.${outcome.report.pending.length > 0 ? ' Configure os botões e menus em Components.' : ''}`);
+            void loadFirstPage();
+          }}
+        />
+      ) : null}
       {editorNotice ? <FloatingNotice key={editorNotice} motionClass={noticeMotion} action={noticeAction}>{editorNotice}</FloatingNotice> : null}
       {listless ? null : (
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -442,6 +458,7 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
             <button className={iconButton} type="button" aria-label="Nova pasta" title="Nova pasta" onClick={openFolderForm}>
               <FolderPlusIcon className="size-5" />
             </button>
+            <button className={`${outlineButton} gap-2`} type="button" onClick={() => setImportOpen(true)}><UploadIcon className="size-4" />Importar modelo</button>
             <button ref={createButtonRef} className={primaryButton} type="button" onClick={openCreate}>Criar modelo</button>
           </div>
         </div>
@@ -503,6 +520,7 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
               key={view.kind === 'edit' ? view.name : 'create'}
               initialJson={form.contentJson}
               onChange={(contentJson) => setForm((current) => ({ ...current, contentJson }))}
+              exportPanel={<ExportPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} />}
               sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} contentJson={savedBaseline?.contentJson ?? form.contentJson} />}
               {...(view.kind === 'edit' && view.panel ? { initialPanel: view.panel } : {})}
             />

@@ -14,6 +14,7 @@ import { createGuildApi } from './guild.js';
 import { createManagerCheck } from './guild-access.js';
 import { createRateLimiter } from './rate-limit.js';
 import { createTemplatesApi } from './templates.js';
+import { createPortableApi } from './template-portable.js';
 import { createTicketsApi } from './tickets.js';
 import type { readSiteConfig } from './config.js';
 import { beginRequest, isDashboardServerPath, sendUnavailable } from './http-utils.js';
@@ -111,6 +112,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
   const rejectRevokedManager = createManagerCheck(config, auth, discord);
   const rejectOverLimit = createRateLimiter();
   const templatesApi = createTemplatesApi(config, auth, database, discord);
+  const portableApi = createPortableApi(config, auth, database, discord);
   const guildApi = createGuildApi(auth, discord);
   const roleGroupsApi = createRoleGroupsApi(config, auth, database, discord);
   const rolePresetsApi = createRolePresetsApi(config, auth, database, discord);
@@ -145,6 +147,7 @@ export async function createSiteServer(config: SiteConfig, pageFile: URL, static
       return;
     }
     if (templatesApi.handle(req, res, path, search)) return;
+    if (portableApi.handle(req, res, path)) return;
     if (guildApi.handle(req, res, path)) return;
     if (roleGroupsApi.handle(req, res, path)) return;
     if (rolePresetsApi.handle(req, res, path)) return;

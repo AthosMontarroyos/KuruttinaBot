@@ -56,7 +56,7 @@ export function ComponentRowPreview({ row }: { row: unknown }) {
   return null;
 }
 
-/** Botões e menus do modelo, só para conferir como ficam; a edição deles é pelo modo JSON. */
+/** Botões e menus do modelo, só para conferir como ficam; a edição deles é pela aba Exportar (JSON). */
 export function ComponentsPreview({ rows }: { rows: unknown[] }) {
   if (rows.length === 0) return null;
   return (

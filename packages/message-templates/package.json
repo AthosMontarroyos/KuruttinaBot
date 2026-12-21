@@ -9,6 +9,7 @@
     "./webhook": "./webhook.js",
     "./render": "./render.js",
     "./custom-functions": "./custom-functions.js",
+    "./portable": "./portable.js",
     "./ticket-config": "./ticket-config.js"
   }
 }

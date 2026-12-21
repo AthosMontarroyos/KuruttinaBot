@@ -17,7 +17,7 @@ import { listNames, matchPresets, plural, representativeColor, reservedSlots, se
 const category = ROLE_PRESET_CATEGORIES[0]!;
 const POLL_MS = 2000;
 
-const tileClass = 'flex min-h-14 w-full items-center gap-2.5 rounded-[10px] border border-control bg-transparent px-3 text-left text-[15px] font-medium text-text hover:border-text aria-pressed:border-2 aria-pressed:border-text aria-pressed:bg-surface aria-pressed:px-[11px] aria-pressed:font-semibold disabled:cursor-default disabled:opacity-60 disabled:hover:border-control';
+const tileClass = 'flex min-h-14 w-full items-center gap-2.5 rounded-[10px] border border-control bg-transparent px-3 text-left text-[15px] font-medium text-text hover:border-accent-fg aria-pressed:border-2 aria-pressed:border-accent-fg aria-pressed:bg-accent-soft aria-pressed:px-[11px] aria-pressed:font-semibold disabled:cursor-default disabled:opacity-60 disabled:hover:border-control';
 const linkButton = 'min-h-11 px-0.5 text-[15px] font-semibold text-muted hover:text-text';
 const swatchShadow = 'shadow-[inset_0_0_0_1px_rgba(128,128,128,0.45)]';
 
@@ -150,7 +150,7 @@ function JobPanel({ job, onRetry, onBackToGroups, onMore }: JobPanelProps) {
       <div role="status" aria-live="polite" className={`${card} flex max-w-[520px] flex-col gap-3 p-5`}>
         <h3 className="text-lg font-semibold">Criando os cargos…</h3>
         <div role="progressbar" aria-label="Cargos criados" aria-valuemin={0} aria-valuemax={total} aria-valuenow={settled} className="h-2 overflow-hidden rounded-full bg-border">
-          <div className="h-full bg-text" style={{ width: `${total === 0 ? 0 : Math.round((settled / total) * 100)}%` }} />
+          <div className="h-full bg-accent" style={{ width: `${total === 0 ? 0 : Math.round((settled / total) * 100)}%` }} />
         </div>
         <p className="text-sm text-muted">{settled} de {total} cargos criados. Você pode sair desta página: o bot termina em segundo plano.</p>
       </div>

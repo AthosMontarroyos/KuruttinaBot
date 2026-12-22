@@ -286,8 +286,19 @@ export function createDiscordBot(config: SiteConfig) {
     if (cached && !('denied' in cached) && Date.now() - (cached.expires - cacheMs) >= minAgeMs) cache.delete(path);
   }
 
+  /** Como a pessoa aparece no servidor (apelido, nome de exibição ou usuário), ou `null` se saiu ou não dá para ler agora. */
+  async function memberName(guildId: string, userId: string): Promise<string | null> {
+    if (!isDiscordSnowflake(userId)) return null;
+    const member = await read(guildId, `/guilds/${guildId}/members/${userId}`);
+    if (!member.ok) return null;
+    const record = member.json as { nick?: unknown; user?: { global_name?: unknown; username?: unknown } } | null;
+    const name = [record?.nick, record?.user?.global_name, record?.user?.username].find((value): value is string => typeof value === 'string' && value !== '');
+    return name ?? null;
+  }
+
   return {
     forgetRoles,
+    memberName,
     /** Quem pode criar e editar cargos no servidor. */
     canManageRoles: (guildId: string, userId: string) => memberHasPermission(guildId, userId, manageRolesBits),
     /** Quem pode administrar o servidor no painel: a mesma regra do login (Administrador ou Gerenciar servidor). */

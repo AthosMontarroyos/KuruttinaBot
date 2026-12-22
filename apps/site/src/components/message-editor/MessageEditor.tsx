@@ -13,7 +13,7 @@ import { SegmentedControl } from '../SegmentedControl';
 import { ACTION_VARIABLES, type ActionVariable } from '@kuruttina/message-templates/variables';
 
 /** Aba do topo do editor: os dois modos de edição e os dois painéis. */
-type EditorTab = 'visual' | 'export' | 'variables' | 'send';
+type EditorTab = 'visual' | 'export' | 'variables' | 'webhook' | 'send';
 
 type MessageEditorProps = {
   /** JSON do modelo de mensagem (`{ content?, embeds, components }`) com que o editor começa; vazio para uma mensagem nova. */
@@ -26,7 +26,9 @@ type MessageEditorProps = {
   allowJson?: boolean;
   /** Seção "Exportar" da aba Exportar, abaixo do JSON (exportar o modelo com seus Components); sem ela a aba só traz o JSON. */
   exportPanel?: ReactNode;
-  /** Conteúdo da aba Enviar, à direita de Variáveis; sem ele a aba não aparece. */
+  /** Aba Webhook: nome e foto com que o modelo é enviado. Fica salva junto com o modelo. */
+  webhookPanel?: ReactNode;
+  /** Conteúdo da aba Enviar, à direita de Webhook; sem ele a aba não aparece. */
   sendPanel?: ReactNode;
   /**
    * Permite botões e menus (Action Rows) no modo visual; padrão `true`. Com `false`, o botão "+ Action Row"
@@ -51,14 +53,14 @@ type MessageEditorProps = {
  *
  *     <MessageEditor key={name} initialJson={json} onChange={setJson} label="Mensagem de boas-vindas" />
  */
-function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, exportPanel, sendPanel, allowComponents = true, initialPanel, headerAction, variables = ACTION_VARIABLES, sampleValues }: MessageEditorProps) {
+function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = true, exportPanel, webhookPanel, sendPanel, allowComponents = true, initialPanel, headerAction, variables = ACTION_VARIABLES, sampleValues }: MessageEditorProps) {
   const jsonFieldId = useId();
   const [initial] = useState(() => parseState(initialJson));
   const [mode, setMode] = useState<'visual' | 'json'>(initial ? 'visual' : 'json');
   const [state, setState] = useState<EditorState>(initial ?? { content: '', embeds: [], components: [] });
   const [rawJson, setRawJson] = useState(initialJson);
   const [modeError, setModeError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'variables' | 'send' | null>(initialPanel === 'send' && sendPanel ? 'send' : null);
+  const [panel, setPanel] = useState<'variables' | 'webhook' | 'send' | null>(initialPanel === 'send' && sendPanel ? 'send' : null);
 
   const update = (next: EditorState) => {
     setState(next);
@@ -97,6 +99,7 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
     { value: 'visual', label: 'Visual' },
     ...(allowJson ? [{ value: 'export' as const, label: 'Exportar' }] : []),
     { value: 'variables', label: 'Variáveis' },
+    ...(webhookPanel ? [{ value: 'webhook' as const, label: 'Webhook' }] : []),
     ...(sendPanel ? [{ value: 'send' as const, label: 'Enviar' }] : []),
   ];
   const selectTab = (next: EditorTab) => {
@@ -117,6 +120,8 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
         {modeError ? <ErrorMessage message={modeError} /> : null}
         {panel === 'variables' ? (
           <TemplateGuide variables={variables} />
+        ) : panel === 'webhook' ? (
+          webhookPanel
         ) : panel === 'send' ? (
           sendPanel
         ) : mode === 'json' ? (

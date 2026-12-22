@@ -16,14 +16,31 @@ interface PendingDelivery {
   readonly requestedBy: string;
   // Envio por webhook (nome e foto só deste pedido); `null` envia como o próprio bot.
   readonly webhook?: { readonly name: string; readonly avatarUrl: string | null } | null;
+  // Envio de template salvo pela aba Enviar: o resultado (ID da mensagem e conteúdo enviado) vai para a aba Enviadas.
+  readonly tracked?: boolean;
+}
+
+/** Edição pedida pela aba Enviadas, como devolvida por `database.deliveries.claimPendingEdits`. */
+interface PendingEdit {
+  readonly id: number;
+  readonly guildId: string;
+  readonly channelId: string;
+  readonly messageId: string;
+  // ID do webhook que enviou a mensagem; `null` quando quem enviou foi o próprio bot.
+  readonly webhookId: string | null;
+  readonly content: unknown;
+  readonly requestedBy: string;
 }
 
 /** Porta mínima consumida pelo poller: a fila de entregas e a leitura de templates. */
 export interface DeliveryDatabasePort {
   readonly deliveries: {
     claimPending(limit?: number): Promise<readonly PendingDelivery[]>;
-    markSent(id: number): Promise<boolean>;
+    markSent(id: number, result?: { messageId: string; webhookId: string | null; sentContent: unknown }): Promise<boolean>;
     markFailed(id: number, errorCode: string): Promise<boolean>;
+    claimPendingEdits(limit?: number): Promise<readonly PendingEdit[]>;
+    markEditApplied(id: number): Promise<boolean>;
+    markEditFailed(id: number, errorCode: string): Promise<boolean>;
   };
   readonly templates: {
     getTemplate(guildId: string, name: string): Promise<{ content: MessageTemplate } | null>;
@@ -42,9 +59,18 @@ const REQUESTER_NOT_FOUND = 'requester_not_found';
 const REQUESTER_MISSING_PERMISSION = 'requester_missing_permission';
 const INVALID_WEBHOOK = 'invalid_webhook';
 const INVALID_TEMPLATE = 'invalid_template';
+const MESSAGE_NOT_FOUND = 'message_not_found';
+const NOT_EDITABLE = 'not_editable';
+const EDIT_FAILED = 'edit_failed';
+/** Erro de API "Unknown Message": a mensagem foi apagada no Discord. */
+const UNKNOWN_MESSAGE_API_CODE = 10008;
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
+
+function apiCodeOf(error: unknown): unknown {
+  return error !== null && typeof error === 'object' && 'code' in error ? (error as { code: unknown }).code : undefined;
+}
 
 function missingPermissionCode(error: unknown): boolean {
   return (
@@ -79,7 +105,7 @@ export function createDeliveryPoller(
   client: Client,
   database: DeliveryDatabasePort,
   intervalMs = 5000,
-  webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send'> = createWebhookSender(client),
+  webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send' | 'edit'> = createWebhookSender(client),
 ): { stop(): Promise<void> } {
   let stopped = false;
   let cycleRunning = false;
@@ -180,9 +206,14 @@ export function createDeliveryPoller(
       ? { content: reply, allowedMentions }
       : { ...reply, allowedMentions };
 
+    let sent: { messageId: string | null; webhookId: string | null };
     try {
-      if (identity === null) await channel.send(content);
-      else await webhooks.send(channel, content, identity, delivery.requestedBy);
+      if (identity === null) {
+        const message = await channel.send(content);
+        sent = { messageId: typeof message?.id === 'string' ? message.id : null, webhookId: null };
+      } else {
+        sent = await webhooks.send(channel, content, identity, delivery.requestedBy);
+      }
     } catch (error) {
       if (error instanceof WebhookSendError) await fail(delivery, error.code);
       else await fail(delivery, missingPermissionCode(error) ? MISSING_PERMISSION : SEND_FAILED);
@@ -190,11 +221,112 @@ export function createDeliveryPoller(
     }
 
     try {
-      await database.deliveries.markSent(delivery.id);
+      // Só o envio de template salvo é registrado para a aba Enviadas: guarda o template como foi enviado
+      // (antes de trocar as variáveis), que é o que o editor abre ao editar a mensagem.
+      if (delivery.tracked === true && sent.messageId !== null) {
+        await database.deliveries.markSent(delivery.id, { messageId: sent.messageId, webhookId: sent.webhookId, sentContent: template });
+      } else {
+        await database.deliveries.markSent(delivery.id);
+      }
     } catch (error) {
       log('error', 'delivery_mark_sent_failed', {
         id: delivery.id, errorName: error instanceof Error ? error.name : 'UnknownError',
       });
+    }
+  }
+
+  async function failEdit(edit: PendingEdit, errorCode: string): Promise<void> {
+    log('error', 'message_edit_failed', { id: edit.id, guildId: edit.guildId, channelId: edit.channelId, errorCode });
+    try {
+      await database.deliveries.markEditFailed(edit.id, errorCode);
+    } catch (error) {
+      log('error', 'message_edit_mark_failed_failed', { id: edit.id, errorName: error instanceof Error ? error.name : 'UnknownError' });
+    }
+  }
+
+  /**
+   * Aplica no Discord uma edição pedida pela aba Enviadas. As mesmas regras do envio valem na hora de editar: quem pediu
+   * precisa ver o canal e poder falar nele. Mensagem de webhook só é editada pelo webhook que a enviou (mesmo ID).
+   */
+  async function applyEdit(edit: PendingEdit): Promise<void> {
+    let channel;
+    try {
+      channel = await client.channels.fetch(edit.channelId);
+    } catch {
+      channel = null;
+    }
+    if (!channel || !channel.isTextBased() || !isGuildSendableChannel(channel)) {
+      await failEdit(edit, !channel ? CHANNEL_NOT_FOUND : NOT_TEXT_CHANNEL);
+      return;
+    }
+    if (channel.guildId !== edit.guildId) {
+      await failEdit(edit, WRONG_GUILD);
+      return;
+    }
+    let member: GuildMember;
+    try {
+      member = await channel.guild.members.fetch(edit.requestedBy);
+    } catch {
+      await failEdit(edit, REQUESTER_NOT_FOUND);
+      return;
+    }
+    if (!requesterCanSend(channel, member)) {
+      await failEdit(edit, REQUESTER_MISSING_PERMISSION);
+      return;
+    }
+    // A fila é entrada não confiável: o conteúdo passa pelo motor de novo.
+    const template = readStoredTemplate(edit.content);
+    if (!template) {
+      await failEdit(edit, INVALID_TEMPLATE);
+      return;
+    }
+    let payload;
+    try {
+      const values = actionValuesFor(channel.guild, client.user ?? undefined);
+      const reply = toCommandReply(renderTemplate(template, ACTION_VARIABLES, values));
+      // Editar troca a mensagem inteira: o que saiu do modelo (texto, embeds, botões) precisa ser limpo de verdade.
+      payload = typeof reply === 'string'
+        ? { content: reply, embeds: [], components: [], allowedMentions: { parse: [] as const } }
+        : { content: reply.content ?? '', embeds: reply.embeds, components: reply.components ?? [], allowedMentions: { parse: [] as const } };
+    } catch (error) {
+      log('error', 'message_edit_render_failed', { id: edit.id, guildId: edit.guildId, errorName: error instanceof Error ? error.name : 'UnknownError' });
+      await failEdit(edit, RENDER_FAILED);
+      return;
+    }
+    try {
+      if (edit.webhookId !== null) {
+        await webhooks.edit(channel, { webhookId: edit.webhookId, messageId: edit.messageId }, payload);
+      } else {
+        const message = await channel.messages.fetch(edit.messageId);
+        // Só mensagens do próprio bot: o Discord nem deixaria editar as de outras pessoas.
+        if (message.author.id !== client.user?.id) {
+          await failEdit(edit, NOT_EDITABLE);
+          return;
+        }
+        await message.edit(payload);
+      }
+    } catch (error) {
+      if (error instanceof WebhookSendError) await failEdit(edit, error.code);
+      else if (apiCodeOf(error) === UNKNOWN_MESSAGE_API_CODE) await failEdit(edit, MESSAGE_NOT_FOUND);
+      else await failEdit(edit, missingPermissionCode(error) ? MISSING_PERMISSION : EDIT_FAILED);
+      return;
+    }
+    try {
+      await database.deliveries.markEditApplied(edit.id);
+    } catch (error) {
+      log('error', 'message_edit_mark_applied_failed', { id: edit.id, errorName: error instanceof Error ? error.name : 'UnknownError' });
+    }
+  }
+
+  async function editCycle(): Promise<void> {
+    const edits = await database.deliveries.claimPendingEdits(10);
+    for (const edit of edits) {
+      try {
+        await applyEdit(edit);
+      } catch (error) {
+        await failEdit(edit, EDIT_FAILED).catch(() => {});
+        log('error', 'message_edit_item_failed', { id: edit.id, errorName: error instanceof Error ? error.name : 'UnknownError' });
+      }
     }
   }
 
@@ -225,6 +357,11 @@ export function createDeliveryPoller(
       }
     } catch (error) {
       log('error', 'delivery_poll_failed', { errorName: error instanceof Error ? error.name : 'UnknownError' });
+    }
+    try {
+      await editCycle();
+    } catch (error) {
+      log('error', 'message_edit_poll_failed', { errorName: error instanceof Error ? error.name : 'UnknownError' });
     } finally {
       cycleRunning = false;
     }

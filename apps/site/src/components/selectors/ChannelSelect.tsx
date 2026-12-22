@@ -12,6 +12,8 @@ type ChannelSelectProps = {
   onChange: (channelId: string) => void;
   /** Rótulo do campo; padrão "Canal". */
   label?: string;
+  /** Texto da opção vazia; padrão "Escolha um canal". Em filtro, algo como "Todos". */
+  placeholder?: string;
   disabled?: boolean;
 };
 
@@ -45,7 +47,7 @@ function renderChannels(channels: Channel[]) {
  *
  *     <ChannelSelect guildId={guildId} value={channelId} onChange={setChannelId} />
  */
-function ChannelSelect({ guildId, value, onChange, label = 'Canal', disabled = false }: ChannelSelectProps) {
+function ChannelSelect({ guildId, value, onChange, label = 'Canal', placeholder = 'Escolha um canal', disabled = false }: ChannelSelectProps) {
   return (
     <ResourceSelect
       guildId={guildId}
@@ -55,7 +57,7 @@ function ChannelSelect({ guildId, value, onChange, label = 'Canal', disabled = f
       disabled={disabled}
       load={listChannels}
       renderOptions={renderChannels}
-      placeholder="Escolha um canal"
+      placeholder={placeholder}
       emptyMessage="Este servidor não tem canais de texto."
       manualPlaceholder="ID do canal"
       loadingLabel="Carregando canais"

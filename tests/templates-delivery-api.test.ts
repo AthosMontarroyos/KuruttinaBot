@@ -18,14 +18,24 @@ type ChannelsResult =
   | { ok: true; items: { id: string; name: string; type: 'text'; category: null }[] }
   | { ok: false; reason: 'unavailable' | 'bot_not_in_guild' };
 
+type SavedWebhook = { webhook: { name: string; avatarUrl: string | null } | null } | null;
+
 async function start(
   deliveryResult: { ok: true } | { ok: false; code: 'quota' } = { ok: true },
   channels: ChannelsResult = { ok: true, items: [{ id: CHANNEL_ID, name: 'geral', type: 'text', category: null }] },
+  saved: SavedWebhook = { webhook: null },
+  setResult = true,
 ) {
+  const getWebhook = vi.fn().mockResolvedValue(saved);
+  const setWebhook = vi.fn().mockResolvedValue(setResult);
   const create = vi.fn().mockResolvedValue(deliveryResult);
   const listChannels = vi.fn().mockResolvedValue(channels);
   const database = {
-    templates: { get: vi.fn().mockResolvedValue({ name: 'boas-vindas', content: { embeds: [], components: [] }, createdAt: new Date(), updatedAt: new Date() }) },
+    templates: {
+      get: vi.fn().mockResolvedValue({ name: 'boas-vindas', content: { embeds: [], components: [] }, createdAt: new Date(), updatedAt: new Date() }),
+      getWebhook,
+      setWebhook,
+    },
     folders: {},
     deliveries: { create },
   };
@@ -44,61 +54,47 @@ async function start(
     });
     return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null };
   };
-  return { create, listChannels, post };
+  const webhookRoute = async (method: 'GET' | 'PUT', body?: unknown, origin: string | undefined = SITE_URL) => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/guilds/${GUILD_ID}/templates/boas-vindas/webhook`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> | null };
+  };
+  return { create, listChannels, post, getWebhook, setWebhook, webhookRoute };
 }
 
-describe('POST /templates/:name/deliveries with a webhook identity', () => {
-  it('keeps the plain delivery without webhook working', async () => {
+describe('POST /templates/:name/deliveries', () => {
+  it('queues the delivery as the bot when the template has no saved webhook', async () => {
     const { create, post } = await start();
     expect(await post({ channelId: CHANNEL_ID })).toEqual({ status: 202, body: { ok: true } });
     expect(create).toHaveBeenCalledExactlyOnceWith({ guildId: GUILD_ID, channelId: CHANNEL_ID, templateName: 'boas-vindas', requestedBy: ACTOR_ID });
   });
 
-  it('queues the delivery with the validated, normalized name and photo', async () => {
-    const { create, post } = await start();
-    const result = await post({ channelId: CHANNEL_ID, webhook: { name: ' Ateliê da Lua ', avatarUrl: 'HTTPS://Exemplo.com/foto.PNG' } });
-    expect(result.status).toBe(202);
+  it('queues the delivery with the webhook saved in the template', async () => {
+    const { create, post, getWebhook } = await start({ ok: true }, undefined, { webhook: { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.png' } });
+    expect((await post({ channelId: CHANNEL_ID })).status).toBe(202);
+    expect(getWebhook).toHaveBeenCalledExactlyOnceWith(GUILD_ID, 'boas-vindas');
     expect(create).toHaveBeenCalledExactlyOnceWith({
       guildId: GUILD_ID,
       channelId: CHANNEL_ID,
       templateName: 'boas-vindas',
       requestedBy: ACTOR_ID,
-      webhook: { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.PNG' },
+      webhook: { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.png' },
     });
   });
 
-  it('accepts a name without photo', async () => {
+  it('does not take the webhook from the request: only the saved one counts', async () => {
     const { create, post } = await start();
-    expect((await post({ channelId: CHANNEL_ID, webhook: { name: 'Lua', avatarUrl: null } })).status).toBe(202);
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ webhook: { name: 'Lua', avatarUrl: null } }));
-  });
-
-  it.each([
-    ['empty name', { name: '' }, 'invalid_webhook_name'],
-    ['forbidden word in the name', { name: 'discord' }, 'invalid_webhook_name'],
-    ['name that is not text', { name: 7 }, 'invalid_webhook_name'],
-    ['http photo', { name: 'Lua', avatarUrl: 'http://exemplo.com/a.png' }, 'invalid_webhook_avatar'],
-    ['photo with credentials', { name: 'Lua', avatarUrl: 'https://u:p@exemplo.com/a.png' }, 'invalid_webhook_avatar'],
-    ['photo that is not an image', { name: 'Lua', avatarUrl: 'https://exemplo.com/a.exe' }, 'invalid_webhook_avatar'],
-    ['photo with a variable', { name: 'Lua', avatarUrl: 'https://exemplo.com/{user.avatar}.png' }, 'invalid_webhook_avatar'],
-    ['extra field', { name: 'Lua', token: 'x' }, 'invalid_json'],
-  ])('rejects %s with 422 and queues nothing', async (_label, webhook, code) => {
-    const { create, post } = await start();
-    expect(await post({ channelId: CHANNEL_ID, webhook })).toEqual({ status: 422, body: { error: code } });
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('rejects a webhook that is not an object', async () => {
-    const { create, post } = await start();
-    expect(await post({ channelId: CHANNEL_ID, webhook: 'Lua' })).toEqual({ status: 422, body: { error: 'invalid_json' } });
-    expect(await post({ channelId: CHANNEL_ID, webhook: ['Lua'] })).toEqual({ status: 422, body: { error: 'invalid_json' } });
+    expect(await post({ channelId: CHANNEL_ID, webhook: { name: 'Outra pessoa' } })).toEqual({ status: 422, body: { error: 'invalid_json' } });
     expect(create).not.toHaveBeenCalled();
   });
 
   it('still requires the same origin and a valid channel', async () => {
     const { create, post } = await start();
-    expect((await post({ channelId: CHANNEL_ID, webhook: { name: 'Lua' } }, 'https://outro.example')).status).toBe(403);
-    expect(await post({ channelId: 'abc', webhook: { name: 'Lua' } })).toEqual({ status: 422, body: { error: 'invalid_channel_id' } });
+    expect((await post({ channelId: CHANNEL_ID }, 'https://outro.example')).status).toBe(403);
+    expect(await post({ channelId: 'abc' })).toEqual({ status: 422, body: { error: 'invalid_channel_id' } });
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -120,6 +116,64 @@ describe('POST /templates/:name/deliveries with a webhook identity', () => {
 
   it('reports the queue quota as 409', async () => {
     const { post } = await start({ ok: false, code: 'quota' });
-    expect(await post({ channelId: CHANNEL_ID, webhook: { name: 'Lua' } })).toEqual({ status: 409, body: { error: 'quota' } });
+    expect(await post({ channelId: CHANNEL_ID })).toEqual({ status: 409, body: { error: 'quota' } });
+  });
+});
+
+describe('/templates/:name/webhook', () => {
+  it('reads the saved webhook', async () => {
+    const { webhookRoute } = await start({ ok: true }, undefined, { webhook: { name: 'Lua', avatarUrl: null } });
+    expect(await webhookRoute('GET')).toEqual({ status: 200, body: { webhook: { name: 'Lua', avatarUrl: null } } });
+  });
+
+  it('answers 404 for a template that does not exist', async () => {
+    const { webhookRoute } = await start({ ok: true }, undefined, null);
+    expect((await webhookRoute('GET')).status).toBe(404);
+  });
+
+  it('saves the validated, normalized name and photo', async () => {
+    const { webhookRoute, setWebhook } = await start();
+    const result = await webhookRoute('PUT', { webhook: { name: ' Ateliê da Lua ', avatarUrl: 'HTTPS://Exemplo.com/foto.PNG' } });
+    expect(result).toEqual({ status: 200, body: { webhook: { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.PNG' } } });
+    expect(setWebhook).toHaveBeenCalledExactlyOnceWith(GUILD_ID, 'boas-vindas', { name: 'Ateliê da Lua', avatarUrl: 'https://exemplo.com/foto.PNG' });
+  });
+
+  it('accepts a name without photo and clears the webhook with null', async () => {
+    const { webhookRoute, setWebhook } = await start();
+    expect((await webhookRoute('PUT', { webhook: { name: 'Lua', avatarUrl: null } })).status).toBe(200);
+    expect((await webhookRoute('PUT', { webhook: null })).status).toBe(200);
+    expect(setWebhook).toHaveBeenNthCalledWith(1, GUILD_ID, 'boas-vindas', { name: 'Lua', avatarUrl: null });
+    expect(setWebhook).toHaveBeenNthCalledWith(2, GUILD_ID, 'boas-vindas', null);
+  });
+
+  it.each([
+    ['empty name', { name: '' }, 'invalid_webhook_name'],
+    ['forbidden word in the name', { name: 'discord' }, 'invalid_webhook_name'],
+    ['name that is not text', { name: 7 }, 'invalid_webhook_name'],
+    ['http photo', { name: 'Lua', avatarUrl: 'http://exemplo.com/a.png' }, 'invalid_webhook_avatar'],
+    ['photo with credentials', { name: 'Lua', avatarUrl: 'https://u:p@exemplo.com/a.png' }, 'invalid_webhook_avatar'],
+    ['photo that is not an image', { name: 'Lua', avatarUrl: 'https://exemplo.com/a.exe' }, 'invalid_webhook_avatar'],
+    ['photo with a variable', { name: 'Lua', avatarUrl: 'https://exemplo.com/{user.avatar}.png' }, 'invalid_webhook_avatar'],
+    ['extra field', { name: 'Lua', token: 'x' }, 'invalid_json'],
+    ['not an object', 'Lua', 'invalid_json'],
+    ['array', ['Lua'], 'invalid_json'],
+  ])('rejects %s with 422 and saves nothing', async (_label, webhook, code) => {
+    const { webhookRoute, setWebhook } = await start();
+    expect(await webhookRoute('PUT', { webhook })).toEqual({ status: 422, body: { error: code } });
+    expect(setWebhook).not.toHaveBeenCalled();
+  });
+
+  it('rejects a body without the webhook field or with other fields', async () => {
+    const { webhookRoute, setWebhook } = await start();
+    expect((await webhookRoute('PUT', {})).status).toBe(422);
+    expect((await webhookRoute('PUT', { webhook: null, extra: 1 })).status).toBe(422);
+    expect(setWebhook).not.toHaveBeenCalled();
+  });
+
+  it('requires the same origin to save and answers 404 when the template is gone', async () => {
+    const { webhookRoute, setWebhook } = await start({ ok: true }, undefined, { webhook: null }, false);
+    expect((await webhookRoute('PUT', { webhook: { name: 'Lua' } }, 'https://outro.example')).status).toBe(403);
+    expect(setWebhook).not.toHaveBeenCalled();
+    expect((await webhookRoute('PUT', { webhook: { name: 'Lua' } })).status).toBe(404);
   });
 });

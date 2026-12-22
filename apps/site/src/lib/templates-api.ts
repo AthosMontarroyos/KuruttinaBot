@@ -131,14 +131,21 @@ async function moveTemplate(guildId: string, name: string, folderId: number | nu
   return request('PATCH', `${basePath(guildId)}/${encodeURIComponent(name)}/folder`, { folderId });
 }
 
-/** `webhook` (opcional): envia por webhook com esse nome e foto, só neste pedido. */
-async function requestDelivery(
-  guildId: string,
-  name: string,
-  channelId: string,
-  webhook?: { name: string; avatarUrl: string | null },
-): Promise<ApiResult<{ ok: true }>> {
-  return request('POST', `${basePath(guildId)}/${encodeURIComponent(name)}/deliveries`, webhook ? { channelId, webhook } : { channelId });
+/** Pede o envio do modelo salvo a um canal. O nome e a foto do webhook, se houver, são os salvos no próprio modelo. */
+async function requestDelivery(guildId: string, name: string, channelId: string): Promise<ApiResult<{ ok: true }>> {
+  return request('POST', `${basePath(guildId)}/${encodeURIComponent(name)}/deliveries`, { channelId });
+}
+
+type WebhookIdentity = { name: string; avatarUrl: string | null };
+
+/** Webhook (nome e foto) salvo no modelo; `webhook: null` envia como o próprio bot. */
+async function getTemplateWebhook(guildId: string, name: string): Promise<ApiResult<{ webhook: WebhookIdentity | null }>> {
+  return request('GET', `${basePath(guildId)}/${encodeURIComponent(name)}/webhook`);
+}
+
+/** Salva (ou, com `null`, tira) o webhook do modelo. */
+async function saveTemplateWebhook(guildId: string, name: string, webhook: WebhookIdentity | null): Promise<ApiResult<{ webhook: WebhookIdentity | null }>> {
+  return request('PUT', `${basePath(guildId)}/${encodeURIComponent(name)}/webhook`, { webhook });
 }
 
 /** O que a importação criou ou criaria, e o que ficou de fora ou mudou de nome. */
@@ -208,6 +215,8 @@ export {
   deleteTemplate,
   moveTemplate,
   requestDelivery,
+  getTemplateWebhook,
+  saveTemplateWebhook,
   fetchBundle,
   importBundle,
   transferBundle,
@@ -216,4 +225,4 @@ export {
   renameFolder,
   removeFolder,
 };
-export type { BundleOutcome, BundleReport, BundleSummary, TemplateSummary, TemplateDetail, FolderSummary, ValidationDetail, TemplateErrorCode, ApiResult };
+export type { WebhookIdentity, BundleOutcome, BundleReport, BundleSummary, TemplateSummary, TemplateDetail, FolderSummary, ValidationDetail, TemplateErrorCode, ApiResult };

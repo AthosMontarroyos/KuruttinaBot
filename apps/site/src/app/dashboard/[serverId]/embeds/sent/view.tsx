@@ -7,6 +7,7 @@ import { ChannelSelect } from '../../../../../components/selectors/ChannelSelect
 import { TemplateSelect } from '../../../../../components/selectors/TemplateSelect';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
 import { useFloatingNotice } from '../../../../../components/FloatingNotice';
+import { getTemplate } from '../../../../../lib/templates-api';
 import { getSent, getSentEdit, listSent, requestSentEdit, type SentFilters, type SentMessage } from '../../../../../lib/sent-api';
 import { card, compactOutlineButton, compactPrimaryButton, outlineButton, SaveButton, StatusSkeleton } from '../../../ui';
 
@@ -106,12 +107,32 @@ function Row({ item, onEdit }: { item: SentMessage; onEdit: (item: SentMessage) 
 function EditCard({ guildId, editing, onClose, onSaved }: { guildId: string; editing: Editing; onClose: () => void; onSaved: () => void }) {
   const [json, setJson] = useState(editing.contentJson ?? '');
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [synced, setSynced] = useState(false);
+  // Muda quando o conteúdo é trocado de fora (Sincronizar), para o editor recomeçar com ele.
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(editing.error);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+
+  /** Traz o estado atual do modelo para o editor; só vai ao Discord quando a pessoa salva. */
+  async function sync() {
+    setSyncing(true);
+    setError(null);
+    const result = await getTemplate(guildId, editing.name);
+    if (!alive.current) return;
+    setSyncing(false);
+    if (!result.ok) {
+      setError(result.error === 'not_found' ? 'O modelo não existe mais.' : 'Não consegui buscar o modelo agora.');
+      return;
+    }
+    setJson(JSON.stringify(result.data.content));
+    setRevision((current) => current + 1);
+    setSynced(true);
+  }
 
   async function save() {
     setSaving(true);
@@ -157,15 +178,19 @@ function EditCard({ guildId, editing, onClose, onSaved }: { guildId: string; edi
       {editing.contentJson === null ? (
         error ? null : <StatusSkeleton label="Carregando mensagem" rows={['h-40']} />
       ) : (
-        <MessageEditor initialJson={editing.contentJson} onChange={setJson} allowComponents={false} allowJson={false} />
+        <MessageEditor key={revision} initialJson={json} onChange={setJson} allowComponents={false} allowJson={false} />
       )}
       {error ? <ErrorMessage message={error} /> : null}
       {editing.contentJson !== null ? (
         <div className="flex gap-3">
           <SaveButton saving={saving} savingLabel="Salvando no Discord" onClick={() => void save()}>Salvar no Discord</SaveButton>
+          <button className={outlineButton} type="button" disabled={saving || syncing} onClick={() => void sync()}>
+            {syncing ? 'Buscando o modelo…' : 'Sincronizar com o modelo'}
+          </button>
           <button className={outlineButton} type="button" onClick={onClose}>Cancelar</button>
         </div>
       ) : null}
+      {synced ? <p className="text-[13px] text-muted">O editor agora mostra o modelo como está salvo. Ele só vai para o Discord quando você salvar.</p> : null}
     </div>
   );
 }

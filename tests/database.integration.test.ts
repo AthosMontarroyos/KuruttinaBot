@@ -401,6 +401,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       'member_event_messages',
       'message_components',
       'message_deliveries',
+      'message_edits',
       'message_log_cache',
       'message_template_folders',
       'message_templates',
@@ -442,6 +443,7 @@ describe('PostgreSQL runtime isolation', { timeout: 15_000 }, () => {
       member_event_messages: { kuruttina_bot: ['SELECT'], kuruttina_site: ['INSERT', 'SELECT', 'UPDATE'] },
       message_components: { kuruttina_bot: ['SELECT'], kuruttina_site: siteWrite },
       message_deliveries: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
+      message_edits: { kuruttina_bot: ['SELECT', 'UPDATE'], kuruttina_site: ['INSERT', 'SELECT'] },
       // Cópia cifrada das mensagens para o log de mensagem apagada (20261216010000_message_log_cache.sql): só o bot.
       message_log_cache: { kuruttina_bot: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'] },
       message_template_folders: { kuruttina_site: siteWrite },
@@ -1003,6 +1005,37 @@ describe('fila de entrega de mensagens (etapa 1D)', () => {
     const row = await admin.query('SELECT status, error FROM bot_private.message_deliveries WHERE id = $1', [claimed!.id]);
     expect(row.rows[0]).toEqual({ status: 'failed', error: 'unknown_outcome' });
     expect(await bot.deliveries.markSent(claimed!.id)).toBe(false);
+  });
+
+  it('registra o envio de template salvo, lista na aba Enviadas e aplica a edição pela fila', async () => {
+    const channelId = '666948364507545600';
+    const messageId = '777948364507545601';
+    expect(await site.deliveries.create({ guildId: ids.guildId, channelId, templateName: 'painel-enviado', requestedBy: ids.creatorId })).toEqual({ ok: true });
+    // Teste de Entrada e saída (sem template salvo): nunca entra na aba.
+    expect(await site.deliveries.create({ guildId: ids.guildId, channelId, content: { content: 'oi' }, requestedBy: ids.creatorId })).toEqual({ ok: true });
+    const claimed = await bot.deliveries.claimPending(10);
+    const painel = claimed.find((item) => item.templateName === 'painel-enviado')!;
+    for (const item of claimed) {
+      expect(await bot.deliveries.markSent(item.id, item.templateName === null ? undefined : { messageId, webhookId: null, sentContent: { content: 'Olá {user}' } })).toBe(true);
+    }
+
+    const page = await site.deliveries.listTracked(ids.guildId, { templateName: 'painel-enviado' });
+    expect(page.items.map((item) => item.id)).toEqual([painel.id]);
+    expect(page.items[0]).toEqual(expect.objectContaining({ status: 'sent', messageId, webhook: null }));
+    expect((await site.deliveries.listTracked(ids.guildId, {})).items.every((item) => item.templateName !== null)).toBe(true);
+    expect((await site.deliveries.listTracked(ids.guildId, { kind: 'webhook' })).items.find((item) => item.id === painel.id)).toBeUndefined();
+    expect(await site.deliveries.getTracked(ids.guildId, painel.id)).toEqual(expect.objectContaining({ sentContent: { content: 'Olá {user}' } }));
+
+    const queued = await site.deliveries.requestEdit({ guildId: ids.guildId, deliveryId: painel.id, content: { content: 'Novo texto' }, requestedBy: ids.creatorId });
+    expect(queued).toEqual({ ok: true, id: expect.any(Number) });
+    if (!queued.ok) throw new Error('edição não enfileirada');
+    expect(await site.deliveries.requestEdit({ guildId: ids.guildId, deliveryId: 999999999, content: { content: 'x' }, requestedBy: ids.creatorId })).toEqual({ ok: false, code: 'not_found' });
+
+    const [edit] = await bot.deliveries.claimPendingEdits(10);
+    expect(edit).toEqual(expect.objectContaining({ deliveryId: painel.id, messageId, content: { content: 'Novo texto' } }));
+    expect(await bot.deliveries.markEditApplied(edit!.id)).toBe(true);
+    expect(await site.deliveries.getEdit(ids.guildId, queued.id)).toEqual({ status: 'applied', error: null });
+    expect(await site.deliveries.getTracked(ids.guildId, painel.id)).toEqual(expect.objectContaining({ sentContent: { content: 'Novo texto' }, editedAt: expect.anything() }));
   });
 
   it('grava a identidade de webhook do pedido e o bot a recebe ao reivindicar', async () => {

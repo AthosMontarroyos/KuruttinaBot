@@ -101,7 +101,10 @@ function EditCard({ guildId, editing, onClose, onSaved }: { guildId: string; edi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(editing.error);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   async function save() {
     setSaving(true);

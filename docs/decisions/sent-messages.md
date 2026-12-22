@@ -18,6 +18,8 @@ Decisão de 22 de dezembro de 2026, a pedido do responsável (v0.6.0). Reverte a
 - **Privacidade da API:** a lista não expõe ID de pessoa nem de mensagem como campo; o link do Discord (só quando o envio deu certo) já leva o ID da mensagem, por desenho. Nome de quem pediu vem do cache de membros e some se não for conhecido.
 - **Códigos de falha da edição:** `webhook_gone`, `message_not_found`, `requester_missing_permission`, `missing_permission`, `not_editable`, `invalid_template`, `render_failed`, `unknown_outcome` (edição reivindicada há mais de 5 minutos sem resultado: não é reaplicada).
 
+- **Sem trava de linha no site:** `requestEdit` não usa `FOR SHARE`/`FOR UPDATE`; o papel do site só tem SELECT e INSERT em `message_deliveries` e travar linha exige UPDATE. A FK composta de `message_edits` basta.
+
 ## Limites conhecidos
 
 - Salvar o modelo e salvar o webhook são duas chamadas; se só a do webhook falhar, a tela avisa que o modelo foi salvo.

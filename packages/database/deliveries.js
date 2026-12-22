@@ -155,11 +155,13 @@ export async function getTracked(client, guildId, id) {
  * @param {import('pg').PoolClient} client
  * @param {{guildId: string, deliveryId: number, content: unknown, requestedBy: string}} input
  * @returns {Promise<{ok: true, id: number}|{ok: false, code: 'not_found'|'not_editable'|'quota'}>} */
+// Sem `FOR SHARE`: o site só tem SELECT e INSERT em message_deliveries, e travar linha exige UPDATE. Não é preciso: `sent` é
+// terminal, o site nunca apaga entregas e a FK composta de message_edits recusa o pedido se a entrega sumir.
 export async function requestEdit(client, { guildId, deliveryId, content, requestedBy }) {
   try {
     return await withGuildTransaction(client, guildId, async (tx) => {
       const found = await tx.query(
-        'SELECT status, message_id FROM bot_private.message_deliveries WHERE guild_id = $1 AND id = $2 AND tracked FOR SHARE',
+        'SELECT status, message_id FROM bot_private.message_deliveries WHERE guild_id = $1 AND id = $2 AND tracked',
         [guildId, deliveryId],
       );
       const row = found.rows[0];

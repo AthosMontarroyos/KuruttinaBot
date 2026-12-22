@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applySuggestion, detectTrigger, filterSuggestions, keepDismissed, mentionText, type SuggestionItem } from '../apps/site/src/components/message-editor/autocomplete.js';
 
-const smile: SuggestionItem = { kind: 'emoji', id: '333', name: 'smile', animated: false, url: 'https://cdn.discordapp.com/emojis/333.png' };
+const smile: SuggestionItem = { kind: 'emoji', id: '333', name: 'smile', animated: false, url: 'https://cdn.discordapp.com/emojis/333.png', group: null };
 const channel: SuggestionItem = { kind: 'channel', id: '111', name: 'geral', group: null, voice: false };
 const role: SuggestionItem = { kind: 'role', id: '222', name: 'Mod', color: null };
 

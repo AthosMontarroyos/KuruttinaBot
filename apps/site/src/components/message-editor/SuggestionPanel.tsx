@@ -34,7 +34,8 @@ function OptionContent({ item }: { item: SuggestionItem }) {
     return (
       <>
         <img src={item.url} alt="" width={24} height={24} className="size-6 shrink-0 object-contain" />
-        <span className="min-w-0 truncate">:{item.name}:</span>
+        <span className="min-w-0 flex-1 truncate">:{item.name}:</span>
+        {item.group ? <span className="max-w-[45%] truncate text-xs text-[#949ba4]">{item.group}</span> : null}
       </>
     );
   }

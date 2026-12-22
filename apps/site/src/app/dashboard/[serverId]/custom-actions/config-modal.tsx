@@ -16,6 +16,7 @@ import {
 import { defaultFunctionConfig, FunctionConfigEditor, functionTypeMeta, readRoleIds, rolesOnlyFieldKey } from './function-config';
 import { ErrorMessage } from '../../../../components/ErrorMessage';
 import { useDismiss } from '../../../../lib/dismiss';
+import { moveItem } from '../../../../lib/move';
 import { CloseIcon, GearIcon } from '../../../../components/icons';
 
 const functionTypes = functionTypeMeta;
@@ -623,6 +624,10 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
     changeOptions([...options, { key: nextKey.current++, optionKey: newOptionKey(), label: '', functions: [] }]);
   }
 
+  function moveOption(index: number, direction: -1 | 1) {
+    changeOptions(moveItem(options, index, direction));
+  }
+
   function removeOption(key: number) {
     changeOptions(options.filter((option) => option.key !== key));
   }
@@ -718,6 +723,26 @@ export function SelectConfigModal({ guildId, action, onClose, onSaved }: ModalPr
                         disabled={saving}
                         onChange={(event) => updateOption(option.key, { label: event.target.value })}
                       />
+                      <button
+                        type="button"
+                        className={compactOutlineButton}
+                        aria-label={`Mover opção ${number} para cima`}
+                        title="Subir"
+                        disabled={saving || index === 0}
+                        onClick={() => moveOption(index, -1)}
+                      >
+                        ▲
+                      </button>
+                      <button
+                        type="button"
+                        className={compactOutlineButton}
+                        aria-label={`Mover opção ${number} para baixo`}
+                        title="Descer"
+                        disabled={saving || index === options.length - 1}
+                        onClick={() => moveOption(index, 1)}
+                      >
+                        ▼
+                      </button>
                       <button
                         type="button"
                         className={compactDangerIconButton}

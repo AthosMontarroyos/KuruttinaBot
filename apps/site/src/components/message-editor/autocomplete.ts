@@ -2,7 +2,7 @@
 
 export type SuggestionKind = 'emoji' | 'channel' | 'role';
 export type SuggestionItem =
-  | { kind: 'emoji'; id: string; name: string; animated: boolean; url: string }
+  | { kind: 'emoji'; id: string; name: string; animated: boolean; url: string; group: string | null }
   | { kind: 'channel'; id: string; name: string; group: string | null; voice: boolean }
   | { kind: 'role'; id: string; name: string; color: string | null };
 /** Gatilho aberto antes do cursor: `start` é o índice do caractere gatilho (`:`, `#` ou `@`); `end` é a posição do cursor. */

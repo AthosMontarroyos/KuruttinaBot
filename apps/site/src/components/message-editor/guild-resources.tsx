@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SuggestionItem, SuggestionKind } from './autocomplete';
-import { listChannels, listEmojis, listRoles, listVoiceChannels } from '../../lib/guild-api';
+import { listChannels, listEmojis, listRoles, listSharedEmojis, listVoiceChannels } from '../../lib/guild-api';
 
 type ResourceStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type ResourceState<T> = { status: ResourceStatus; items: T[] };
@@ -61,11 +61,26 @@ function GuildResourcesScope({ guildId, children }: { guildId: string | undefine
 
     if (kind === 'emoji') {
       setEmoji({ status: 'loading', items: [] });
-      listEmojis(guildId).then((result) => {
+      // Os emojis do servidor aberto vêm primeiro; os dos outros servidores em comum (como no seletor de emoji) entram depois.
+      // A lista dos outros pode falhar sem derrubar a do servidor aberto.
+      Promise.all([listEmojis(guildId), listSharedEmojis(guildId)]).then(([own, shared]) => {
         if (!mounted.current) return;
-        setEmoji(result.ok
-          ? { status: 'ready', items: result.items.map((item): EmojiItem => ({ kind: 'emoji', id: item.id, name: item.name, animated: item.animated, url: item.url })) }
-          : { status: 'error', items: [] });
+        if (!own.ok) {
+          setEmoji({ status: 'error', items: [] });
+          return;
+        }
+        const seen = new Set<string>();
+        const items: EmojiItem[] = [];
+        const add = (list: { id: string; name: string; animated: boolean; url: string }[], group: string | null) => {
+          for (const item of list) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            items.push({ kind: 'emoji', id: item.id, name: item.name, animated: item.animated, url: item.url, group });
+          }
+        };
+        add(own.items, null);
+        if (shared.ok) for (const server of shared.items) add(server.emojis, server.name);
+        setEmoji({ status: 'ready', items });
       });
     } else if (kind === 'channel') {
       setChannel({ status: 'loading', items: [] });

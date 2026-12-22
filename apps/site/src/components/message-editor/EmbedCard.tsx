@@ -409,10 +409,14 @@ type EmbedCardProps = {
   index: number;
   onChange?: (embed: EditorEmbed) => void;
   onRemove?: () => void;
+  /** Troca o embed de lugar com o vizinho; sem ela, ou com `canMoveUp`/`canMoveDown` falsos, o botão fica desativado. */
+  onMove?: (direction: -1 | 1) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   readOnly?: boolean;
 };
 
-export function EmbedCard({ embed, index, onChange = () => undefined, onRemove = () => undefined, readOnly = false }: EmbedCardProps) {
+export function EmbedCard({ embed, index, onChange = () => undefined, onRemove = () => undefined, onMove, canMoveUp = false, canMoveDown = false, readOnly = false }: EmbedCardProps) {
   const [ghostKey, setGhostKey] = useState(() => takeKey());
   const patch = (changes: Partial<EditorEmbed>) => onChange({ ...embed, ...changes });
 
@@ -439,7 +443,13 @@ export function EmbedCard({ embed, index, onChange = () => undefined, onRemove =
         <div className="flex flex-wrap items-center gap-1 text-xs text-[#b5bac1]">
           <span className="mr-1">Embed {index + 1}</span>
           {embed.color !== '' ? <button type="button" className={chipButton} onClick={() => patch({ color: '' })}>Remover cor</button> : null}
-          <button type="button" className={`${chipButton} ml-auto`} onClick={onRemove}>Remover embed</button>
+          {onMove ? (
+            <>
+              <button type="button" aria-label={`Mover embed ${index + 1} para cima`} title="Mover para cima" disabled={!canMoveUp} className={`${chipButton} ml-auto disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent`} onClick={() => onMove(-1)}>▲</button>
+              <button type="button" aria-label={`Mover embed ${index + 1} para baixo`} title="Mover para baixo" disabled={!canMoveDown} className={`${chipButton} disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent`} onClick={() => onMove(1)}>▼</button>
+            </>
+          ) : null}
+          <button type="button" className={`${chipButton} ${onMove ? '' : 'ml-auto'}`} onClick={onRemove}>Remover embed</button>
         </div>
       )}
       <div className="flex rounded bg-[#2b2d31] text-sm">

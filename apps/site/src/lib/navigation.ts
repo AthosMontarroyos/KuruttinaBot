@@ -5,6 +5,9 @@ import { useSyncExternalStore } from 'react';
 // Rotas respondidas pelo servidor (login OAuth, API): precisam de uma navegação real, não de uma troca de tela.
 const serverPaths = /^\/(?:auth|api)\//u;
 
+// O CSP vem com o documento: só uma carga real do painel libera as imagens https do preview. Entrar nele por troca de tela, vindo da Home ou de outra página pública, manteria o CSP restrito dessa página.
+const dashboardPaths = /^\/dashboard(?:\/|$)/u;
+
 type Listener = () => void;
 
 // Um único listener de clique e de popstate para o site inteiro: todo `usePathname` lê o mesmo estado.
@@ -35,6 +38,7 @@ function onClick(event: MouseEvent): void {
   }
   if (url.origin !== location.origin || serverPaths.test(url.pathname)) return;
   if (url.pathname === location.pathname && url.search === location.search) return;
+  if (dashboardPaths.test(url.pathname) && !dashboardPaths.test(location.pathname)) return;
   event.preventDefault();
   history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
   notify();

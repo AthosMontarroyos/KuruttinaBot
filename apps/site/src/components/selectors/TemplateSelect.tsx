@@ -10,6 +10,8 @@ type TemplateSelectProps = {
   value: string;
   onChange: (name: string) => void;
   label: string;
+  /** Texto da opção vazia; padrão "Escolha um template". Em filtro, algo como "Todos". */
+  placeholder?: string;
   disabled?: boolean;
 };
 
@@ -33,7 +35,7 @@ function missingTemplate(templates: TemplateSummary[], name: string): string | n
  * Seleção de um template de Mensagens do servidor, por nome. Um nome guardado que não existe mais aparece como
  * "(não existe mais)", para o administrador ver e trocar.
  */
-function TemplateSelect({ guildId, value, onChange, label, disabled = false }: TemplateSelectProps) {
+function TemplateSelect({ guildId, value, onChange, label, placeholder = 'Escolha um template', disabled = false }: TemplateSelectProps) {
   return (
     <ResourceSelect
       guildId={guildId}
@@ -45,7 +47,7 @@ function TemplateSelect({ guildId, value, onChange, label, disabled = false }: T
       renderOptions={renderTemplates}
       missingLabel={missingTemplate}
       describeError={(error: TemplateErrorCode) => errorText(error)}
-      placeholder="Escolha um template"
+      placeholder={placeholder}
       emptyMessage="Nenhum template criado ainda. Crie um em Templates."
       loadingLabel="Carregando templates"
     />

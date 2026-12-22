@@ -31,7 +31,9 @@ Nos campos de texto do editor (mensagem, título, descrição, nome e valor de c
 - **Dados:** `guild-resources.tsx` (`GuildResourcesProvider`, dentro do `PreviewProvider`) busca cada lista uma vez por servidor, só quando é preciso (gatilho aberto ou menção no texto), em `/api/guilds/:guildId/channels|voice-channels|roles|emojis`.
 - **Notificação:** a menção só notifica quem o bot deixa (veja Entrada e saída). Cargo e canal aparecem destacados, mas o bot envia com `parse: []`, então cargo nunca é notificado; menção dentro de embed nunca notifica.
 
-## Enviar como webhook (14 de dezembro de 2026)
+## Enviar como webhook (14 de dezembro de 2026; revisado em 22 de dezembro de 2026)
+
+**Atualização (v0.6.0):** o webhook tem aba própria, **Webhook** (`WebhookPanel`): interruptor, nome, foto e prévia do perfil, salvos junto com o modelo (`webhook_name` e `webhook_avatar_url` em `message_templates`). A aba **Enviar** só escolhe o canal e mostra "Será enviado como …". As mensagens enviadas aparecem em Mensagens, **Enviadas** (`embeds/sent/view.tsx`), onde podem ser editadas. Veja a [decisão](../decisions/sent-messages.md). O texto abaixo é o original e vale no que não contradiz isso.
 
 A aba **Enviar** dos modelos (`SendPanel`, em `embeds/templates/TemplateModals.tsx`) tem o interruptor **Enviar como webhook**, com **Nome do webhook** e **Foto (link da imagem)**, a **Prévia do perfil** (a mensagem com o nome e a foto escolhidos, via `MessagePreview` com `profile`) e o aviso fixo de que o bot não gerencia a mensagem. Nome e foto valem só para aquele envio; Entrada e saída não tem essa opção. A foto só é carregada na prévia depois de passar na validação (`@kuruttina/message-templates/webhook`); antes disso a prévia mostra a inicial do nome. Regras, motivo e limites estão na [decisão](../decisions/message-templates.md). O atalho **Enviar** na tela de detalhe do modelo (ao lado de Ver JSON, Editar e Apagar) abre o editor já nessa aba (`initialPanel="send"` do `MessageEditor`). Desenho em "Painel do servidor": páginas Mensagens — Templates (detalhe do modelo e aba Enviar, claro, escuro e celular).
 

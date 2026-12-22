@@ -122,6 +122,35 @@ export async function getContent(client, guildId, name) {
   });
 }
 
+/** Webhook salvo no template (nome e foto do envio). `null` no retorno: o template não existe.
+ * @param {import('pg').PoolClient} client @param {string} guildId @param {string} name
+ * @returns {Promise<{webhook: {name: string, avatarUrl: string|null}|null}|null>} */
+export async function getWebhook(client, guildId, name) {
+  return withGuildTransaction(client, guildId, async (tx) => {
+    const result = await tx.query(
+      'SELECT webhook_name, webhook_avatar_url FROM bot_private.message_templates WHERE guild_id = $1 AND name = $2',
+      [guildId, name],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return { webhook: row.webhook_name === null ? null : { name: row.webhook_name, avatarUrl: row.webhook_avatar_url } };
+  });
+}
+
+/** Salva (ou, com `null`, tira) o webhook do template. Não mexe na versão nem no conteúdo: o conflito de edição do
+ * template continua sendo só do conteúdo.
+ * @param {import('pg').PoolClient} client @param {string} guildId @param {string} name @param {{name: string, avatarUrl: string|null}|null} webhook
+ * @returns {Promise<boolean>} false quando o template não existe */
+export async function setWebhook(client, guildId, name, webhook) {
+  return withGuildTransaction(client, guildId, async (tx) => {
+    const result = await tx.query(
+      'UPDATE bot_private.message_templates SET webhook_name = $3, webhook_avatar_url = $4 WHERE guild_id = $1 AND name = $2',
+      [guildId, name, webhook?.name ?? null, webhook?.avatarUrl ?? null],
+    );
+    return (result.rowCount ?? 0) > 0;
+  });
+}
+
 /** @param {import('pg').PoolClient} client @param {string} guildId
  * @returns {Promise<{templates: number, buttons: number, menus: number}>} */
 export async function usage(client, guildId) {

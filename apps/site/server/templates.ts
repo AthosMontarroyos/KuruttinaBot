@@ -324,27 +324,43 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
     if (!read) return;
     const body = read.body;
     if (typeof body !== 'object' || body === null) { sendJson(res, 422, { error: 'invalid_json' }); return; }
-    const { channelId, webhook } = body as { channelId?: unknown; webhook?: unknown };
+    // O nome e a foto do webhook vêm do que está salvo no template, nunca do pedido: o corpo só traz o canal.
+    const { channelId } = body as { channelId?: unknown };
+    if (Object.keys(body).some((key) => key !== 'channelId')) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     if (!isDiscordSnowflake(channelId)) { sendJson(res, 422, { error: 'invalid_channel_id' }); return; }
-    // Envio por webhook (opcional): só `name` e `avatarUrl`; qualquer outro campo é recusado.
-    let identity: { name: string; avatarUrl: string | null } | undefined;
-    if (webhook !== undefined && webhook !== null) {
-      const fields = typeof webhook === 'object' && !Array.isArray(webhook) ? (webhook as Record<string, unknown>) : null;
-      if (fields === null || Object.keys(fields).some((key) => key !== 'name' && key !== 'avatarUrl')) {
-        sendJson(res, 422, { error: 'invalid_json' });
-        return;
-      }
-      const checked = validateWebhookIdentity(fields);
-      if (!checked.ok) { sendJson(res, 422, { error: checked.code }); return; }
-      identity = checked.value;
-    }
     const record = await service.getTemplate(guildId, name);
     if (record === null) { sendJson(res, 404, { error: 'not_found' }); return; }
     // O bot também barra canal de fora, mas o painel responde já, sem entrar na fila.
     if (!(await respondUnlessChannelInGuild(res, discord, guildId, channelId))) return;
+    const saved = await database.templates.getWebhook(guildId, name);
+    const identity = saved?.webhook ?? undefined;
     const result = await database.deliveries.create({ guildId, channelId, templateName: name, requestedBy: actorId, ...(identity ? { webhook: identity } : {}) });
     if (!result.ok) { sendJson(res, 409, { error: result.code }); return; }
     sendJson(res, 202, { ok: true });
+  }
+
+  /** Webhook (nome e foto) salvo no template: `{ webhook: null }` quando o modelo envia como o próprio bot. */
+  async function handleGetWebhook(res: ServerResponse, guildId: string, name: string): Promise<void> {
+    const saved = await database.templates.getWebhook(guildId, name);
+    if (saved === null) { sendJson(res, 404, { error: 'not_found' }); return; }
+    sendJson(res, 200, saved);
+  }
+
+  async function handleSetWebhook(req: IncomingMessage, res: ServerResponse, guildId: string, name: string): Promise<void> {
+    const read = await readJsonBodyOrRespond(req, res, 2_000);
+    if (!read) return;
+    const body = asRecord(read.body);
+    if (body === undefined || Object.keys(body).some((key) => key !== 'webhook') || !('webhook' in body)) { sendJson(res, 422, { error: 'invalid_json' }); return; }
+    let identity: { name: string; avatarUrl: string | null } | null = null;
+    if (body.webhook !== null) {
+      const fields = asRecord(body.webhook);
+      if (fields === undefined || Object.keys(fields).some((key) => key !== 'name' && key !== 'avatarUrl')) { sendJson(res, 422, { error: 'invalid_json' }); return; }
+      const checked = validateWebhookIdentity(fields);
+      if (!checked.ok) { sendJson(res, 422, { error: checked.code }); return; }
+      identity = checked.value;
+    }
+    if (!(await database.templates.setWebhook(guildId, name, identity))) { sendJson(res, 404, { error: 'not_found' }); return; }
+    sendJson(res, 200, { webhook: identity });
   }
 
   async function handleListFolders(res: ServerResponse, guildId: string): Promise<void> {
@@ -430,7 +446,7 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
       return true;
     }
 
-    const match = /^\/api\/guilds\/([^/]+)\/templates(?:\/([^/]+)(?:\/(deliveries|folder))?)?$/u.exec(path);
+    const match = /^\/api\/guilds\/([^/]+)\/templates(?:\/([^/]+)(?:\/(deliveries|folder|webhook))?)?$/u.exec(path);
     if (!match) return false;
     const [, guildId = '', name, subresource] = match;
 
@@ -457,6 +473,16 @@ export function createTemplatesApi(config: SiteConfig, auth: Auth, database: Ret
             return;
           }
           res.writeHead(405, { Allow: 'POST' }).end();
+          return;
+        }
+        if (subresource === 'webhook') {
+          if (req.method === 'GET' || req.method === 'HEAD') { await handleGetWebhook(res, guildId, name); return; }
+          if (req.method === 'PUT') {
+            if (!requireSameOrigin(req, res, config.siteUrl)) return;
+            await handleSetWebhook(req, res, guildId, name);
+            return;
+          }
+          res.writeHead(405, { Allow: 'GET, HEAD, PUT' }).end();
           return;
         }
         if (subresource === 'folder') {

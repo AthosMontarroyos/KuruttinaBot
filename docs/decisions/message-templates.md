@@ -62,6 +62,8 @@ Primeira ação com usuário real: ao entrar ou sair, o bot renderiza a mensagem
 
 ## Envio por webhook, com nome e foto (14 de dezembro de 2026)
 
+> **Revisada em 22 de dezembro de 2026:** nome e foto agora ficam salvos no modelo e as mensagens enviadas podem ser editadas. Veja [mensagens enviadas](sent-messages.md); abaixo, o texto original.
+
 Pedido do responsável: nas abas Enviar dos modelos de Embed, enviar a mensagem por webhook com nome e foto (por URL) escolhidos naquele envio, deixando explícito que o bot não gerencia essa mensagem depois. Entrada e saída não segue esse modelo.
 
 - **Escopo:** só o envio de um modelo salvo a um canal (`POST /api/guilds/:guildId/templates/:name/deliveries`, campo opcional `webhook: { name, avatarUrl }`). O site só aceita canal da lista do seletor desse servidor (texto ou anúncio, a mesma checagem de Entrada e saída): fora dela responde 422 `invalid_channel` e nada entra na fila. Nome e foto valem só para aquele pedido e não são guardados no modelo. O Testar de Entrada e saída continua enviando como o bot.

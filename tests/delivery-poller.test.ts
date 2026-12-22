@@ -23,6 +23,9 @@ function makeDatabase(overrides: Partial<DeliveryDatabasePort> = {}): DeliveryDa
       claimPending: vi.fn().mockResolvedValue([]),
       markSent: vi.fn().mockResolvedValue(true),
       markFailed: vi.fn().mockResolvedValue(true),
+      claimPendingEdits: vi.fn().mockResolvedValue([]),
+      markEditApplied: vi.fn().mockResolvedValue(true),
+      markEditFailed: vi.fn().mockResolvedValue(true),
     },
     templates: {
       getTemplate: vi.fn().mockResolvedValue({ content: simpleTemplate }),
@@ -138,6 +141,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
       templates: { getTemplate: vi.fn().mockResolvedValue({ content: template }) },
     });
@@ -165,6 +171,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(channel);
@@ -186,6 +195,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockRejectedValue(new Error('connection lost')),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
 
@@ -218,6 +230,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
 
@@ -245,6 +260,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
 
@@ -265,6 +283,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(channel);
@@ -283,6 +304,9 @@ describe('delivery poller', () => {
         claimPending: vi.fn().mockResolvedValueOnce([delivery]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     } as never);
 
@@ -291,7 +315,7 @@ describe('delivery poller', () => {
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const channel = textChannel('guild-1', send, { permissions: grants(PermissionFlagsBits.SendMessages) });
       const database = databaseWith({ ...savedDelivery, webhook: { name: 'Lua', avatarUrl: null } });
-      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend });
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -366,6 +390,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(null);
@@ -384,6 +411,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(channel);
@@ -402,6 +432,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
       templates: { getTemplate: vi.fn().mockResolvedValue(null) },
     });
@@ -422,6 +455,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(channel);
@@ -442,6 +478,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = {
@@ -470,6 +509,9 @@ describe('delivery poller', () => {
         ]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     });
     const client = makeClient(channel);
@@ -490,6 +532,9 @@ describe('delivery poller', () => {
         claimPending: vi.fn().mockResolvedValueOnce([delivery]).mockResolvedValue([]),
         markSent: vi.fn().mockResolvedValue(true),
         markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
       },
     } as never);
 
@@ -498,7 +543,7 @@ describe('delivery poller', () => {
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const channel = textChannel('guild-1', send);
       const database = databaseWith(webhookDelivery({ name: ' Lua ', avatarUrl: 'https://exemplo.com/a.png' }));
-      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend });
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
       poller.stop();
 
@@ -516,7 +561,7 @@ describe('delivery poller', () => {
       const send = vi.fn().mockResolvedValue(undefined);
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const database = databaseWith(webhookDelivery({ name: 'Discord Oficial', avatarUrl: null }));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -528,7 +573,7 @@ describe('delivery poller', () => {
     it('records the stable code when the webhook cannot be used', async () => {
       const webhookSend = vi.fn().mockRejectedValue(new WebhookSendError('webhook_missing_permission'));
       const database = databaseWith(webhookDelivery({ name: 'Lua', avatarUrl: null }));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000, { send: webhookSend });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000, { send: webhookSend, edit: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -540,7 +585,7 @@ describe('delivery poller', () => {
       const send = vi.fn().mockResolvedValue(undefined);
       const webhookSend = vi.fn();
       const database = databaseWith(webhookDelivery(null));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
       poller.stop();
 
@@ -564,6 +609,9 @@ describe('delivery poller shutdown', () => {
           ]).mockResolvedValue([]),
           markSent: vi.fn().mockResolvedValue(true),
           markFailed: vi.fn().mockResolvedValue(true),
+          claimPendingEdits: vi.fn().mockResolvedValue([]),
+          markEditApplied: vi.fn().mockResolvedValue(true),
+          markEditFailed: vi.fn().mockResolvedValue(true),
         },
       });
       const poller = createDeliveryPoller(client, database, 1000);
@@ -583,7 +631,7 @@ describe('delivery poller shutdown', () => {
   it('stop waits for the cycle in progress before resolving', async () => {
     let release: (value: never[]) => void = () => undefined;
     const claimPending = vi.fn(() => new Promise<never[]>((resolve) => { release = resolve; }));
-    const database = makeDatabase({ deliveries: { claimPending, markSent: vi.fn(), markFailed: vi.fn() } } as Partial<DeliveryDatabasePort>);
+    const database = makeDatabase({ deliveries: { claimPending, markSent: vi.fn(), markFailed: vi.fn(), claimPendingEdits: vi.fn().mockResolvedValue([]), markEditApplied: vi.fn(), markEditFailed: vi.fn() } } as Partial<DeliveryDatabasePort>);
     const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000);
     await vi.waitFor(() => expect(claimPending).toHaveBeenCalledTimes(1));
     let stopped = false;
@@ -594,5 +642,106 @@ describe('delivery poller shutdown', () => {
     await stopping;
     expect(stopped).toBe(true);
     expect(claimPending).toHaveBeenCalledTimes(1);
+  });
+
+  describe('sent messages (aba Enviadas)', () => {
+    const BOT_ID = '123456789012345678';
+    const MESSAGE_ID = '333333333333333333';
+    const WEBHOOK_ID = '444444444444444444';
+    const trackedDelivery = { id: 40, guildId: 'guild-1', channelId: 'channel-1', templateName: 'welcome', content: null, requestedBy: REQUESTER_ID, tracked: true };
+    const database = (overrides: Record<string, unknown>) => makeDatabase({
+      deliveries: {
+        claimPending: vi.fn().mockResolvedValue([]),
+        markSent: vi.fn().mockResolvedValue(true),
+        markFailed: vi.fn().mockResolvedValue(true),
+        claimPendingEdits: vi.fn().mockResolvedValue([]),
+        markEditApplied: vi.fn().mockResolvedValue(true),
+        markEditFailed: vi.fn().mockResolvedValue(true),
+        ...overrides,
+      },
+    } as never);
+    const clientWith = (channel: unknown) => ({ isReady: () => true, channels: { fetch: vi.fn().mockResolvedValue(channel) }, user: { id: BOT_ID, displayName: 'Kuruttina', displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/1/b.png?size=256' } }) as never;
+    const edit = { id: 7, guildId: 'guild-1', channelId: 'channel-1', messageId: MESSAGE_ID, webhookId: null, content: { content: 'Novo {guild.name}', embeds: [], components: [] }, requestedBy: REQUESTER_ID };
+
+    it('records the message id and the template as sent for a tracked delivery sent as the bot', async () => {
+      const send = vi.fn().mockResolvedValue({ id: MESSAGE_ID });
+      const db = database({ claimPending: vi.fn().mockResolvedValueOnce([trackedDelivery]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1', send)), db, 1000000);
+      await vi.waitFor(() => expect(db.deliveries.markSent).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(40, { messageId: MESSAGE_ID, webhookId: null, sentContent: simpleTemplate });
+    });
+
+    it('records the webhook id too when a tracked delivery goes out by webhook', async () => {
+      const webhookSend = vi.fn().mockResolvedValue({ messageId: MESSAGE_ID, webhookId: WEBHOOK_ID });
+      const db = database({ claimPending: vi.fn().mockResolvedValueOnce([{ ...trackedDelivery, webhook: { name: 'Lua', avatarUrl: null } }]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: webhookSend, edit: vi.fn() });
+      await vi.waitFor(() => expect(db.deliveries.markSent).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(40, { messageId: MESSAGE_ID, webhookId: WEBHOOK_ID, sentContent: simpleTemplate });
+    });
+
+    it('edits the bot message, clearing what the new content no longer has', async () => {
+      const messageEdit = vi.fn().mockResolvedValue(undefined);
+      const channel = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockResolvedValue({ author: { id: BOT_ID }, edit: messageEdit }) } };
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([edit]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(channel), db, 1000000);
+      await vi.waitFor(() => expect(db.deliveries.markEditApplied).toHaveBeenCalled());
+      await poller.stop();
+      expect(channel.messages.fetch).toHaveBeenCalledWith(MESSAGE_ID);
+      expect(messageEdit).toHaveBeenCalledExactlyOnceWith({ content: 'Novo Casa', embeds: [], components: [], allowedMentions: { parse: [] } });
+      expect(db.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+      expect(db.deliveries.markEditFailed).not.toHaveBeenCalled();
+    });
+
+    it('edits a webhook message only through the webhook that sent it', async () => {
+      const webhookEdit = vi.fn().mockResolvedValue(undefined);
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...edit, webhookId: WEBHOOK_ID }]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit });
+      await vi.waitFor(() => expect(db.deliveries.markEditApplied).toHaveBeenCalled());
+      await poller.stop();
+      expect(webhookEdit).toHaveBeenCalledExactlyOnceWith(expect.anything(), { webhookId: WEBHOOK_ID, messageId: MESSAGE_ID }, expect.objectContaining({ content: 'Novo Casa' }));
+    });
+
+    it('fails with webhook_gone when the sending webhook no longer exists', async () => {
+      const webhookEdit = vi.fn().mockRejectedValue(new WebhookSendError('webhook_gone'));
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...edit, webhookId: WEBHOOK_ID }]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit });
+      await vi.waitFor(() => expect(db.deliveries.markEditFailed).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'webhook_gone');
+      expect(db.deliveries.markEditApplied).not.toHaveBeenCalled();
+    });
+
+    it('does not edit when the requester cannot send in the channel', async () => {
+      const messageEdit = vi.fn();
+      const channel = { ...textChannel('guild-1', vi.fn(), { permissions: grants(PermissionFlagsBits.ViewChannel) }), messages: { fetch: vi.fn().mockResolvedValue({ author: { id: BOT_ID }, edit: messageEdit }) } };
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([edit]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(channel), db, 1000000);
+      await vi.waitFor(() => expect(db.deliveries.markEditFailed).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'requester_missing_permission');
+      expect(messageEdit).not.toHaveBeenCalled();
+    });
+
+    it('refuses to edit a message that the bot did not send', async () => {
+      const messageEdit = vi.fn();
+      const channel = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockResolvedValue({ author: { id: '999999999999999999' }, edit: messageEdit }) } };
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([edit]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(channel), db, 1000000);
+      await vi.waitFor(() => expect(db.deliveries.markEditFailed).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'not_editable');
+      expect(messageEdit).not.toHaveBeenCalled();
+    });
+
+    it('reports message_not_found when the message was deleted on Discord', async () => {
+      const channel = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockRejectedValue(Object.assign(new Error('Unknown Message'), { code: 10008 })) } };
+      const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([edit]).mockResolvedValue([]) });
+      const poller = createDeliveryPoller(clientWith(channel), db, 1000000);
+      await vi.waitFor(() => expect(db.deliveries.markEditFailed).toHaveBeenCalled());
+      await poller.stop();
+      expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'message_not_found');
+    });
   });
 });

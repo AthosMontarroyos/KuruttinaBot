@@ -7,6 +7,7 @@ import { TemplateGuide } from './TemplateGuide';
 import { PreviewProvider } from './preview-values';
 import { ChatMessage, MessagePreview } from './ChatMessagePreview';
 import { LIMITS, emptyEmbed, isSavedRow, parseState, record, toTemplate, type EditorState } from './message-model';
+import { moveItem } from '../../lib/move';
 import { ErrorMessage } from '../ErrorMessage';
 import { SegmentedControl } from '../SegmentedControl';
 import { ACTION_VARIABLES, type ActionVariable } from '@kuruttina/message-templates/variables';
@@ -146,6 +147,9 @@ function MessageEditor({ initialJson, onChange, label = 'Mensagem', allowJson = 
                 index={index}
                 onChange={(next) => update({ ...state, embeds: state.embeds.map((item) => (item.key === embed.key ? next : item)) })}
                 onRemove={() => update({ ...state, embeds: state.embeds.filter((item) => item.key !== embed.key) })}
+                onMove={(direction) => update({ ...state, embeds: moveItem(state.embeds, index, direction) })}
+                canMoveUp={index > 0}
+                canMoveDown={index < state.embeds.length - 1}
               />
             ))}
             {allowComponents ? <ActionRows rows={state.components} onChange={(components) => update({ ...state, components })} /> : null}

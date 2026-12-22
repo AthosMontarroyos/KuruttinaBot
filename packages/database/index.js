@@ -132,6 +132,11 @@ export function createDatabase(config, environment, onError = () => {}) {
       /** Leitura do bot: só `message_templates`, sem o join de pastas do site.
        * @param {string} guildId @param {string} name */
       getContent: (guildId, name) => connection((client) => templates.getContent(client, guildId, name), 'get_template'),
+      /** Webhook (nome e foto) salvo no template; `null` em `webhook` = envia como o bot. `null` no retorno = template não existe.
+       * @param {string} guildId @param {string} name */
+      getWebhook: (guildId, name) => connection((client) => templates.getWebhook(client, guildId, name), 'get_template_webhook'),
+      /** @param {string} guildId @param {string} name @param {{name: string, avatarUrl: string|null}|null} webhook */
+      setWebhook: (guildId, name, webhook) => connection((client) => templates.setWebhook(client, guildId, name, webhook), 'set_template_webhook'),
       /** @param {string} guildId */
       usage: (guildId) => connection((client) => templates.usage(client, guildId), 'template_usage'),
       /** @param {{guildId: string, name: string, content: unknown, buttonCount: number, menuCount: number, components?: readonly import('./templates.js').ComponentInput[], actorId: string, folderId?: number|null|undefined}} input */
@@ -283,10 +288,25 @@ export function createDatabase(config, environment, onError = () => {}) {
       create: (input) => connection((client) => deliveries.create(client, input), 'create_delivery'),
       /** @param {number} [limit] */
       claimPending: (limit) => connection((client) => deliveries.claimPending(client, limit), 'claim_deliveries'),
-      /** @param {number} id */
-      markSent: (id) => connection((client) => deliveries.markSent(client, id), 'mark_delivery_sent'),
+      /** @param {number} id @param {{messageId: string, webhookId: string|null, sentContent: unknown}} [result] */
+      markSent: (id, result) => connection((client) => deliveries.markSent(client, id, result), 'mark_delivery_sent'),
       /** @param {number} id @param {string} errorCode */
       markFailed: (id, errorCode) => connection((client) => deliveries.markFailed(client, id, errorCode), 'mark_delivery_failed'),
+      // Aba Enviadas: o site lista e pede edições; o bot aplica as edições no Discord.
+      /** @param {string} guildId @param {{limit?: number, before?: number, templateName?: string, channelId?: string, kind?: 'bot'|'webhook'}} [options] */
+      listTracked: (guildId, options) => connection((client) => deliveries.listTracked(client, guildId, options), 'list_sent_messages'),
+      /** @param {string} guildId @param {number} id */
+      getTracked: (guildId, id) => connection((client) => deliveries.getTracked(client, guildId, id), 'get_sent_message'),
+      /** @param {{guildId: string, deliveryId: number, content: unknown, requestedBy: string}} input */
+      requestEdit: (input) => connection((client) => deliveries.requestEdit(client, input), 'request_message_edit'),
+      /** @param {string} guildId @param {number} id */
+      getEdit: (guildId, id) => connection((client) => deliveries.getEdit(client, guildId, id), 'get_message_edit'),
+      /** @param {number} [limit] */
+      claimPendingEdits: (limit) => connection((client) => deliveries.claimPendingEdits(client, limit), 'claim_message_edits'),
+      /** @param {number} id */
+      markEditApplied: (id) => connection((client) => deliveries.markEditApplied(client, id), 'mark_message_edit_applied'),
+      /** @param {number} id @param {string} errorCode */
+      markEditFailed: (id, errorCode) => connection((client) => deliveries.markEditFailed(client, id, errorCode), 'mark_message_edit_failed'),
     },
     // Tipos de ticket (aba Tipos); o site administra e o bot só lê (RLS por servidor).
     ticketTypes: {

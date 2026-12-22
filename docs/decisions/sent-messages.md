@@ -21,6 +21,8 @@ Decisão de 22 de dezembro de 2026, a pedido do responsável (v0.6.0). Reverte a
 
 - **Sem trava de linha no site:** `requestEdit` não usa `FOR SHARE`/`FOR UPDATE`; o papel do site só tem SELECT e INSERT em `message_deliveries` e travar linha exige UPDATE. A FK composta de `message_edits` basta.
 
+- **Sincronizar (v0.7.0):** na edição de uma mensagem enviada, o botão "Sincronizar com o modelo" busca o modelo de mesmo nome como está salvo agora e o coloca no editor. Nada vai ao Discord até a pessoa salvar. Botões e menus seguem os da mensagem original, como em qualquer edição; se o modelo foi apagado, o botão avisa.
+
 ## Limites conhecidos
 
 - Salvar o modelo e salvar o webhook são duas chamadas; se só a do webhook falhar, a tela avisa que o modelo foi salvo.

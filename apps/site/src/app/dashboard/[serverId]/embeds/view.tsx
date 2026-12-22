@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { card, outlineButton } from '../../ui';
 import { CustomActionsView } from '../custom-actions/view';
 import { TemplatesView } from './templates/view';
-import { ChevronRightIcon, GridIcon, PencilIcon } from '../../../../components/icons';
+import { SentView } from './sent/view';
+import { ChevronRightIcon, FileTextIcon, GridIcon, PencilIcon } from '../../../../components/icons';
 
-type EmbedsSection = 'menu' | 'templates' | 'components';
+type EmbedsSection = 'menu' | 'templates' | 'components' | 'sent';
 
 const menuRow = `${card} flex w-full items-center gap-4 px-5 py-4 text-left text-text hover:border-accent-fg`;
 const iconBox = 'flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent-fg';
@@ -38,6 +39,14 @@ function EmbedsMenu({ onSelect }: { onSelect: (section: Exclude<EmbedsSection, '
         </span>
         <ChevronRightIcon className="size-5 shrink-0 text-muted" />
       </button>
+      <button className={menuRow} type="button" onClick={() => onSelect('sent')}>
+        <span className={iconBox}><FileTextIcon className="size-5" /></span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base font-semibold">Enviadas</span>
+          <span className="text-[13px] text-muted">Veja tudo que a Kuruttina enviou a partir dos seus modelos, como bot ou por webhook.</span>
+        </span>
+        <ChevronRightIcon className="size-5 shrink-0 text-muted" />
+      </button>
     </div>
   );
 }
@@ -64,6 +73,11 @@ function EmbedsView({ guildId }: { guildId: string }) {
         <>
           <BackButton onClick={() => setSection('menu')} />
           <TemplatesView guildId={guildId} />
+        </>
+      ) : section === 'sent' ? (
+        <>
+          <BackButton onClick={() => setSection('menu')} />
+          <SentView guildId={guildId} />
         </>
       ) : (
         <ComponentsView guildId={guildId} onBack={() => setSection('menu')} />

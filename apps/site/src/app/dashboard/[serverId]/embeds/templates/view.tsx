@@ -7,12 +7,14 @@ import { describeTemplateIssues } from '../../../../../components/message-editor
 import { MessageEditor, MessagePreview } from '../../../../../components/message-editor/MessageEditor';
 import { errorText } from '../../../../../lib/error-messages';
 import { card, dangerIconButton, field, iconButton, outlineButton, PencilIcon, primaryButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
-import { DeleteFolderDialog, DeleteTemplateDialog, SendPanel } from './TemplateModals';
+import { DeleteFolderDialog, DeleteTemplateDialog, emptyWebhookDraft, SendPanel, WebhookPanel, webhookDraftFrom, webhookDraftKey, webhookFromDraft, type WebhookDraft } from './TemplateModals';
 import { ExportPanel, ImportDialog } from './TemplateBundle';
 import { NameForm } from '../../../../../components/NameForm';
 import {
   createFolder,
   createTemplate,
+  getTemplateWebhook,
+  saveTemplateWebhook,
   deleteTemplate,
   getTemplate,
   listFolders,
@@ -48,6 +50,8 @@ function errorMessage(error: TemplateErrorCode, details?: ValidationDetail[]): s
     not_found: 'Esse modelo de mensagem não existe mais.',
     invalid_folder: 'Essa pasta não é válida para este servidor.',
     duplicate_custom_id: 'Já existe um botão ou menu com esse identificador neste servidor. Tente de novo.',
+    invalid_webhook_name: 'O nome do webhook precisa ter de 1 a 80 caracteres, sem "clyde", "discord" nem variáveis.',
+    invalid_webhook_avatar: 'A foto do webhook precisa ser um link https:// de imagem (png, jpg, webp ou gif), sem variáveis.',
   });
 }
 
@@ -116,6 +120,9 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
   const [view, setView] = useState<View>(listless ? { kind: 'edit', name: editName } : { kind: 'list' });
   const [form, setForm] = useState<FormState>(emptyForm());
   const [savedBaseline, setSavedBaseline] = useState<{ name: string; contentJson: string } | null>(null);
+  // Webhook do modelo: salvo junto com ele. `webhookBaseline` é o que está gravado (para saber se mudou).
+  const [webhook, setWebhook] = useState<WebhookDraft>(emptyWebhookDraft());
+  const [webhookBaseline, setWebhookBaseline] = useState('');
   const [saveConfirmed, setSaveConfirmed] = useState(false);
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const [detail, setDetail] = useState<TemplateDetail | null>(null);
@@ -194,6 +201,8 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
   const openCreate = useCallback(() => {
     setForm(emptyForm());
     setSavedBaseline({ name: '', contentJson: '' });
+    setWebhook(emptyWebhookDraft());
+    setWebhookBaseline('');
     setSaveConfirmed(false);
     setView({ kind: 'create' });
   }, []);
@@ -202,8 +211,15 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
     setView(panel ? { kind: 'edit', name, panel } : { kind: 'edit', name });
     setSavedBaseline(null);
     setSaveConfirmed(false);
+    setWebhook(emptyWebhookDraft());
+    setWebhookBaseline('');
     setForm({ ...emptyForm(), name, submitting: false });
-    const result = await getTemplate(guildId, name);
+    const [result, savedWebhook] = await Promise.all([getTemplate(guildId, name), getTemplateWebhook(guildId, name)]);
+    if (savedWebhook.ok) {
+      const draft = webhookDraftFrom(savedWebhook.data.webhook);
+      setWebhook(draft);
+      setWebhookBaseline(webhookDraftKey(draft));
+    }
     if (result.ok) {
       const contentJson = JSON.stringify(result.data.content, null, 2);
       setForm({
@@ -266,17 +282,31 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
       return;
     }
     const contentJson = form.contentJson;
+    const webhookToSave = webhookFromDraft(webhook);
+    if (!webhookToSave.ok) {
+      setForm((current) => ({ ...current, error: errorMessage(webhookToSave.error) }));
+      return;
+    }
     setForm((current) => ({ ...current, submitting: true, error: null }));
     const result = view.kind === 'edit'
       ? await updateTemplate(guildId, view.name, form.version ?? 0, contentJson, form.folderId)
       : await createTemplate(guildId, form.name, contentJson, form.folderId);
     if (result.ok) {
+      // O webhook é gravado depois do modelo (um pedido à parte); se só ele falhar, o modelo já está salvo
+      // e o webhook continua marcado como não salvo.
+      const webhookKey = webhookDraftKey(webhook);
+      let webhookError: string | null = null;
+      if (webhookKey !== webhookBaseline) {
+        const savedWebhook = await saveTemplateWebhook(guildId, result.data.name, webhookToSave.webhook);
+        if (savedWebhook.ok) setWebhookBaseline(webhookKey);
+        else webhookError = `O modelo foi salvo, mas o webhook não: ${errorMessage(savedWebhook.error)}`;
+      }
       setForm((current) => ({
         ...current,
         name: result.data.name,
         version: result.data.version,
         submitting: false,
-        error: null,
+        error: webhookError,
       }));
       setSavedBaseline({ name: result.data.name, contentJson });
       setSaveNoticeVisible(true);
@@ -290,7 +320,7 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
     } else {
       setForm((current) => ({ ...current, submitting: false, error: errorMessage(result.error, result.details) }));
     }
-  }, [form.contentJson, form.folderId, form.name, form.version, guildId, view]);
+  }, [form.contentJson, form.folderId, form.name, form.version, guildId, view, webhook, webhookBaseline]);
 
   const confirmDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -425,7 +455,7 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
   const folderKeys = groups.filter((group) => group.folderId !== null).map((group) => group.key);
   const allFoldersCollapsed = folderKeys.length > 0 && folderKeys.every((key) => collapsedFolders.has(key));
   const editing = view.kind === 'create' || view.kind === 'edit';
-  const unsaved = savedBaseline !== null && (form.name !== savedBaseline.name || form.contentJson !== savedBaseline.contentJson);
+  const unsaved = savedBaseline !== null && (form.name !== savedBaseline.name || form.contentJson !== savedBaseline.contentJson || webhookDraftKey(webhook) !== webhookBaseline);
   const savedNotice = editing && !unsaved && saveConfirmed;
   const editorNotice = !editing ? null : unsaved ? 'As alterações ainda não foram salvas.' : savedNotice ? 'Alterações salvas.' : null;
   const noticeMotion = savedNotice && !saveNoticeVisible ? 'animate-notice-out' : 'animate-notice-in';
@@ -521,7 +551,8 @@ function TemplatesView({ guildId, editName, onClose }: { guildId: string; editNa
               initialJson={form.contentJson}
               onChange={(contentJson) => setForm((current) => ({ ...current, contentJson }))}
               exportPanel={<ExportPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} />}
-              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} contentJson={savedBaseline?.contentJson ?? form.contentJson} />}
+              webhookPanel={<WebhookPanel draft={webhook} onChange={setWebhook} contentJson={form.contentJson} disabled={form.submitting} />}
+              sendPanel={<SendPanel guildId={guildId} templateName={view.kind === 'edit' ? view.name : null} unsaved={unsaved} webhookName={webhookBaseline === '' ? null : (JSON.parse(webhookBaseline) as [string, string])[0]} />}
               {...(view.kind === 'edit' && view.panel ? { initialPanel: view.panel } : {})}
             />
           )}

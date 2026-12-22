@@ -28,6 +28,13 @@ const deliveryErrors: Record<string, string> = {
   requester_missing_permission: 'Quem pediu o envio não tinha permissão de ver ou escrever no canal.',
   template_not_found: 'O modelo foi apagado antes do envio.',
   render_failed: 'Não deu para montar a mensagem.',
+  wrong_guild: 'O canal não é deste servidor.',
+  not_text_channel: 'O canal não aceita mensagens de texto.',
+  requester_not_found: 'Quem pediu o envio não está mais no servidor.',
+  webhook_missing_permission: 'A Kuruttina precisa da permissão Gerenciar webhooks nesse canal.',
+  webhook_unsupported_channel: 'Esse canal não aceita webhook.',
+  webhook_failed: 'O Discord recusou o envio por webhook.',
+  unknown_outcome: 'Não deu para confirmar se foi enviada. Confira o canal no Discord.',
 };
 
 const editErrors: Record<string, string> = {
@@ -224,7 +231,7 @@ function SentView({ guildId }: { guildId: string }) {
     return (
       <>
         <EditCard
-          key={editing.id}
+          key={`${editing.id}-${editing.contentJson === null ? 'carregando' : 'pronto'}`}
           guildId={guildId}
           editing={editing}
           onClose={() => setEditing(null)}

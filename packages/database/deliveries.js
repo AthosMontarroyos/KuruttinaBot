@@ -151,12 +151,12 @@ export async function getTracked(client, guildId, id) {
   });
 }
 
+// Sem `FOR SHARE`: o site só tem SELECT e INSERT em message_deliveries, e travar linha exige UPDATE. Não é preciso: `sent` é
+// terminal, o site nunca apaga entregas e a FK composta de message_edits recusa o pedido se a entrega sumir.
 /** Pede a edição de uma mensagem já enviada. O bot aplica no Discord; o site acompanha pelo `id` devolvido.
  * @param {import('pg').PoolClient} client
  * @param {{guildId: string, deliveryId: number, content: unknown, requestedBy: string}} input
  * @returns {Promise<{ok: true, id: number}|{ok: false, code: 'not_found'|'not_editable'|'quota'}>} */
-// Sem `FOR SHARE`: o site só tem SELECT e INSERT em message_deliveries, e travar linha exige UPDATE. Não é preciso: `sent` é
-// terminal, o site nunca apaga entregas e a FK composta de message_edits recusa o pedido se a entrega sumir.
 export async function requestEdit(client, { guildId, deliveryId, content, requestedBy }) {
   try {
     return await withGuildTransaction(client, guildId, async (tx) => {

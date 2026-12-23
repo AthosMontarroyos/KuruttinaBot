@@ -22,12 +22,14 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 });
 const buttons = [{ kind: 'buttons', buttons: [{ style: 'primary', label: 'Abrir', customId: 'kt:btn:abrir' }] }];
 
-async function start(overrides: { getTracked?: unknown; requestEdit?: unknown } = {}) {
+async function start(overrides: { getTracked?: unknown; requestEdit?: unknown; template?: unknown; buttonComponents?: number[] } = {}) {
   const listTracked = vi.fn().mockResolvedValue({ items: [row(), row({ id: 11, status: 'failed', error: 'missing_permission', messageId: null, webhook: null })], nextBefore: 11 });
   const getTracked = vi.fn().mockResolvedValue('getTracked' in overrides ? overrides.getTracked : { ...row(), sentContent: { content: 'Oi', embeds: [], components: buttons } });
   const requestEdit = vi.fn().mockResolvedValue('requestEdit' in overrides ? overrides.requestEdit : { ok: true, id: 3 });
   const getEdit = vi.fn().mockResolvedValue({ status: 'applied', error: null });
-  const database = { deliveries: { listTracked, getTracked, requestEdit, getEdit } };
+  const templatesGet = vi.fn().mockResolvedValue('template' in overrides ? overrides.template : { content: { content: 'Oi', embeds: [], components: buttons } });
+  const customActionsList = vi.fn().mockResolvedValue((overrides.buttonComponents ?? [7]).map((id) => ({ id })));
+  const database = { deliveries: { listTracked, getTracked, requestEdit, getEdit }, templates: { get: templatesGet }, customActions: { list: customActionsList }, customActionsConfig: { getSelect: vi.fn() } };
   const listChannels = vi.fn().mockResolvedValue({ ok: true, items: [{ id: CHANNEL_ID, name: 'anuncios', type: 'text', category: null }] });
   const memberName = vi.fn().mockResolvedValue('Kurutta');
   const auth = { getAuthorizedGuild: () => ({ status: 'ok', discordId: ACTOR_ID }) };
@@ -99,13 +101,39 @@ describe('GET /sent-messages/:id', () => {
 });
 
 describe('POST /sent-messages/:id/edits', () => {
-  it('queues the edit keeping the components of the message that was sent', async () => {
+  it('queues the edit with the components of the request, for this message only', async () => {
     const { call, requestEdit } = await start();
-    const result = await call('POST', '/12/edits', { content: { content: 'Novo', embeds: [], components: [] } });
+    const components = [{ kind: 'buttons', buttons: [{ style: 'primary', label: 'Abrir', customId: 'kt:btn:abrir' }, { style: 'success', label: 'Novo', customId: 'kt:btn:novo', component: 7 }] }];
+    const result = await call('POST', '/12/edits', { content: { content: 'Novo', embeds: [], components } });
     expect(result).toEqual({ status: 202, body: { id: 3 } });
     expect(requestEdit).toHaveBeenCalledExactlyOnceWith({
-      guildId: GUILD_ID, deliveryId: 12, requestedBy: ACTOR_ID, content: { content: 'Novo', embeds: [], components: buttons },
+      guildId: GUILD_ID, deliveryId: 12, requestedBy: ACTOR_ID, content: { content: 'Novo', embeds: [], components },
     });
+  });
+
+  it('allows removing every component', async () => {
+    const { call, requestEdit } = await start();
+    expect((await call('POST', '/12/edits', { content: { content: 'Novo', embeds: [], components: [] } })).status).toBe(202);
+    expect(requestEdit).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a button that points to a Component the server does not have', async () => {
+    const { call, requestEdit } = await start({ buttonComponents: [] });
+    const components = [{ kind: 'buttons', buttons: [{ style: 'success', label: 'Novo', customId: 'kt:btn:novo', component: 7 }] }];
+    expect(await call('POST', '/12/edits', { content: { content: 'x', embeds: [], components } })).toEqual({ status: 422, body: { error: 'invalid_component' } });
+    expect(requestEdit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new button without Component, which would have no action', async () => {
+    const { call, requestEdit } = await start();
+    const components = [{ kind: 'buttons', buttons: [{ style: 'success', label: 'Novo', customId: 'kt:btn:novo' }] }];
+    expect(await call('POST', '/12/edits', { content: { content: 'x', embeds: [], components } })).toEqual({ status: 422, body: { error: 'invalid_component' } });
+    expect(requestEdit).not.toHaveBeenCalled();
+  });
+
+  it('accepts a button without Component that the saved template already has (Sincronizar)', async () => {
+    const { call } = await start({ getTracked: { ...row(), sentContent: { content: 'Oi', embeds: [], components: [] } } });
+    expect((await call('POST', '/12/edits', { content: { content: 'x', embeds: [], components: buttons } })).status).toBe(202);
   });
 
   it('refuses content that the template engine rejects', async () => {

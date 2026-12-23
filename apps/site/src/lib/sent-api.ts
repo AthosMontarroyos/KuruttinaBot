@@ -25,6 +25,7 @@ type SentErrorCode =
   | 'not_found'
   | 'invalid_json'
   | 'invalid_content'
+  | 'invalid_component'
   | 'invalid_cursor'
   | 'invalid_template'
   | 'invalid_channel_id'
@@ -37,7 +38,7 @@ type SentErrorCode =
 type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: SentErrorCode | 'unknown' };
 
 const knownErrors: SentErrorCode[] = [
-  'unauthenticated', 'not_found', 'invalid_json', 'invalid_content', 'invalid_cursor', 'invalid_template',
+  'unauthenticated', 'not_found', 'invalid_json', 'invalid_content', 'invalid_component', 'invalid_cursor', 'invalid_template',
   'invalid_channel_id', 'invalid_kind', 'not_editable', 'quota', 'bot_not_in_guild', 'unavailable',
 ];
 

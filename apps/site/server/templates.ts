@@ -99,7 +99,7 @@ function collectMenuRefs(contentJson: string): { components: MenuComponentRef[];
  * servidor não tem; e `componentOption` que não existe mais no Component do menu. Só consulta o banco quando há
  * referência: uma leitura da lista por tipo e uma leitura por Component de menu distinto. Opção de menu cujo
  * Component já é inexistente não é conferida de novo (o erro do menu já cobre). */
-async function findUnknownComponents(database: Database, guildId: string, contentJson: string) {
+export async function findUnknownComponents(database: Database, guildId: string, contentJson: string) {
   const buttonRefs = collectButtonComponentRefs(contentJson);
   const menuRefs = collectMenuRefs(contentJson);
   const errors: Array<{ code: string; path: string; message: string }> = [];

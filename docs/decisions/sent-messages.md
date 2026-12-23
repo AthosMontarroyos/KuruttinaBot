@@ -6,7 +6,7 @@ Decisão de 22 de dezembro de 2026, a pedido do responsável (v0.6.0). Reverte a
 
 - **Aba Enviadas** em Mensagens: lista os painéis e mensagens enviados pela aba **Enviar** de um modelo salvo, como bot ou por webhook (inclui o painel de tickets, que é um modelo comum). Filtros por modelo, canal e tipo; paginação por cursor (25 por página).
 - **Fora da lista:** mensagens de Entrada e saída (e o Testar delas), respostas de botão e respostas só para quem clicou (ephemeral). Entregas anteriores à migration também não aparecem. Nada poda `message_deliveries`; o registro cresce sem limite por servidor, por pedido do responsável.
-- **Edição:** toda mensagem enviada com sucesso pode ser editada, por bot ou por webhook. Botões e menus continuam como estavam (as ações ficam em `message_components`, presas ao modelo) e nome e foto do webhook não mudam numa mensagem já enviada.
+- **Edição:** toda mensagem enviada com sucesso pode ser editada, por bot ou por webhook. Botões e menus também são editáveis (v0.7.1) e a mudança vale só para aquela mensagem, sem tocar no modelo; nome e foto do webhook não mudam numa mensagem já enviada.
 - **Webhook salvo no modelo:** `webhook_name` e `webhook_avatar_url` em `message_templates` (não no JSON do template), salvos junto com ele. O envio usa o que está salvo: o pedido de entrega aceita só `{ channelId }` e o site lê a identidade do modelo.
 
 ## Como funciona
@@ -21,9 +21,9 @@ Decisão de 22 de dezembro de 2026, a pedido do responsável (v0.6.0). Reverte a
 
 - **Sem trava de linha no site:** `requestEdit` não usa `FOR SHARE`/`FOR UPDATE`; o papel do site só tem SELECT e INSERT em `message_deliveries` e travar linha exige UPDATE. A FK composta de `message_edits` basta.
 
-- **Sincronizar (v0.7.0):** na edição de uma mensagem enviada, o botão "Sincronizar com o modelo" busca o modelo de mesmo nome como está salvo agora e o coloca no editor. Nada vai ao Discord até a pessoa salvar. Botões e menus seguem os da mensagem original, como em qualquer edição; se o modelo foi apagado, o botão avisa.
+- **Sincronizar (v0.7.0):** na edição de uma mensagem enviada, o botão "Sincronizar com o modelo" busca o modelo de mesmo nome como está salvo agora e o coloca no editor. Nada vai ao Discord até a pessoa salvar. O botão substitui tudo, inclusive botões e menus editados à mão na mensagem; se o modelo foi apagado, o botão avisa.
 
 ## Limites conhecidos
 
 - Salvar o modelo e salvar o webhook são duas chamadas; se só a do webhook falhar, a tela avisa que o modelo foi salvo.
-- Botões e menus de uma mensagem enviada não podem ser trocados pela aba Enviadas.
+- **Componentes na edição (v0.7.1):** o pedido traz as linhas de botões e menus. Cada botão ou menu aponta para um Component do servidor (`component`, o mesmo do editor de modelos), que não fica preso ao modelo, por isso não foi preciso tabela nova nem migration. O site recusa (`invalid_component`, 422) referência a Component inexistente e botão ou menu sem `component` (formato antigo `kt:b:`) cujo `customId` não estava na mensagem enviada nem no modelo salvo, porque ficaria sem ação. O conteúdo editado vira o novo `sent_content`.

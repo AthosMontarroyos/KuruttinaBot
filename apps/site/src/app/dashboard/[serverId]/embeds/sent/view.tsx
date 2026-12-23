@@ -53,6 +53,7 @@ const editErrors: Record<string, string> = {
 const saveErrors: Record<string, string> = {
   invalid_json: 'O conteúdo não é válido.',
   invalid_content: 'O conteúdo não é válido.',
+  invalid_component: 'Todo botão ou menu novo precisa de um Component, e ele precisa existir. Escolha um para cada botão ou menu.',
   not_editable: editErrors.not_editable ?? '',
   not_found: 'Essa mensagem não existe mais na lista.',
   quota: 'Há edições demais na fila. Espere um pouco e tente de novo.',
@@ -172,13 +173,13 @@ function EditCard({ guildId, editing, onClose, onSaved }: { guildId: string; edi
         <button className={outlineButton} type="button" onClick={onClose}>Fechar</button>
       </div>
       <p className="text-[13px] text-muted">
-        Ao salvar, a mensagem de “{editing.name}” é editada no Discord. Botões e menus continuam como estavam{' '}
-        e o nome e a foto do webhook não mudam.
+        Ao salvar, a mensagem de “{editing.name}” é editada no Discord. Mudar botões e menus vale só para esta mensagem e não altera o modelo.{' '}
+        O nome e a foto do webhook não mudam.
       </p>
       {editing.contentJson === null ? (
         error ? null : <StatusSkeleton label="Carregando mensagem" rows={['h-40']} />
       ) : (
-        <MessageEditor key={revision} initialJson={json} onChange={setJson} allowComponents={false} allowJson={false} />
+        <MessageEditor key={revision} initialJson={json} onChange={setJson} allowJson={false} />
       )}
       {error ? <ErrorMessage message={error} /> : null}
       {editing.contentJson !== null ? (
@@ -190,7 +191,7 @@ function EditCard({ guildId, editing, onClose, onSaved }: { guildId: string; edi
           <button className={outlineButton} type="button" onClick={onClose}>Cancelar</button>
         </div>
       ) : null}
-      {synced ? <p className="text-[13px] text-muted">O editor agora mostra o modelo como está salvo. Ele só vai para o Discord quando você salvar.</p> : null}
+      {synced ? <p className="text-[13px] text-muted">O editor agora mostra o modelo como está salvo, com botões e menus. O que você tinha mudado à mão foi substituído. Nada vai para o Discord até você salvar.</p> : null}
     </div>
   );
 }

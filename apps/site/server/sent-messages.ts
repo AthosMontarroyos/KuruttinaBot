@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createAuth } from './auth.js';
 import type { readSiteConfig } from './config.js';
 import type { DiscordBot } from './discord.js';
+import { findUnknownComponents } from './templates.js';
 import { isDiscordSnowflake, readJsonBodyOrRespond, rejectUnlessGuildAuthorized, requireSameOrigin, sendJson, sendUnavailable } from './http-utils.js';
 
 type SiteConfig = ReturnType<typeof readSiteConfig>;
@@ -23,6 +24,25 @@ const EDIT_BODY_LIMIT = 200_000;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
+
+/** `customId` dos botões coloridos e menus sem `component` (formato antigo): o clique deles depende de ação ligada ao modelo. */
+function legacyCustomIds(content: unknown): string[] {
+  const rows = asRecord(content)?.components;
+  if (!Array.isArray(rows)) return [];
+  const ids: string[] = [];
+  for (const row of rows as unknown[]) {
+    const record = asRecord(row);
+    if (record?.kind === 'buttons' && Array.isArray(record.buttons)) {
+      for (const button of record.buttons as unknown[]) {
+        const item = asRecord(button);
+        if (item !== undefined && item.style !== 'link' && item.component === undefined && typeof item.customId === 'string') ids.push(item.customId);
+      }
+    }
+    const menu = asRecord(record?.menu);
+    if (record?.kind === 'select' && menu !== undefined && menu.component === undefined && typeof menu.customId === 'string') ids.push(menu.customId);
+  }
+  return ids;
 }
 
 export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: Database, discord: DiscordBot) {
@@ -85,12 +105,20 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
     if (body === undefined || content === undefined || Object.keys(body).some((key) => key !== 'content')) { sendJson(res, 422, { error: 'invalid_json' }); return; }
     const original = await database.deliveries.getTracked(guildId, id);
     if (original === null) { sendJson(res, 404, { error: 'not_found' }); return; }
-    // Botões e menus não mudam por aqui: as ações deles estão ligadas ao modelo (a tabela de Components) e um botão novo
-    // ficaria sem ação. O texto e os embeds são os do pedido; as linhas de componentes são sempre as da mensagem enviada.
-    const components = asRecord(original.sentContent)?.components;
-    const candidate = { ...content, components: Array.isArray(components) ? components : [] };
+    // Botões e menus valem só para esta mensagem: o pedido traz as linhas de componentes e o modelo não é tocado. Cada botão
+    // ou menu aponta para um Component do servidor (`component`), que precisa existir. Sem `component`, o clique depende de
+    // uma ação ligada a um modelo (formato antigo `kt:b:`); um `customId` assim só passa se já estava na mensagem enviada
+    // ou no modelo, nunca um novo (ficaria sem ação).
+    const candidate = { ...content, components: Array.isArray(content.components) ? content.components : [] };
     const checked = readStoredTemplate(candidate);
     if (checked === null) { sendJson(res, 422, { error: 'invalid_content' }); return; }
+    const template = await database.templates.get(guildId, original.templateName);
+    const known = new Set([...legacyCustomIds(original.sentContent), ...legacyCustomIds(template?.content)]);
+    const unlinked = legacyCustomIds(checked).filter((customId) => !known.has(customId));
+    if (unlinked.length > 0 || (await findUnknownComponents(database, guildId, JSON.stringify(checked))).length > 0) {
+      sendJson(res, 422, { error: 'invalid_component' });
+      return;
+    }
     const result = await database.deliveries.requestEdit({ guildId, deliveryId: id, content: checked, requestedBy: actorId });
     if (!result.ok) {
       if (result.code === 'not_found') { sendJson(res, 404, { error: 'not_found' }); return; }

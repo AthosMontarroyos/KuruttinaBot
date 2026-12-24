@@ -21,6 +21,8 @@ const namePattern = /^[a-z0-9_-]{1,32}$/u;
 const idPattern = /^[1-9][0-9]{0,15}$/u;
 /** O conteúdo guardado passa de 96 KiB só com texto malicioso: o limite de corpo fica um pouco acima do de coluna. */
 const EDIT_BODY_LIMIT = 200_000;
+/** Conferências de existência no Discord ao mesmo tempo, ao abrir a lista (uma página tem até 25). */
+const VERIFY_CONCURRENCY = 5;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -70,7 +72,7 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
     }));
   }
 
-  async function handleList(res: ServerResponse, guildId: string, search: string): Promise<void> {
+  async function handleList(res: ServerResponse, guildId: string, search: string, actorId: string): Promise<void> {
     const params = new URLSearchParams(search);
     const before = params.get('before');
     const template = params.get('template');
@@ -87,7 +89,27 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
       ...(channel === null ? {} : { channelId: channel }),
       ...(kind === null ? {} : { kind }),
     });
-    sendJson(res, 200, { items: await describe(guildId, page.items), nextBefore: page.nextBefore });
+    const present = await dropVanished(guildId, actorId, page.items);
+    sendJson(res, 200, { items: await describe(guildId, present), nextBefore: page.nextBefore });
+  }
+
+  /**
+   * Confere no Discord, a cada abertura, se as mensagens da página ainda existem. As que sumiram saem da resposta e entram
+   * na fila para o bot tirá-las do registro (o site não escreve; o bot confere de novo antes). Na dúvida (sem permissão de
+   * leitura, limite de chamadas, Discord fora do ar) a mensagem fica.
+   */
+  async function dropVanished<T extends { id: number; channelId: string; status: string; messageId: string | null }>(guildId: string, actorId: string, rows: readonly T[]): Promise<T[]> {
+    const gone = new Set<number>();
+    const checkable = rows.filter((row) => row.status === 'sent' && row.messageId !== null);
+    for (let index = 0; index < checkable.length; index += VERIFY_CONCURRENCY) {
+      await Promise.all(checkable.slice(index, index + VERIFY_CONCURRENCY).map(async (row) => {
+        if (row.messageId === null) return;
+        if (await discord.messageState(row.channelId, row.messageId) !== 'gone') return;
+        gone.add(row.id);
+        await database.deliveries.requestRemoval({ guildId, deliveryId: row.id, action: 'forget', requestedBy: actorId }).catch(() => undefined);
+      }));
+    }
+    return rows.filter((row) => !gone.has(row.id));
   }
 
   async function handleGet(res: ServerResponse, guildId: string, id: number): Promise<void> {
@@ -128,6 +150,16 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
     sendJson(res, 202, { id: result.id });
   }
 
+  async function handleRequestDelete(res: ServerResponse, guildId: string, id: number, actorId: string): Promise<void> {
+    const result = await database.deliveries.requestRemoval({ guildId, deliveryId: id, action: 'delete', requestedBy: actorId });
+    if (!result.ok) {
+      if (result.code === 'not_found') { sendJson(res, 404, { error: 'not_found' }); return; }
+      sendJson(res, 409, { error: result.code });
+      return;
+    }
+    sendJson(res, 202, { id: result.id });
+  }
+
   async function handleEditStatus(res: ServerResponse, guildId: string, editId: number): Promise<void> {
     const edit = await database.deliveries.getEdit(guildId, editId);
     if (edit === null) { sendJson(res, 404, { error: 'not_found' }); return; }
@@ -135,7 +167,7 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
   }
 
   const handle = function handle(req: IncomingMessage, res: ServerResponse, path: string, search: string): boolean {
-    const match = /^\/api\/guilds\/([^/]+)\/sent-messages(?:\/([^/]+)(?:\/(edits)(?:\/([^/]+))?)?)?$/u.exec(path);
+    const match = /^\/api\/guilds\/([^/]+)\/sent-messages(?:\/([^/]+)(?:\/(edits|delete)(?:\/([^/]+))?)?)?$/u.exec(path);
     if (!match) return false;
     const [, guildId = '', rawId, subresource, rawEditId] = match;
 
@@ -144,7 +176,7 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
       if (!authorized) return;
       try {
         if (rawId === undefined) {
-          if (req.method === 'GET' || req.method === 'HEAD') { await handleList(res, guildId, search); return; }
+          if (req.method === 'GET' || req.method === 'HEAD') { await handleList(res, guildId, search, authorized.discordId); return; }
           res.writeHead(405, { Allow: 'GET, HEAD' }).end();
           return;
         }
@@ -153,6 +185,16 @@ export function createSentMessagesApi(config: SiteConfig, auth: Auth, database: 
         if (subresource === undefined) {
           if (req.method === 'GET' || req.method === 'HEAD') { await handleGet(res, guildId, id); return; }
           res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+          return;
+        }
+        if (subresource === 'delete') {
+          if (rawEditId !== undefined) { sendJson(res, 404, { error: 'not_found' }); return; }
+          if (req.method === 'POST') {
+            if (!requireSameOrigin(req, res, config.siteUrl)) return;
+            await handleRequestDelete(res, guildId, id, authorized.discordId);
+            return;
+          }
+          res.writeHead(405, { Allow: 'POST' }).end();
           return;
         }
         if (rawEditId === undefined) {

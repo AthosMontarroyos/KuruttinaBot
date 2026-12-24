@@ -23,9 +23,12 @@ interface PendingDelivery {
 /** Edição pedida pela aba Enviadas, como devolvida por `database.deliveries.claimPendingEdits`. */
 interface PendingEdit {
   readonly id: number;
+  // `edit` troca o conteúdo; `delete` apaga a mensagem; `forget` só confere que ela sumiu e tira da aba Enviadas.
+  readonly action: 'edit' | 'delete' | 'forget';
   readonly guildId: string;
   readonly channelId: string;
-  readonly messageId: string;
+  // `null` quando a entrega já saiu da aba Enviadas (a mensagem não existe mais).
+  readonly messageId: string | null;
   // ID do webhook que enviou a mensagem; `null` quando quem enviou foi o próprio bot.
   readonly webhookId: string | null;
   readonly content: unknown;
@@ -64,6 +67,8 @@ const NOT_EDITABLE = 'not_editable';
 const EDIT_FAILED = 'edit_failed';
 /** Erro de API "Unknown Message": a mensagem foi apagada no Discord. */
 const UNKNOWN_MESSAGE_API_CODE = 10008;
+/** Erro de API "Unknown Channel": o canal foi apagado. */
+const UNKNOWN_CHANNEL_API_CODE = 10003;
 
 /** Discord reporta permissão insuficiente com esses códigos de erro de API. */
 const MISSING_PERMISSION_API_CODES = new Set([50001, 50013]);
@@ -105,7 +110,7 @@ export function createDeliveryPoller(
   client: Client,
   database: DeliveryDatabasePort,
   intervalMs = 5000,
-  webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send' | 'edit'> = createWebhookSender(client),
+  webhooks: Pick<ReturnType<typeof createWebhookSender>, 'send' | 'edit' | 'remove'> = createWebhookSender(client),
 ): { stop(): Promise<void> } {
   let stopped = false;
   let cycleRunning = false;
@@ -249,6 +254,16 @@ export function createDeliveryPoller(
    * precisa ver o canal e poder falar nele. Mensagem de webhook só é editada pelo webhook que a enviou (mesmo ID).
    */
   async function applyEdit(edit: PendingEdit): Promise<void> {
+    if (edit.messageId === null) {
+      // A entrega já saiu da aba (a mensagem ou o canal sumiu no Discord): apagar e esquecer têm o que queriam.
+      if (edit.action === 'edit') await failEdit(edit, MESSAGE_NOT_FOUND);
+      else await finishRemoval(edit);
+      return;
+    }
+    if (edit.action === 'forget') {
+      await forgetIfGone(edit, edit.messageId);
+      return;
+    }
     let channel;
     try {
       channel = await client.channels.fetch(edit.channelId);
@@ -272,6 +287,10 @@ export function createDeliveryPoller(
     }
     if (!requesterCanSend(channel, member)) {
       await failEdit(edit, REQUESTER_MISSING_PERMISSION);
+      return;
+    }
+    if (edit.action === 'delete') {
+      await removeMessage(edit, channel, edit.messageId);
       return;
     }
     // A fila é entrada não confiável: o conteúdo passa pelo motor de novo.
@@ -316,6 +335,68 @@ export function createDeliveryPoller(
     } catch (error) {
       log('error', 'message_edit_mark_applied_failed', { id: edit.id, errorName: error instanceof Error ? error.name : 'UnknownError' });
     }
+  }
+
+  /** Mensagem que o Discord diz não existir mais (ou canal sumido). */
+  function goneError(error: unknown): boolean {
+    const code = apiCodeOf(error);
+    return code === UNKNOWN_MESSAGE_API_CODE || code === UNKNOWN_CHANNEL_API_CODE;
+  }
+
+  async function finishRemoval(edit: PendingEdit): Promise<void> {
+    try {
+      await database.deliveries.markEditApplied(edit.id);
+    } catch (error) {
+      log('error', 'message_edit_mark_applied_failed', { id: edit.id, errorName: error instanceof Error ? error.name : 'UnknownError' });
+    }
+  }
+
+  /** Apaga a mensagem no Discord. Já apagada conta como feito: o objetivo (sumir da lista) é o mesmo. */
+  async function removeMessage(edit: PendingEdit, channel: GuildTextBasedChannel, messageId: string): Promise<void> {
+    try {
+      if (edit.webhookId !== null) {
+        try {
+          await webhooks.remove(channel, { webhookId: edit.webhookId, messageId });
+        } catch (error) {
+          if (!(error instanceof WebhookSendError && error.code === MESSAGE_NOT_FOUND)) throw error;
+        }
+      } else {
+        const message = await channel.messages.fetch(messageId);
+        if (message.author.id !== client.user?.id) {
+          await failEdit(edit, NOT_EDITABLE);
+          return;
+        }
+        await message.delete();
+      }
+    } catch (error) {
+      if (error instanceof WebhookSendError) await failEdit(edit, error.code);
+      else if (!goneError(error)) {
+        await failEdit(edit, missingPermissionCode(error) ? MISSING_PERMISSION : EDIT_FAILED);
+        return;
+      }
+      else { await finishRemoval(edit); return; }
+      return;
+    }
+    await finishRemoval(edit);
+  }
+
+  /** O site viu a mensagem sumida: o bot confere de novo antes de tirá-la da lista. Qualquer dúvida mantém a entrega. */
+  async function forgetIfGone(edit: PendingEdit, messageId: string): Promise<void> {
+    let gone = false;
+    try {
+      const channel = await client.channels.fetch(edit.channelId);
+      if (!channel) gone = true;
+      else if (channel.isTextBased() && isGuildSendableChannel(channel) && channel.guildId === edit.guildId) {
+        await channel.messages.fetch(messageId);
+      }
+    } catch (error) {
+      gone = goneError(error);
+    }
+    if (!gone) {
+      await failEdit(edit, 'still_exists');
+      return;
+    }
+    await finishRemoval(edit);
   }
 
   async function editCycle(): Promise<void> {
@@ -375,6 +456,7 @@ export function createDeliveryPoller(
     async stop(): Promise<void> {
       stopped = true;
       clearInterval(timer);
+
       await current;
     },
   };

@@ -179,6 +179,41 @@ export async function requestEdit(client, { guildId, deliveryId, content, reques
   }
 }
 
+/** Pede para apagar a mensagem no Discord (`delete`) ou para esquecê-la depois que o site viu que ela não existe mais
+ * (`forget`; o bot confere de novo). As duas tiram a entrega da aba Enviadas quando concluídas. Se já há um pedido desses
+ * em andamento para a entrega, devolve o dele.
+ * @param {import('pg').PoolClient} client
+ * @param {{guildId: string, deliveryId: number, action: 'delete'|'forget', requestedBy: string}} input
+ * @returns {Promise<{ok: true, id: number}|{ok: false, code: 'not_found'|'not_editable'|'quota'}>} */
+export async function requestRemoval(client, { guildId, deliveryId, action, requestedBy }) {
+  try {
+    return await withGuildTransaction(client, guildId, async (tx) => {
+      const found = await tx.query(
+        'SELECT status, message_id FROM bot_private.message_deliveries WHERE guild_id = $1 AND id = $2 AND tracked',
+        [guildId, deliveryId],
+      );
+      const row = found.rows[0];
+      if (!row) return { ok: false, code: 'not_found' };
+      if (row.status !== 'sent' || row.message_id === null) return { ok: false, code: 'not_editable' };
+      // Já em andamento: devolve o pedido existente antes de inserir (o gatilho de cota roda antes do ON CONFLICT).
+      const pending = await tx.query(
+        `SELECT id FROM bot_private.message_edits WHERE guild_id = $1 AND delivery_id = $2 AND action <> 'edit' AND status IN ('pending', 'sending') LIMIT 1`,
+        [guildId, deliveryId],
+      );
+      if (pending.rows[0]) return { ok: true, id: Number(pending.rows[0].id) };
+      const inserted = await tx.query(
+        `INSERT INTO bot_private.message_edits (guild_id, delivery_id, action, requested_by) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (delivery_id) WHERE action <> 'edit' AND status IN ('pending', 'sending') DO NOTHING RETURNING id`,
+        [guildId, deliveryId, action, requestedBy],
+      );
+      return inserted.rows[0] ? { ok: true, id: Number(inserted.rows[0].id) } : { ok: false, code: 'not_found' };
+    });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'KT014') return { ok: false, code: 'quota' };
+    throw error;
+  }
+}
+
 /** Andamento de uma edição pedida, para o site acompanhar.
  * @param {import('pg').PoolClient} client @param {string} guildId @param {number} id
  * @returns {Promise<{status: 'pending'|'sending'|'applied'|'failed', error: string|null}|null>} */
@@ -190,7 +225,7 @@ export async function getEdit(client, guildId, id) {
   });
 }
 
-/** @typedef {{id: number, deliveryId: number, guildId: string, channelId: string, messageId: string, webhookId: string|null, webhookName: string|null, content: unknown, requestedBy: string}} PendingEdit */
+/** @typedef {{id: number, action: 'edit'|'delete'|'forget', deliveryId: number, guildId: string, channelId: string, messageId: string|null, webhookId: string|null, webhookName: string|null, content: unknown, requestedBy: string}} PendingEdit */
 
 /** Reivindica as próximas edições pendentes (bot, de todos os servidores), como `claimPending`: a reivindicação muda
  * o status para `sending`, e um `sending` antigo vira falha `unknown_outcome` em vez de ser reaplicado.
@@ -206,15 +241,15 @@ export async function claimPendingEdits(client, limit = 10) {
       `WITH claimed AS (
          UPDATE bot_private.message_edits SET status = 'sending', claimed_at = now()
           WHERE id IN (SELECT id FROM bot_private.message_edits WHERE status = 'pending' ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
-          RETURNING id, delivery_id, guild_id, content, requested_by
+          RETURNING id, action, delivery_id, guild_id, content, requested_by
        )
-       SELECT claimed.id, claimed.delivery_id, claimed.guild_id, claimed.content, claimed.requested_by,
+       SELECT claimed.id, claimed.action, claimed.delivery_id, claimed.guild_id, claimed.content, claimed.requested_by,
               delivery.channel_id, delivery.message_id, delivery.webhook_id, delivery.webhook_name
          FROM claimed JOIN bot_private.message_deliveries AS delivery ON delivery.id = claimed.delivery_id AND delivery.guild_id = claimed.guild_id`,
       [limit],
     );
     return result.rows.map((row) => ({
-      id: Number(row.id), deliveryId: Number(row.delivery_id), guildId: row.guild_id, channelId: row.channel_id,
+      id: Number(row.id), action: row.action, deliveryId: Number(row.delivery_id), guildId: row.guild_id, channelId: row.channel_id,
       messageId: row.message_id, webhookId: row.webhook_id, webhookName: row.webhook_name, content: row.content, requestedBy: row.requested_by,
     })).sort((a, b) => a.id - b.id);
   });
@@ -226,16 +261,47 @@ export async function markEditApplied(client, id) {
   return withTransaction(client, async (tx) => {
     const result = await tx.query(
       `UPDATE bot_private.message_edits SET status = 'applied', finished_at = now()
-        WHERE id = $1 AND status = 'sending' RETURNING delivery_id, content`,
+        WHERE id = $1 AND status = 'sending' RETURNING delivery_id, action, content`,
       [id],
     );
     const row = result.rows[0];
     if (!row) return false;
-    await tx.query(
-      'UPDATE bot_private.message_deliveries SET sent_content = $2::jsonb, edited_at = now() WHERE id = $1',
-      [row.delivery_id, JSON.stringify(row.content)],
-    );
+    if (row.action === 'edit') {
+      await tx.query(
+        'UPDATE bot_private.message_deliveries SET sent_content = $2::jsonb, edited_at = now() WHERE id = $1',
+        [row.delivery_id, JSON.stringify(row.content)],
+      );
+    } else {
+      await tx.query(`UPDATE bot_private.message_deliveries SET ${UNTRACK} WHERE id = $1`, [row.delivery_id]);
+    }
     return true;
+  });
+}
+
+/** Tira o envio da aba Enviadas: sem `tracked`, sem IDs e sem o conteúdo guardado (a mensagem não existe mais). */
+const UNTRACK = 'tracked = false, message_id = NULL, webhook_id = NULL, sent_content = NULL';
+
+/** O Discord avisou que a mensagem foi apagada: tira o envio da aba Enviadas. Idempotente.
+ * @param {import('pg').PoolClient} client @param {string} guildId @param {string} messageId @returns {Promise<boolean>} */
+export async function forgetMessage(client, guildId, messageId) {
+  return withTransaction(client, async (tx) => {
+    const result = await tx.query(
+      `UPDATE bot_private.message_deliveries SET ${UNTRACK} WHERE guild_id = $1 AND message_id = $2 AND tracked`,
+      [guildId, messageId],
+    );
+    return (result.rowCount ?? 0) > 0;
+  });
+}
+
+/** O canal foi apagado: as mensagens dele saem da aba Enviadas.
+ * @param {import('pg').PoolClient} client @param {string} guildId @param {string} channelId @returns {Promise<number>} */
+export async function forgetChannel(client, guildId, channelId) {
+  return withTransaction(client, async (tx) => {
+    const result = await tx.query(
+      `UPDATE bot_private.message_deliveries SET ${UNTRACK} WHERE guild_id = $1 AND channel_id = $2 AND tracked AND message_id IS NOT NULL`,
+      [guildId, channelId],
+    );
+    return result.rowCount ?? 0;
   });
 }
 

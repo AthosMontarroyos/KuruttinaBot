@@ -199,7 +199,9 @@ export async function startBot(correlationId: string): Promise<void> {
         onError: (error, operation) => log('error', 'message_cache_failed', { correlationId, operation, errorName: error instanceof Error ? error.name : 'UnknownError' }),
       })
       : undefined;
-    if (!messageStore) log('info', 'message_cache_disabled', { correlationId });
+    // Sem a chave, o log de mensagem apagada só tem o cache de memória (50 por canal, 1 h, perdido a cada reinício) e sai
+    // com "Conteúdo indisponível" em servidores movimentados: por isso é aviso, não informação.
+    if (!messageStore) log('warn', 'message_cache_disabled', { correlationId, reason: 'MESSAGE_CACHE_KEY ausente' });
     const logEvents = registerLogEvents(client, logResolver, logConfig, attachmentCopier, messageStore, createBeforeAfterImages());
     stopOnFailure.push(() => logEvents.stop(), () => messageStore?.stop(), () => attachmentStore?.stop(), () => logResolver.stop(), () => logSender.stop());
     // Lido do próprio client, para a contagem incluir os eventos de log registrados acima.

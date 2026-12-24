@@ -22,18 +22,20 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 });
 const buttons = [{ kind: 'buttons', buttons: [{ style: 'primary', label: 'Abrir', customId: 'kt:btn:abrir' }] }];
 
-async function start(overrides: { getTracked?: unknown; requestEdit?: unknown; template?: unknown; buttonComponents?: number[] } = {}) {
+async function start(overrides: { messageState?: string; removal?: unknown; getTracked?: unknown; requestEdit?: unknown; template?: unknown; buttonComponents?: number[] } = {}) {
   const listTracked = vi.fn().mockResolvedValue({ items: [row(), row({ id: 11, status: 'failed', error: 'missing_permission', messageId: null, webhook: null })], nextBefore: 11 });
   const getTracked = vi.fn().mockResolvedValue('getTracked' in overrides ? overrides.getTracked : { ...row(), sentContent: { content: 'Oi', embeds: [], components: buttons } });
   const requestEdit = vi.fn().mockResolvedValue('requestEdit' in overrides ? overrides.requestEdit : { ok: true, id: 3 });
+  const requestRemoval = vi.fn().mockResolvedValue('removal' in overrides ? overrides.removal : { ok: true, id: 9 });
+  const messageState = vi.fn().mockResolvedValue(overrides.messageState ?? 'exists');
   const getEdit = vi.fn().mockResolvedValue({ status: 'applied', error: null });
   const templatesGet = vi.fn().mockResolvedValue('template' in overrides ? overrides.template : { content: { content: 'Oi', embeds: [], components: buttons } });
   const customActionsList = vi.fn().mockResolvedValue((overrides.buttonComponents ?? [7]).map((id) => ({ id })));
-  const database = { deliveries: { listTracked, getTracked, requestEdit, getEdit }, templates: { get: templatesGet }, customActions: { list: customActionsList }, customActionsConfig: { getSelect: vi.fn() } };
+  const database = { deliveries: { listTracked, getTracked, requestEdit, requestRemoval, getEdit }, templates: { get: templatesGet }, customActions: { list: customActionsList }, customActionsConfig: { getSelect: vi.fn() } };
   const listChannels = vi.fn().mockResolvedValue({ ok: true, items: [{ id: CHANNEL_ID, name: 'anuncios', type: 'text', category: null }] });
   const memberName = vi.fn().mockResolvedValue('Kurutta');
   const auth = { getAuthorizedGuild: () => ({ status: 'ok', discordId: ACTOR_ID }) };
-  const api = createSentMessagesApi({ siteUrl: SITE_URL } as never, auth as never, database as never, { listChannels, memberName } as never);
+  const api = createSentMessagesApi({ siteUrl: SITE_URL } as never, auth as never, database as never, { listChannels, memberName, messageState } as never);
   server = createServer((req, res) => {
     const [path = '', search = ''] = (req.url ?? '').split('?');
     if (!api.handle(req, res, path, search)) res.writeHead(404).end();
@@ -48,7 +50,7 @@ async function start(overrides: { getTracked?: unknown; requestEdit?: unknown; t
     });
     return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, any> | null };
   };
-  return { call, listTracked, getTracked, requestEdit, getEdit, memberName };
+  return { call, listTracked, getTracked, requestEdit, requestRemoval, messageState, getEdit, memberName };
 }
 
 describe('GET /sent-messages', () => {
@@ -175,5 +177,48 @@ describe('GET /sent-messages/:id/edits/:editId', () => {
     const { call, getEdit } = await start();
     expect(await call('GET', '/12/edits/3')).toEqual({ status: 200, body: { status: 'applied', error: null } });
     expect(getEdit).toHaveBeenCalledExactlyOnceWith(GUILD_ID, 3);
+  });
+});
+
+describe('verification when the list opens', () => {
+  it('checks sent messages only, and keeps everything when Discord says they exist', async () => {
+    const { call, messageState, requestRemoval } = await start();
+    const result = await call('GET', '');
+    expect(result.body?.items).toHaveLength(2);
+    expect(messageState).toHaveBeenCalledExactlyOnceWith(CHANNEL_ID, MESSAGE_ID);
+    expect(requestRemoval).not.toHaveBeenCalled();
+  });
+
+  it('hides a message Discord reports gone and queues a forget for the bot', async () => {
+    const { call, requestRemoval } = await start({ messageState: 'gone' });
+    const result = await call('GET', '');
+    expect(result.body?.items.map((item: { id: number }) => item.id)).toEqual([11]);
+    expect(requestRemoval).toHaveBeenCalledExactlyOnceWith({ guildId: GUILD_ID, deliveryId: 12, action: 'forget', requestedBy: ACTOR_ID });
+  });
+
+  it('keeps the message when Discord cannot say (unknown)', async () => {
+    const { call, requestRemoval } = await start({ messageState: 'unknown' });
+    expect((await call('GET', '')).body?.items).toHaveLength(2);
+    expect(requestRemoval).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /sent-messages/:id/delete', () => {
+  it('queues the delete and answers 202 with the queue id', async () => {
+    const { call, requestRemoval } = await start();
+    const result = await call('POST', '/12/delete', {});
+    expect(result).toMatchObject({ status: 202, body: { id: 9 } });
+    expect(requestRemoval).toHaveBeenCalledExactlyOnceWith({ guildId: GUILD_ID, deliveryId: 12, action: 'delete', requestedBy: ACTOR_ID });
+  });
+
+  it('rejects a foreign origin and maps not_found, not_editable and quota', async () => {
+    expect((await (await start()).call('POST', '/12/delete', {}, 'https://evil.example')).status).toBe(403);
+    expect((await (await start({ removal: { ok: false, code: 'not_found' } })).call('POST', '/12/delete', {})).status).toBe(404);
+    expect((await (await start({ removal: { ok: false, code: 'not_editable' } })).call('POST', '/12/delete', {})).body).toEqual({ error: 'not_editable' });
+    expect((await (await start({ removal: { ok: false, code: 'quota' } })).call('POST', '/12/delete', {})).status).toBe(409);
+  });
+
+  it('only accepts POST', async () => {
+    expect((await (await start()).call('GET', '/12/delete')).status).toBe(405);
   });
 });

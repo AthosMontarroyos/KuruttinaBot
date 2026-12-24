@@ -20,7 +20,7 @@ vi.mock('../apps/bot/src/handlers/DeploymentsHandler.js', () => ({
 vi.mock('../apps/bot/src/infrastructure/logging/logger.js', () => ({ configureLogger: vi.fn(), log: vi.fn() }));
 vi.mock('discord.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('discord.js')>();
-  return { ...actual, Client: class { once = vi.fn(); on = vi.fn(); isReady = () => false; eventNames = () => []; login = mocks.login; destroy = mocks.destroy; } };
+  return { ...actual, Client: class { once = vi.fn(); on = vi.fn(); off = vi.fn(); isReady = () => false; eventNames = () => []; login = mocks.login; destroy = mocks.destroy; } };
 });
 import { startBot } from '../apps/bot/src/bootstrap.js';
 import { log } from '../apps/bot/src/infrastructure/logging/logger.js';

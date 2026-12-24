@@ -299,6 +299,12 @@ export function createDatabase(config, environment, onError = () => {}) {
       getTracked: (guildId, id) => connection((client) => deliveries.getTracked(client, guildId, id), 'get_sent_message'),
       /** @param {{guildId: string, deliveryId: number, content: unknown, requestedBy: string}} input */
       requestEdit: (input) => connection((client) => deliveries.requestEdit(client, input), 'request_message_edit'),
+      /** @param {{guildId: string, deliveryId: number, action: 'delete'|'forget', requestedBy: string}} input */
+      requestRemoval: (input) => connection((client) => deliveries.requestRemoval(client, input), 'request_message_removal'),
+      /** @param {string} guildId @param {string} messageId */
+      forgetMessage: (guildId, messageId) => connection((client) => deliveries.forgetMessage(client, guildId, messageId), 'forget_sent_message'),
+      /** @param {string} guildId @param {string} channelId */
+      forgetChannel: (guildId, channelId) => connection((client) => deliveries.forgetChannel(client, guildId, channelId), 'forget_sent_channel'),
       /** @param {string} guildId @param {number} id */
       getEdit: (guildId, id) => connection((client) => deliveries.getEdit(client, guildId, id), 'get_message_edit'),
       /** @param {number} [limit] */

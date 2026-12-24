@@ -34,6 +34,7 @@ import { createAuditEvidence } from '#bot/infrastructure/discord/logs/auditEvide
 import { createBeforeAfterImages } from '#bot/infrastructure/discord/logs/beforeAfterImage.js';
 import { createLogSender } from '#bot/infrastructure/discord/logs/logSender.js';
 import type { ComponentActionPort } from '#bot/infrastructure/discord/messages/componentRouter.js';
+import { watchSentDeletions } from '#bot/infrastructure/discord/messages/sentDeletions.js';
 import { createDeliveryPoller, type DeliveryDatabasePort } from '#bot/infrastructure/discord/messages/deliveryPoller.js';
 import { createRolePresetImporter } from '#bot/infrastructure/discord/roles/rolePresetImporter.js';
 import { createProductionEmojiDispatch } from '#bot/infrastructure/github/dispatchProductionEmoji.js';
@@ -206,9 +207,11 @@ export async function startBot(correlationId: string): Promise<void> {
     log('info', 'events_loaded', { count: listened.length, events: listened.join(', '), correlationId });
     // Poller da fila de entrega (etapa 1D): publica nos canais pedidos pelo site.
     const deliveryPoller = createDeliveryPoller(client, deliveryDatabasePort);
+    // Mensagem ou canal apagados no Discord saem da aba Enviadas.
+    const stopSentDeletions = watchSentDeletions(client, database);
     // Importação de cargos pré-prontos: cria no servidor os cargos pedidos pelo painel e fecha o pedido no banco.
     const rolePresetImporter = createRolePresetImporter(client, database);
-    stopOnFailure.push(() => deliveryPoller.stop(), () => rolePresetImporter.stop());
+    stopOnFailure.push(() => deliveryPoller.stop(), () => rolePresetImporter.stop(), stopSentDeletions);
 
     let stopping = false;
     shutdownListener = (signal: string): void => {
@@ -221,6 +224,7 @@ export async function startBot(correlationId: string): Promise<void> {
           // Stop admission first, let accepted commands finish while Discord remains connected.
           // Para de pegar trabalho novo e espera o ciclo em andamento (envio ou criação de cargos) antes de fechar o banco.
           logEvents.stop();
+          stopSentDeletions();
           // Grava o que ainda está na fila da cópia de mensagens antes de fechar o banco.
           await Promise.all([deliveryPoller.stop(), rolePresetImporter.stop(), messageStore?.stop()]);
           attachmentStore?.stop();

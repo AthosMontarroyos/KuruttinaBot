@@ -77,9 +77,14 @@ async function requestSentEdit(guildId: string, id: number, contentJson: string)
   return request('POST', `${basePath(guildId)}/${id}/edits`, { content });
 }
 
+/** Pede para apagar a mensagem no Discord; o bot apaga e a tira da lista. Acompanhe com `getSentEdit` (mesmo `id`). */
+async function requestSentDelete(guildId: string, id: number): Promise<ApiResult<{ id: number }>> {
+  return request('POST', `${basePath(guildId)}/${id}/delete`, {});
+}
+
 async function getSentEdit(guildId: string, id: number, editId: number): Promise<ApiResult<EditStatus>> {
   return request('GET', `${basePath(guildId)}/${id}/edits/${editId}`);
 }
 
-export { getSent, getSentEdit, listSent, requestSentEdit };
+export { getSent, getSentEdit, listSent, requestSentDelete, requestSentEdit };
 export type { ApiResult, EditStatus, SentDetail, SentErrorCode, SentFilters, SentMessage };

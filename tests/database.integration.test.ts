@@ -1038,6 +1038,47 @@ describe('fila de entrega de mensagens (etapa 1D)', () => {
     expect(await site.deliveries.getTracked(ids.guildId, painel.id)).toEqual(expect.objectContaining({ sentContent: { content: 'Novo texto' }, editedAt: expect.anything() }));
   });
 
+  it('apaga pela fila, esquece o que o Discord apagou e não deixa o pedido de esquecer pesar na cota', async () => {
+    const channelId = '666948364507545600';
+    const send = async (name: string, messageId: string, to = channelId) => {
+      expect(await site.deliveries.create({ guildId: ids.guildId, channelId: to, templateName: name, requestedBy: ids.creatorId })).toEqual({ ok: true });
+      const item = (await bot.deliveries.claimPending(10)).find((entry) => entry.templateName === name)!;
+      expect(await bot.deliveries.markSent(item.id, { messageId, webhookId: null, sentContent: { content: 'oi' } })).toBe(true);
+      return item.id;
+    };
+    const apagar = await send('enviada-apagar', '777948364507545611');
+    const sumida = await send('enviada-sumida', '777948364507545612');
+    const canal = await send('enviada-canal', '777948364507545613');
+
+    // Apagar: um pedido por entrega de cada vez; o segundo clique devolve o mesmo.
+    const first = await site.deliveries.requestRemoval({ guildId: ids.guildId, deliveryId: apagar, action: 'delete', requestedBy: ids.creatorId });
+    const second = await site.deliveries.requestRemoval({ guildId: ids.guildId, deliveryId: apagar, action: 'delete', requestedBy: ids.creatorId });
+    expect(first).toEqual({ ok: true, id: expect.any(Number) });
+    expect(second).toEqual(first);
+    expect(await site.deliveries.requestRemoval({ guildId: ids.guildId, deliveryId: 999999999, action: 'delete', requestedBy: ids.creatorId })).toEqual({ ok: false, code: 'not_found' });
+    const [claimedDelete] = await bot.deliveries.claimPendingEdits(10);
+    expect(claimedDelete).toEqual(expect.objectContaining({ action: 'delete', deliveryId: apagar, content: null }));
+    expect(await bot.deliveries.markEditApplied(claimedDelete!.id)).toBe(true);
+    expect((await site.deliveries.listTracked(ids.guildId, {})).items.find((item) => item.id === apagar)).toBeUndefined();
+    expect(await site.deliveries.getTracked(ids.guildId, apagar)).toBeNull();
+    if (!first.ok) throw new Error('pedido não enfileirado');
+    expect(await site.deliveries.getEdit(ids.guildId, first.id)).toEqual({ status: 'applied', error: null });
+
+    // Esquecer não conta na cota de 10 pendentes.
+    expect(await site.deliveries.requestRemoval({ guildId: ids.guildId, deliveryId: sumida, action: 'forget', requestedBy: ids.creatorId })).toEqual({ ok: true, id: expect.any(Number) });
+    const [claimedForget] = await bot.deliveries.claimPendingEdits(10);
+    expect(await bot.deliveries.markEditApplied(claimedForget!.id)).toBe(true);
+    expect(await site.deliveries.getTracked(ids.guildId, sumida)).toBeNull();
+
+    // Aviso do Discord: mensagem apagada sai da lista sem fila; canal apagado leva as mensagens dele.
+    expect(await bot.deliveries.forgetMessage(ids.guildId, '777948364507545613')).toBe(true);
+    expect(await bot.deliveries.forgetMessage(ids.guildId, '777948364507545613')).toBe(false);
+    expect(await site.deliveries.getTracked(ids.guildId, canal)).toBeNull();
+    const outra = await send('enviada-outra', '777948364507545614', '666948364507545611');
+    expect(await bot.deliveries.forgetChannel(ids.guildId, '666948364507545611')).toBe(1);
+    expect(await site.deliveries.getTracked(ids.guildId, outra)).toBeNull();
+  });
+
   it('grava a identidade de webhook do pedido e o bot a recebe ao reivindicar', async () => {
     expect(await site.deliveries.create({
       guildId: ids.guildId, channelId: '666948364507545600', templateName: 'com-webhook', requestedBy: ids.creatorId,

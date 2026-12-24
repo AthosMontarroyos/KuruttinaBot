@@ -315,7 +315,7 @@ describe('delivery poller', () => {
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const channel = textChannel('guild-1', send, { permissions: grants(PermissionFlagsBits.SendMessages) });
       const database = databaseWith({ ...savedDelivery, webhook: { name: 'Lua', avatarUrl: null } });
-      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -543,7 +543,7 @@ describe('delivery poller', () => {
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const channel = textChannel('guild-1', send);
       const database = databaseWith(webhookDelivery({ name: ' Lua ', avatarUrl: 'https://exemplo.com/a.png' }));
-      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(makeClient(channel), database, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
       poller.stop();
 
@@ -561,7 +561,7 @@ describe('delivery poller', () => {
       const send = vi.fn().mockResolvedValue(undefined);
       const webhookSend = vi.fn().mockResolvedValue(undefined);
       const database = databaseWith(webhookDelivery({ name: 'Discord Oficial', avatarUrl: null }));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -573,7 +573,7 @@ describe('delivery poller', () => {
     it('records the stable code when the webhook cannot be used', async () => {
       const webhookSend = vi.fn().mockRejectedValue(new WebhookSendError('webhook_missing_permission'));
       const database = databaseWith(webhookDelivery({ name: 'Lua', avatarUrl: null }));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1')), database, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markFailed).toHaveBeenCalled());
       poller.stop();
 
@@ -585,7 +585,7 @@ describe('delivery poller', () => {
       const send = vi.fn().mockResolvedValue(undefined);
       const webhookSend = vi.fn();
       const database = databaseWith(webhookDelivery(null));
-      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(makeClient(textChannel('guild-1', send)), database, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(database.deliveries.markSent).toHaveBeenCalled());
       poller.stop();
 
@@ -675,7 +675,7 @@ describe('delivery poller shutdown', () => {
     it('records the webhook id too when a tracked delivery goes out by webhook', async () => {
       const webhookSend = vi.fn().mockResolvedValue({ messageId: MESSAGE_ID, webhookId: WEBHOOK_ID });
       const db = database({ claimPending: vi.fn().mockResolvedValueOnce([{ ...trackedDelivery, webhook: { name: 'Lua', avatarUrl: null } }]).mockResolvedValue([]) });
-      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: webhookSend, edit: vi.fn() });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: webhookSend, edit: vi.fn(), remove: vi.fn() });
       await vi.waitFor(() => expect(db.deliveries.markSent).toHaveBeenCalled());
       await poller.stop();
       expect(db.deliveries.markSent).toHaveBeenCalledExactlyOnceWith(40, { messageId: MESSAGE_ID, webhookId: WEBHOOK_ID, sentContent: simpleTemplate });
@@ -697,7 +697,7 @@ describe('delivery poller shutdown', () => {
     it('edits a webhook message only through the webhook that sent it', async () => {
       const webhookEdit = vi.fn().mockResolvedValue(undefined);
       const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...edit, webhookId: WEBHOOK_ID }]).mockResolvedValue([]) });
-      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit, remove: vi.fn() });
       await vi.waitFor(() => expect(db.deliveries.markEditApplied).toHaveBeenCalled());
       await poller.stop();
       expect(webhookEdit).toHaveBeenCalledExactlyOnceWith(expect.anything(), { webhookId: WEBHOOK_ID, messageId: MESSAGE_ID }, expect.objectContaining({ content: 'Novo Casa' }));
@@ -706,11 +706,85 @@ describe('delivery poller shutdown', () => {
     it('fails with webhook_gone when the sending webhook no longer exists', async () => {
       const webhookEdit = vi.fn().mockRejectedValue(new WebhookSendError('webhook_gone'));
       const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...edit, webhookId: WEBHOOK_ID }]).mockResolvedValue([]) });
-      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit });
+      const poller = createDeliveryPoller(clientWith(textChannel('guild-1')), db, 1000000, { send: vi.fn(), edit: webhookEdit, remove: vi.fn() });
       await vi.waitFor(() => expect(db.deliveries.markEditFailed).toHaveBeenCalled());
       await poller.stop();
       expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'webhook_gone');
       expect(db.deliveries.markEditApplied).not.toHaveBeenCalled();
+    });
+
+    describe('delete and forget', () => {
+      const remove = { ...edit, action: 'delete', content: null };
+      const forget = { ...edit, action: 'forget', content: null };
+      const unknownMessage = Object.assign(new Error('Unknown Message'), { code: 10008 });
+      const run = async (db: ReturnType<typeof database>, channel: unknown, webhooks?: Parameters<typeof createDeliveryPoller>[3], done: 'markEditApplied' | 'markEditFailed' = 'markEditApplied') => {
+        const poller = createDeliveryPoller(clientWith(channel), db, 1000000, webhooks);
+        await vi.waitFor(() => expect(db.deliveries[done]).toHaveBeenCalled());
+        await poller.stop();
+      };
+
+      it('deletes the bot message and finishes the request', async () => {
+        const del = vi.fn().mockResolvedValue(undefined);
+        const channel = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockResolvedValue({ author: { id: BOT_ID }, delete: del }) } };
+        const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([remove]).mockResolvedValue([]) });
+        await run(db, channel);
+        expect(del).toHaveBeenCalledOnce();
+        expect(db.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+      });
+
+      it('deletes a webhook message through the webhook that sent it', async () => {
+        const webhookRemove = vi.fn().mockResolvedValue(undefined);
+        const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...remove, webhookId: WEBHOOK_ID }]).mockResolvedValue([]) });
+        await run(db, textChannel('guild-1'), { send: vi.fn(), edit: vi.fn(), remove: webhookRemove });
+        expect(webhookRemove).toHaveBeenCalledExactlyOnceWith(expect.anything(), { webhookId: WEBHOOK_ID, messageId: MESSAGE_ID });
+        expect(db.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+      });
+
+      it('counts a message already gone as done', async () => {
+        const channel = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockRejectedValue(unknownMessage) } };
+        const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([remove]).mockResolvedValue([]) });
+        await run(db, channel);
+        expect(db.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+        expect(db.deliveries.markEditFailed).not.toHaveBeenCalled();
+      });
+
+      it('does not delete when the requester cannot send in the channel', async () => {
+        const del = vi.fn();
+        const channel = { ...textChannel('guild-1', vi.fn(), { permissions: grants(PermissionFlagsBits.ViewChannel) }), messages: { fetch: vi.fn().mockResolvedValue({ author: { id: BOT_ID }, delete: del }) } };
+        const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([remove]).mockResolvedValue([]) });
+        await run(db, channel, undefined, 'markEditFailed');
+        expect(db.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'requester_missing_permission');
+        expect(del).not.toHaveBeenCalled();
+      });
+
+      it('finishes delete and forget as done when the delivery already left the list (no message id)', async () => {
+        const dbDelete = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...remove, messageId: null }]).mockResolvedValue([]) });
+        await run(dbDelete, textChannel('guild-1'));
+        expect(dbDelete.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+        const dbForget = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([{ ...forget, messageId: null }]).mockResolvedValue([]) });
+        await run(dbForget, textChannel('guild-1'));
+        expect(dbForget.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+      });
+
+      it('forgets only when the bot confirms the message is gone', async () => {
+        const gone = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockRejectedValue(unknownMessage) } };
+        const dbGone = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([forget]).mockResolvedValue([]) });
+        await run(dbGone, gone);
+        expect(dbGone.deliveries.markEditApplied).toHaveBeenCalledExactlyOnceWith(7);
+
+        const there = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockResolvedValue({ id: MESSAGE_ID }) } };
+        const dbThere = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([forget]).mockResolvedValue([]) });
+        await run(dbThere, there, undefined, 'markEditFailed');
+        expect(dbThere.deliveries.markEditFailed).toHaveBeenCalledExactlyOnceWith(7, 'still_exists');
+        expect(dbThere.deliveries.markEditApplied).not.toHaveBeenCalled();
+      });
+
+      it('keeps the delivery on a doubtful answer (permission error) when forgetting', async () => {
+        const denied = { ...textChannel('guild-1'), messages: { fetch: vi.fn().mockRejectedValue(Object.assign(new Error('Missing Access'), { code: 50001 })) } };
+        const db = database({ claimPendingEdits: vi.fn().mockResolvedValueOnce([forget]).mockResolvedValue([]) });
+        await run(db, denied, undefined, 'markEditFailed');
+        expect(db.deliveries.markEditApplied).not.toHaveBeenCalled();
+      });
     });
 
     it('does not edit when the requester cannot send in the channel', async () => {

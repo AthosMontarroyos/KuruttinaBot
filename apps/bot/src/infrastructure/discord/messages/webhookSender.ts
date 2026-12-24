@@ -77,6 +77,7 @@ function apiCode(error: unknown): unknown {
 export function createWebhookSender(client: Client, own: Pick<OwnActions, 'recorderFor'> = defaultOwnActions): {
   send(channel: GuildTextBasedChannel, payload: WebhookMessageCreateOptions, identity: WebhookIdentity, requestedBy?: string): Promise<WebhookSent>;
   edit(channel: GuildTextBasedChannel, target: { webhookId: string; messageId: string }, payload: WebhookMessageEditOptions): Promise<void>;
+  remove(channel: GuildTextBasedChannel, target: { webhookId: string; messageId: string }): Promise<void>;
 } {
   const cache = new Map<string, Webhook>();
 
@@ -130,6 +131,29 @@ export function createWebhookSender(client: Client, own: Pick<OwnActions, 'recor
         if (code === UNKNOWN_WEBHOOK) throw new WebhookSendError('webhook_gone');
         const failure: WebhookFailure = code === 50013 || code === 50001 ? 'webhook_missing_permission' : 'webhook_failed';
         log('warn', 'webhook_edit_failed', {
+          guildId: place.host.guild.id,
+          channelId: channel.id,
+          failure,
+          apiCode: typeof code === 'number' ? code : null,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+        throw new WebhookSendError(failure);
+      }
+    },
+    async remove(channel, target) {
+      const place = hostOf(channel);
+      if (place === null) throw new WebhookSendError('webhook_unsupported_channel');
+      try {
+        const webhook = await findSender(place.host, target.webhookId);
+        if (webhook === null) throw new WebhookSendError('webhook_gone');
+        await webhook.deleteMessage(target.messageId, place.threadId);
+      } catch (error) {
+        if (error instanceof WebhookSendError) throw error;
+        const code = apiCode(error);
+        if (code === UNKNOWN_MESSAGE) throw new WebhookSendError('message_not_found');
+        if (code === UNKNOWN_WEBHOOK) throw new WebhookSendError('webhook_gone');
+        const failure: WebhookFailure = code === 50013 || code === 50001 ? 'webhook_missing_permission' : 'webhook_failed';
+        log('warn', 'webhook_delete_failed', {
           guildId: place.host.guild.id,
           channelId: channel.id,
           failure,

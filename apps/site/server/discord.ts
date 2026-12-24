@@ -180,6 +180,8 @@ export function createDiscordBot(config: SiteConfig) {
   const cache = new Map<string, { expires: number; json: unknown } | { expires: number; denied: true }>();
   // Depois de um 429, nenhuma chamada sai até este instante (global) ou até o instante guardado para o caminho.
   let globalRetryAt = 0;
+  // Idem para a conferência de mensagens da aba Enviadas (um 429 não global pausa as próximas conferências).
+  let messageRetryAt = 0;
   const pathRetryAt = new Map<string, number>();
 
   function remember(path: string, entry: { expires: number; json: unknown } | { expires: number; denied: true }): void {
@@ -296,9 +298,38 @@ export function createDiscordBot(config: SiteConfig) {
     return name ?? null;
   }
 
+  /**
+   * A mensagem ainda existe? Só `gone` quando o Discord diz que a mensagem (10008) ou o canal (10003) não existem; permissão
+   * negada, limite de chamadas ou Discord fora do ar dão `unknown`, e a lista mantém a mensagem. Sem cache: é a conferência
+   * feita a cada abertura da aba Enviadas.
+   */
+  async function messageState(channelId: string, messageId: string): Promise<'exists' | 'gone' | 'unknown'> {
+    if (!config.botToken || !isDiscordSnowflake(channelId) || !isDiscordSnowflake(messageId)) return 'unknown';
+    if (globalRetryAt > Date.now() || messageRetryAt > Date.now()) return 'unknown';
+    try {
+      const response = await fetch(`${discordApi}/channels/${channelId}/messages/${messageId}`, {
+        headers: { Authorization: `Bot ${config.botToken}` },
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (response.ok) return 'exists';
+      if (response.status === 429) {
+        const retryAt = Date.now() + await retryAfterMs(response);
+        if (response.headers.get('x-ratelimit-global') === 'true' || response.headers.get('x-ratelimit-scope') === 'global') globalRetryAt = retryAt;
+        else messageRetryAt = retryAt;
+        return 'unknown';
+      }
+      if (response.status !== 404) return 'unknown';
+      const code = ((await response.json().catch(() => null)) as { code?: unknown } | null)?.code;
+      return code === 10008 || code === 10003 ? 'gone' : 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  }
+
   return {
     forgetRoles,
     memberName,
+    messageState,
     /** Quem pode criar e editar cargos no servidor. */
     canManageRoles: (guildId: string, userId: string) => memberHasPermission(guildId, userId, manageRolesBits),
     /** Quem pode administrar o servidor no painel: a mesma regra do login (Administrador ou Gerenciar servidor). */

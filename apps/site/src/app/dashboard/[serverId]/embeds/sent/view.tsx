@@ -5,11 +5,12 @@ import { MessageEditor } from '../../../../../components/message-editor/MessageE
 import { SegmentedControl } from '../../../../../components/SegmentedControl';
 import { ChannelSelect } from '../../../../../components/selectors/ChannelSelect';
 import { TemplateSelect } from '../../../../../components/selectors/TemplateSelect';
+import { ConfirmDialog } from '../../../../../components/ConfirmDialog';
 import { ErrorMessage } from '../../../../../components/ErrorMessage';
 import { useFloatingNotice } from '../../../../../components/FloatingNotice';
 import { getTemplate } from '../../../../../lib/templates-api';
-import { getSent, getSentEdit, listSent, requestSentEdit, type SentFilters, type SentMessage } from '../../../../../lib/sent-api';
-import { card, compactOutlineButton, compactPrimaryButton, outlineButton, SaveButton, StatusSkeleton } from '../../../ui';
+import { getSent, getSentEdit, listSent, requestSentDelete, requestSentEdit, type SentFilters, type SentMessage } from '../../../../../lib/sent-api';
+import { card, compactDangerIconButton, compactOutlineButton, compactPrimaryButton, outlineButton, SaveButton, StatusSkeleton, TrashIcon } from '../../../ui';
 
 type Kind = 'all' | 'bot' | 'webhook';
 type Editing = { id: number; name: string; contentJson: string | null; error: string | null };
@@ -50,6 +51,26 @@ const editErrors: Record<string, string> = {
   edit_failed: 'O Discord recusou a edição.',
 };
 
+const deleteErrors: Record<string, string> = {
+  webhook_gone: 'O webhook que enviou essa mensagem foi apagado ou trocado. Apague a mensagem direto no Discord.',
+  requester_missing_permission: 'Você não tem permissão de ver e escrever nesse canal.',
+  missing_permission: 'A Kuruttina não tem permissão para apagar nesse canal.',
+  webhook_missing_permission: 'A Kuruttina precisa da permissão Gerenciar webhooks nesse canal.',
+  channel_not_found: 'O canal não existe mais.',
+  not_text_channel: 'O canal não aceita mensagens de texto.',
+  wrong_guild: 'O canal não é deste servidor.',
+  requester_not_found: 'Você não está mais neste servidor.',
+  webhook_unsupported_channel: 'Esse canal não aceita webhook.',
+  webhook_failed: 'O Discord recusou apagar por webhook.',
+  message_not_found: 'A mensagem já tinha sido apagada no Discord.',
+  not_editable: 'Essa mensagem não pode ser apagada por aqui.',
+  edit_failed: 'O Discord recusou apagar a mensagem.',
+  unknown_outcome: 'Não deu para confirmar se a mensagem foi apagada. Confira o canal no Discord.',
+  quota: 'Há pedidos demais na fila. Espere um pouco e tente de novo.',
+  not_found: 'Essa mensagem não existe mais na lista.',
+  unauthenticated: loadErrors.unauthenticated ?? '',
+};
+
 const saveErrors: Record<string, string> = {
   invalid_json: 'O conteúdo não é válido.',
   invalid_content: 'O conteúdo não é válido.',
@@ -72,7 +93,7 @@ function Pill({ children, tone = 'plain' }: { children: string; tone?: 'plain' |
   return <span className={`rounded-full border px-2 py-0.5 text-xs ${color}`}>{children}</span>;
 }
 
-function Row({ item, onEdit }: { item: SentMessage; onEdit: (item: SentMessage) => void }) {
+function Row({ item, onEdit, onDelete }: { item: SentMessage; onEdit: (item: SentMessage) => void; onDelete: (item: SentMessage) => void }) {
   const failed = item.status === 'failed';
   const waiting = item.status === 'pending' || item.status === 'sending';
   return (
@@ -99,6 +120,11 @@ function Row({ item, onEdit }: { item: SentMessage; onEdit: (item: SentMessage) 
         ) : null}
         {item.link ? (
           <a className={compactOutlineButton} href={item.link} target="_blank" rel="noopener noreferrer">Abrir no Discord</a>
+        ) : null}
+        {item.editable ? (
+          <button className={compactDangerIconButton} type="button" aria-label={`Apagar mensagem de ${item.templateName}`} title="Apagar" onClick={() => onDelete(item)}>
+            <TrashIcon />
+          </button>
         ) : null}
       </div>
     </li>
@@ -205,6 +231,9 @@ function SentView({ guildId }: { guildId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SentMessage | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const notice = useFloatingNotice();
   const seq = useRef(0);
 
@@ -241,6 +270,39 @@ function SentView({ guildId }: { guildId: string }) {
     }
     setItems((current) => [...(current ?? []), ...result.data.items]);
     setNext(result.data.nextBefore);
+  }
+
+  /** Pede ao bot para apagar a mensagem no Discord e espera o resultado; apagada, ela sai da lista. */
+  async function confirmDelete() {
+    if (deleteTarget === null) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    setDeleteError(null);
+    const queued = await requestSentDelete(guildId, target.id);
+    if (!queued.ok) {
+      setDeleting(false);
+      setDeleteError(deleteErrors[queued.error] ?? 'Não consegui apagar agora.');
+      return;
+    }
+    for (let attempt = 0; attempt < EDIT_POLL_LIMIT; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, EDIT_POLL_MS));
+      const state = await getSentEdit(guildId, target.id, queued.data.id);
+      if (!state.ok) continue;
+      if (state.data.status === 'applied') {
+        setDeleting(false);
+        setDeleteTarget(null);
+        setItems((current) => current?.filter((item) => item.id !== target.id) ?? current);
+        notice.show('Mensagem apagada no Discord.');
+        return;
+      }
+      if (state.data.status === 'failed') {
+        setDeleting(false);
+        setDeleteError(deleteErrors[state.data.error ?? ''] ?? 'Não foi possível apagar a mensagem.');
+        return;
+      }
+    }
+    setDeleting(false);
+    setDeleteError('Apagar está demorando. Confira a mensagem no Discord daqui a pouco.');
   }
 
   async function openEdit(item: SentMessage) {
@@ -290,13 +352,24 @@ function SentView({ guildId }: { guildId: string }) {
         />
       </div>
       {error ? <ErrorMessage message={error} /> : null}
+      {deleteTarget ? (
+        <ConfirmDialog
+          titleId="delete-sent-title"
+          title={`Apagar a mensagem de “${deleteTarget.templateName}”?`}
+          description={`A mensagem${deleteTarget.channelName ? ` em #${deleteTarget.channelName}` : ''} é apagada no Discord e sai desta lista. Essa ação não pode ser desfeita.`}
+          error={deleteError}
+          busy={deleting}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => { if (!deleting) setDeleteTarget(null); }}
+        />
+      ) : null}
       {items === null ? (
         error ? null : <StatusSkeleton label="Carregando mensagens" rows={['h-16', 'h-16', 'h-16']} />
       ) : items.length === 0 ? (
         <p className={`${card} p-5 text-sm text-muted`}>Nada enviado ainda por aqui. Envie um modelo pela aba Enviar e ele aparece nesta lista.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {items.map((item) => <Row key={item.id} item={item} onEdit={(picked) => void openEdit(picked)} />)}
+          {items.map((item) => <Row key={item.id} item={item} onEdit={(picked) => void openEdit(picked)} onDelete={(picked) => { setDeleteError(null); setDeleteTarget(picked); }} />)}
         </ul>
       )}
       {next !== null ? (

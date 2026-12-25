@@ -65,7 +65,7 @@ jobs:
             "${VPS_USER}@${VPS_HOST}" \
             bash -s <<'REMOTE'
           set -euo pipefail
-          cd /home/deploy/Projects/KuruttinaBot
+          cd /home/prd/Projects/KuruttinaBot
           if ! command -v doppler >/dev/null 2>&1; then
             echo "A VPS precisa do Doppler CLI configurado para o usuário deploy."
             exit 1

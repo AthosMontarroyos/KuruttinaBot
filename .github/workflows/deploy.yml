@@ -101,7 +101,7 @@ jobs:
             "${VPS_USER}@${VPS_HOST}" \
             bash -s -- "${DEPLOY_REF}" "${DEPLOY_MODE}" <<'REMOTE' | tee "${RUNNER_TEMP}/deploy.log"
           set -euo pipefail
-          cd /home/deploy/Projects/KuruttinaBot
+          cd /home/prd/Projects/KuruttinaBot
           ref="$1"
           mode="$2"
 

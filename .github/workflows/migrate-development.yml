@@ -78,7 +78,7 @@ jobs:
             "${VPS_USER}@${VPS_HOST}" \
             bash -s -- "${MIGRATE_REF}" <<'REMOTE' | tee "${RUNNER_TEMP}/migrate-development.log"
           set -euo pipefail
-          # Checkout de desenvolvimento (usuário deploydev). Nunca o checkout de produção.
+          # Checkout de desenvolvimento (usuário dev). Nunca o checkout de produção.
           dev_checkout=/srv/kuruttina-dev/KuruttinaBot
           cd "${dev_checkout}"
           ref="$1"
@@ -108,7 +108,7 @@ jobs:
           cd "${work}"
 
           # Falha cedo: confere o Doppler do config dev antes de construir a imagem. O token de serviço do
-          # deploydev é só do config dev e vale dentro do checkout de dev. O valor não é impresso.
+          # a conta dev é só do config dev e vale dentro do checkout de dev. O valor não é impresso.
           for name in DATABASE_MIGRATION_URL DATABASE_CA; do
             if ! (cd "${dev_checkout}" && doppler secrets get "${name}" --plain >/dev/null 2>&1); then
               echo "O Doppler não respondeu para ${name} no config dev, ou o nome está ausente. Nenhuma migration foi aplicada."

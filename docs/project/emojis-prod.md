@@ -27,7 +27,7 @@ Kurutta configura os revisores obrigatórios do ambiente GitHub `production`. O 
 
 O job instala a Doppler CLI com `dopplerhq/cli-action` e lê `DISCORD_BOT_TOKEN` do config `prd` por `doppler run --only-secrets DISCORD_BOT_TOKEN`. A autenticação é `DOPPLER_TOKEN`, segredo do ambiente GitHub `production`. Esse segredo é usado só por este workflow. Não é segredo do repositório, não entra no Compose e não é enviado à VPS.
 
-O contêiner de produção na VPS lê o mesmo nome `DISCORD_BOT_TOKEN` pelo token Doppler já configurado para o usuário `deploy`. Desenvolvimento usa o config `dev`, também com `DISCORD_BOT_TOKEN` e `DISCORD_BOT_ID`, sem o token de production.
+O contêiner de produção na VPS lê o mesmo nome `DISCORD_BOT_TOKEN` pelo token Doppler já configurado para o usuário `prd`. Desenvolvimento usa o config `dev`, também com `DISCORD_BOT_TOKEN` e `DISCORD_BOT_ID`, sem o token de production.
 
 ## Rotacionar o token antigo
 

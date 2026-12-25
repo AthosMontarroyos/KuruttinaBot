@@ -4,7 +4,7 @@ Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução pass
 
 ## Atualização — 13 de dezembro de 2026: VPS ativa e publicação por Release
 
-Bot e Home rodam em produção na VPS pelo `compose.yaml`. Não há painel externo: o workflow [Publicar produção](../../.github/workflows/deploy.yml) entra por SSH com o usuário `deploy`, constrói as imagens no checkout e sobe os contêineres. Desde 13 de dezembro de 2026 a publicação acontece só ao publicar uma GitHub Release `vX.Y.Z`, sempre com aprovação do responsável no ambiente `production`; o merge em `main` não publica. O rollback é a execução manual do mesmo workflow com a tag ou o SHA anterior, e continua sem desfazer migrations. As unidades `systemd` antigas não são mais caminho de recuperação. Development também roda na VPS, sem domínio público. O backup lógico diário dos bancos vai para um bucket R2 privado, com restauração testada. O procedimento está em [Publicação](../project/deploy.md).
+Bot e Home rodam em produção na VPS pelo `compose.yaml`. Não há painel externo: o workflow [Publicar produção](../../.github/workflows/deploy.yml) entra por SSH com o usuário `prd`, constrói as imagens no checkout e sobe os contêineres. Desde 13 de dezembro de 2026 a publicação acontece só ao publicar uma GitHub Release `vX.Y.Z`, sempre com aprovação do responsável no ambiente `production`; o merge em `main` não publica. O rollback é a execução manual do mesmo workflow com a tag ou o SHA anterior, e continua sem desfazer migrations. As unidades `systemd` antigas não são mais caminho de recuperação. Development também roda na VPS, sem domínio público. O backup lógico diário dos bancos vai para um bucket R2 privado, com restauração testada. O procedimento está em [Publicação](../project/deploy.md).
 
 ## Atualização — 12 de dezembro de 2026: banco na VPS
 
@@ -18,7 +18,7 @@ O contrato de dados e de migrations em `packages/database` não muda. A migraç�
 
 O repositório passa a ter os workflows descritos em [Publicação](../project/deploy.md). Eles automatizam a sequência desta decisão e não afirmam que a VPS já foi ativada. Rollback de código continua sem desfazer migrations. O restante desta decisão permanece vigente.
 
-Os segredos deixam o `.env` da raiz. Eles ficam no Doppler, configs `dev` e `prd`, com os mesmos nomes sem sufixo. `APP_ENV`, `SITE_URL`, `HOST` e a porta continuam fixos no Compose. Na VPS, o usuário `deploy` tem o token do config `prd` no escopo do checkout; o workflow não o envia por SSH.
+Os segredos deixam o `.env` da raiz. Eles ficam no Doppler, configs `dev` e `prd`, com os mesmos nomes sem sufixo. `APP_ENV`, `SITE_URL`, `HOST` e a porta continuam fixos no Compose. Na VPS, o usuário `prd` tem o token do config `prd` no escopo do checkout; o workflow não o envia por SSH.
 
 ## Contexto
 

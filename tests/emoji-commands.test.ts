@@ -229,7 +229,7 @@ describe('emoji add command routing', () => {
 
     expect(importEmoji).not.toHaveBeenCalled();
     expect(texts(ports.reply)).toEqual([
-      '📖 Eu não adiciono Application Emojis ao bot de produção por aqui. Use o workflow **Adicionar emoji de produção** no GitHub com a origem: um ID de emoji, uma marcação ou a URL HTTPS da imagem. O nome é opcional. Se ele já existir, uso o próximo número livre. A criação espera aprovação.',
+      '📖 Não consegui pedir o emoji: falta o token do GitHub na configuração deste bot.',
     ]);
     expect(ports.port.client.application.emojis.fetch).toHaveBeenCalledOnce();
   });
@@ -242,7 +242,7 @@ describe('emoji add command routing', () => {
 
     expect(importEmoji).not.toHaveBeenCalled();
     expect(texts(message.reply as unknown as ReturnType<typeof vi.fn>)).toEqual([
-      '📖 Eu não adiciono Application Emojis ao bot de produção por aqui. Use o workflow **Adicionar emoji de produção** no GitHub com a origem: um ID de emoji, uma marcação ou a URL HTTPS da imagem. O nome é opcional. Se ele já existir, uso o próximo número livre. A criação espera aprovação.',
+      '📖 Não consegui pedir o emoji: falta o token do GitHub na configuração deste bot.',
     ]);
   });
 
@@ -305,7 +305,7 @@ describe('dev emoji authorization in both transports', () => {
 
       expect(importEmoji).not.toHaveBeenCalled();
       if (expected) expect(replies).toEqual([
-        '📖 Eu não adiciono Application Emojis ao bot de produção por aqui. Use o workflow **Adicionar emoji de produção** no GitHub com a origem: um ID de emoji, uma marcação ou a URL HTTPS da imagem. O nome é opcional. Se ele já existir, uso o próximo número livre. A criação espera aprovação.',
+        '📖 Não consegui pedir o emoji: falta o token do GitHub na configuração deste bot.',
       ]);
       else expect(replies.join('\n')).not.toContain('Adicionar emoji de produção');
       if (location) expect(staff.getStaffRole).toHaveBeenCalledWith(user, location);

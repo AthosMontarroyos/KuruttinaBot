@@ -10,7 +10,7 @@ Na guilda de desenvolvimento, com papel de equipe:
 2. O nome é opcional. Se for informado, tem de 2 a 32 caracteres e só aceita letras, dígitos e `_`. Se ficar vazio, o comando monta o nome antes de disparar e recusa, sem chamar o GitHub, quando o resultado não serve. A marcação e `nome:id` usam o nome do emoji. O anexo usa o nome do arquivo, sem a extensão. A URL HTTPS usa o arquivo no fim do caminho, sem a extensão. Acentos saem, o que não for letra, dígito ou `_` vira `_`, e o texto é cortado em 32 caracteres. Um nome que já cumpre a regra permanece igual. Um ID puro não traz nome: nesse caso o nome continua obrigatório.
 3. O bot dispara o workflow em `main` e responde com o nome que pediu e o link das execuções. Aprove a execução no ambiente `production`. Sem essa aprovação o job não usa o segredo. Se esse nome já existir na aplicação de produção, o script escolhe outro; a resposta avisa, e o resumo do job mostra o nome final.
 
-Isso exige `GITHUB_WORKFLOW_TOKEN` no config Doppler `dev`: um PAT fine-grained com Actions de leitura e escrita só neste repositório. O `compose.dev.yaml` entrega esse nome só ao serviço `bot`. Sem o token, ou com valor vazio, o comando não derruba o processo e volta a orientar o disparo manual. O token não é impresso.
+Isso exige `GITHUB_WORKFLOW_TOKEN` no config Doppler `dev`: um PAT fine-grained com Actions de leitura e escrita só neste repositório. O `compose.dev.yaml` (local) e o `ops/compose.dev-vps.yaml` (VPS) entregam esse nome só ao serviço `bot`. Sem o token, ou com valor vazio, o comando não derruba o processo e responde que falta o token do GitHub na configuração do bot. O token não é impresso.
 
 Disparo manual, quando o token não está no bot:
 

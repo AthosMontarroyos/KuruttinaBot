@@ -6,7 +6,7 @@ O Agente Responsável por Ops (DevOps) mantém este arquivo atualizado pelo GitH
 
 A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Production, com os nomes exatos do Discord. O resolver compara o nome diferenciando maiúsculas de minúsculas (use `API`, não `api`). As respostas atuais usam 36 desses nomes; os outros 35 ficam reservados para o contexto descrito e ainda não entram nas mensagens. `pendente` indica uso ainda não descrito ou disponibilidade não conferida.
 
-Última conferência pelo Agente Responsável: Development 2026-11-12; Production 2026-11-12.
+Última conferência pelo Agente Responsável: Development 2026-12-26; Production 2026-12-26.
 
 | Nome | Uso na mensagem | Development | Production |
 | --- | --- | --- | --- |
@@ -84,6 +84,11 @@ A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Pr
 | `heart` | Agradecimento ou carinho | disponível | disponível |
 | `stage` | Palco: eventos ao vivo, anúncios em canal de palco ou convite para ouvir uma transmissão. | disponível | disponível |
 | `voice` | Canal de voz: convites para entrar numa call, ou avisos de quem entrou ou saiu. | disponível | disponível |
+| `Stop` | pendente | disponível | disponível |
+| `chat` | pendente | disponível | disponível |
+| `clock` | pendente | disponível | disponível |
+| `refresh` | pendente | disponível | disponível |
+| `timer` | pendente | disponível | disponível |
 
 ## Atualização pelo Agente Responsável
 

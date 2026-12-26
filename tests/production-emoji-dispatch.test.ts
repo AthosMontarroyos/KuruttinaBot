@@ -322,7 +322,7 @@ describe('dev emoji add dispatches the production workflow', () => {
     expect(calls).toEqual([]);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(texts(reply)).toEqual([
-      '📖 Eu não adiciono Application Emojis ao bot de produção por aqui. Use o workflow **Adicionar emoji de produção** no GitHub com a origem: um ID de emoji, uma marcação ou a URL HTTPS da imagem. O nome é opcional. Se ele já existir, uso o próximo número livre. A criação espera aprovação.',
+      '📖 Não consegui pedir o emoji: falta o token do GitHub na configuração deste bot.',
     ]);
   });
 

@@ -8,6 +8,9 @@ services:
     image: kuruttina-dev-bot
     environment:
       APP_ENV: development
+      # PAT fine-grained do config Doppler dev: o `/dev emoji add` dispara emoji-prod.yml com ele.
+      # Opcional e só do bot de dev; o Compose da produção não o recebe.
+      GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}
     # Mesma pasta noexec da produção, em subpasta própria (dev nunca lê os anexos de prd).
     volumes: !override
       - type: bind

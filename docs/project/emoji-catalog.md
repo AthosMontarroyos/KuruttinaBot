@@ -84,7 +84,6 @@ A tabela lista todos os emojis das aplicações KuruttinaBot de Development e Pr
 | `heart` | Agradecimento ou carinho | disponível | disponível |
 | `stage` | Palco: eventos ao vivo, anúncios em canal de palco ou convite para ouvir uma transmissão. | disponível | disponível |
 | `voice` | Canal de voz: convites para entrar numa call, ou avisos de quem entrou ou saiu. | disponível | disponível |
-| `Stop` | pendente | ausente | ausente |
 | `chat` | pendente | disponível | disponível |
 | `clock` | pendente | disponível | disponível |
 | `refresh` | pendente | disponível | disponível |

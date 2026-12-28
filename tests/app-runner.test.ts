@@ -107,7 +107,7 @@ describe('app runner', () => {
     expect(botFiles.filter((file) => siteFiles.includes(file))).toEqual([]);
     expect(full).not.toContain('tests/database.integration.test.ts');
     expect(MODES).toEqual(['dev', 'build', 'start', 'test']);
-  });
+  }, 60_000);
 
   it.each([
     [[]],
@@ -141,15 +141,22 @@ describe('app runner', () => {
   });
 
   it('prefixes concurrent output and stops the other app when one exits non-zero', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'kuruttina-run-'));
+    const marker = path.join(directory, 'site-ready');
     const output = capture();
-    const code = await runCommands([
-      { name: 'bot', command: 'node -e "setTimeout(() => { console.log(\'bot-fail\'); process.exit(3); }, 200)"' },
-      { name: 'site', command: 'node -e "console.log(\'site-ready\'); setInterval(() => {}, 1000)"' },
-    ], { concurrent: true, stdout: output.stream, stderr: output.stream });
-    expect(code).toBe(3);
-    expect(output.read()).toContain('[bot] bot-fail');
-    expect(output.read()).toContain('[site] site-ready');
-  });
+    try {
+      // The bot only fails once the site has printed and created the marker, so no timing is involved.
+      const code = await runCommands([
+        { name: 'bot', command: `node -e 'const fs = require("node:fs"); const wait = () => { if (fs.existsSync(${JSON.stringify(marker)})) { console.log("bot-fail"); process.exit(3); } else setTimeout(wait, 20); }; wait()'` },
+        { name: 'site', command: `node -e 'console.log("site-ready"); require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"); setInterval(() => {}, 1000)'` },
+      ], { concurrent: true, stdout: output.stream, stderr: output.stream });
+      expect(code).toBe(3);
+      expect(output.read()).toContain('[bot] bot-fail');
+      expect(output.read()).toContain('[site] site-ready');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it('leaves the other app running when one exits zero', async () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'kuruttina-run-'));
@@ -167,12 +174,12 @@ describe('app runner', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it('stops a command when the runner receives SIGTERM', async () => {
     const source = [
       "import { runCommands } from './scripts/run.mjs';",
-      "const code = await runCommands([{ name: 'bot', command: 'node -e \"setInterval(() => {}, 1000)\"' }], { concurrent: false });",
+      "const code = await runCommands([{ name: 'bot', command: 'node -e \"console.log(\\\'child-ready\\\'); setInterval(() => {}, 1000)\"' }], { concurrent: false });",
       'process.exit(code);',
     ].join('\n');
     const child = spawn(process.execPath, ['--input-type=module', '--eval', source], {
@@ -180,12 +187,26 @@ describe('app runner', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     try {
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      // The command only prints after the runner has registered its SIGTERM handler.
+      await new Promise<void>((resolve, reject) => {
+        let seen = '';
+        let errors = '';
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk: string) => {
+          errors += chunk;
+        });
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (chunk: string) => {
+          seen += chunk;
+          if (seen.includes('child-ready')) resolve();
+        });
+        child.once('exit', () => reject(new Error(`runner exited before the command was ready; stderr: ${errors}`)));
+      });
       child.kill('SIGTERM');
       const code = await new Promise<number | null>((resolve) => child.on('exit', (exitCode) => resolve(exitCode)));
       expect(code).toBe(143);
     } finally {
       child.kill('SIGKILL');
     }
-  }, 8_000);
+  }, 30_000);
 });

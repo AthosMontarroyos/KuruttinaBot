@@ -54,6 +54,24 @@ Pontos de entrada: [estado atual](docs/project/current-state.md), [organização
 
 A AGPL-3.0 permite estudar, modificar e executar o programa, inclusive numa instância própria. Este repositório não dá suporte a essa instalação. O produto para as comunidades é a instância oficial, operada por Athos Montarroyos. Fork muda o nome e os visuais, conforme [TRADEMARK.md](TRADEMARK.md).
 
+## Como testar
+
+Use Node.js 22.14+, 24 ou 26 (o CI usa 24). Instale as dependências na raiz:
+
+```sh
+npm ci
+```
+
+| Comando | O que cobre | PostgreSQL |
+| --- | --- | --- |
+| `npm run typecheck` | Regenera o catálogo de comandos e verifica os tipos do bot e do site. | Não |
+| `npm test` | Testes do bot (inclusive pacotes e workflows) e depois do site. Se o bot falhar, o site não roda. | Não |
+| `npm run test:database` | Integração com o banco: migrations, permissões e RLS. | Sim |
+
+O `test:database` precisa de uma instalação nativa do PostgreSQL, com `initdb` e `pg_ctl` no `PATH` ou localizáveis pelo `pg_config`. Não precisa de servidor em execução: o teste cria um cluster temporário em `127.0.0.1`, remove ao terminar e não usa `.env` nem os bancos de desenvolvimento e produção. Sem PostgreSQL, o comando falha.
+
+Detalhes em [docs/project/development.md](docs/project/development.md#comandos).
+
 ## Licença e marca
 
 O código está sob a [GNU AGPL-3.0](LICENSE). Essa licença passa a valer a partir do commit que adiciona `LICENSE` e [NOTICE](NOTICE), no lugar da licença proprietária anterior. O histórico anterior a esse commit não foi relicenciado.

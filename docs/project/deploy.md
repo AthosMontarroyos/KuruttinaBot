@@ -7,23 +7,23 @@ Para rollback, execute o workflow Publicar produção manualmente e informe o SH
 ## Como a publicação funciona
 
 1. O runner resolve a ref (tag `vX.Y.Z` ou SHA completo) e confere que o commit é alcançável a partir de `origin/main`.
-2. [`ops/coolify-deploy.sh`](../../ops/coolify-deploy.sh) confere que `SITE_DATABASE_URL` e `DATABASE_URL` têm valor no recurso do Coolify (imprime só nomes), guarda o commit fixado atual e fixa o novo.
-3. O Coolify clona esse commit, constrói as imagens e roda `docker compose up`: o serviço `migrate` vai primeiro e, só se ele terminar com sucesso, `bot` e `site` são recriados. Sem `DATABASE_MIGRATION_URL` a migration só registra a omissão.
-4. O script espera até 120s pelo log `Bot pronto` no serviço `bot` e por HTTP 200 em `https://kuruttina.kurutta.dev/healthz`.
-5. Falha de build ou de migration não recria os contêineres e devolve o commit fixado anterior. Falha na espera imprime os logs de `site` e `bot`, fixa o commit anterior e publica de novo. A restauração não desfaz migrations.
+2. [`ops/coolify-deploy.sh`](../../ops/coolify-deploy.sh) confere que `DATABASE_URL` (recurso do bot) e `SITE_DATABASE_URL` (recurso do site) têm valor (imprime só nomes), guarda o commit fixado de cada recurso e fixa o novo nos três.
+3. Publica `kuruttina-migrate`: o Coolify clona o commit, constrói a imagem e roda a migration até o fim; falha nela para tudo antes de site e bot. Sem `DATABASE_MIGRATION_URL` a migration só registra a omissão.
+4. Publica `kuruttina-site` e `kuruttina-bot` e espera até 120s pelo log `Bot pronto` no serviço `bot` e por HTTP 200 em `https://kuruttina.kurutta.dev/healthz`.
+5. Falha na migration não toca em site nem bot e devolve os commits fixados. Falha no site, no bot ou na espera imprime os logs de `site` e `bot`, devolve os commits e publica de novo o que já tinha sido publicado. A restauração não desfaz migrations.
 
 ## Segredos
 
 A fonte é o Infisical (`https://secrets.kurutta.dev`), projeto `KuruttinaBot`, ambiente `prd`. A produção usa cópias:
 
-- Variáveis do recurso Docker Compose no Coolify: as que o `compose.yaml` interpola, cada serviço só com as suas.
-- Ambiente GitHub `production`: `DISCORD_BOT_TOKEN` (só para `emoji-prod.yml`), `COOLIFY_API_TOKEN` e `COOLIFY_APP_UUID` (deploy) e `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS` (só para `publish-commands.yml`, com chave de comando forçado).
+- Variáveis de cada recurso no Coolify, só as do seu serviço: `kuruttina-migrate` (`DATABASE_MIGRATION_URL`, `DATABASE_CA`), `kuruttina-bot` (`DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DATABASE_URL`, `DATABASE_CA`, `MESSAGE_CACHE_KEY`) e `kuruttina-site` (`ASSETS_BASE_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DISCORD_CLIENT_SECRET`, `SITE_DATABASE_URL`, `DATABASE_CA`). O Coolify entrega o `.env` inteiro de um recurso a todos os serviços dele, por isso são três recursos.
+- Ambiente GitHub `production`: `DISCORD_BOT_TOKEN` (só para `emoji-prod.yml`), `COOLIFY_API_TOKEN`, `COOLIFY_MIGRATE_UUID`, `COOLIFY_BOT_UUID` e `COOLIFY_SITE_UUID` (deploy) e `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS` (só para `publish-commands.yml`, com chave de comando forçado).
 
-Trocou um segredo: atualize no Infisical, copie para o Coolify (e para o GitHub, se for o token do emoji) e publique de novo ou reinicie o recurso. Nada disso é versionado.
+Trocou um segredo: atualize no Infisical, copie para os recursos que o usam (e para o GitHub, se for o token do emoji) e publique de novo ou reinicie esses recursos. Nada disso é versionado.
 
 ## Comandos e emojis
 
-A publicação dos comandos Discord não entra nesse fluxo. Ela é manual, pelo workflow [publish-commands.yml](../../.github/workflows/publish-commands.yml), no mesmo ambiente e na mesma fila. A chave SSH desse workflow só executa `docker exec kuruttina-bot node dist/apps/bot/src/deployments/deploy-central.js` na VPS.
+A publicação dos comandos Discord não entra nesse fluxo. Ela é manual, pelo workflow [publish-commands.yml](../../.github/workflows/publish-commands.yml), no mesmo ambiente e na mesma fila. A chave SSH desse workflow só executa `/usr/local/sbin/kuruttina-publish-commands` na VPS, que acha o contêiner do bot de produção pelas labels do Compose e roda `node dist/apps/bot/src/deployments/deploy-central.js` nele.
 
 Application Emojis do bot de produção também ficam fora desse fluxo. O procedimento está em [Emojis de produção](emojis-prod.md): o workflow [emoji-prod.yml](../../.github/workflows/emoji-prod.yml) usa o mesmo ambiente `production` e só cria o emoji depois da aprovação dos revisores. `/dev emoji add` pode disparar essa execução; a aprovação não muda.
 

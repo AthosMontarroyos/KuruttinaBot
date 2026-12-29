@@ -1,101 +1,11 @@
-name: kuruttina
-
-# Produção: aplicação Docker Compose no Coolify da VPS Hostinger. O Coolify constrói as imagens deste arquivo no commit
-# fixado pela publicação (deploy.yml) e roda `docker compose up`. Os segredos vêm das variáveis do recurso no Coolify,
-# copiadas do Infisical (projeto KuruttinaBot, ambiente prd); cada serviço recebe só as chaves listadas no seu bloco.
-# O banco `kuruttina-db-prod` é outro recurso do mesmo projeto no Coolify e fica na rede externa `kuruttina-prd`.
-
-services:
-  # Roda uma vez a cada publicação, antes de bot e site. Sem DATABASE_MIGRATION_URL ela só registra a omissão.
-  # Falha aqui impede a recriação de bot e site: os contêineres anteriores continuam no ar.
-  migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: release
-    image: kuruttina-release
-    restart: "no"
-    environment:
-      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
-      DATABASE_CA: ${DATABASE_CA:-}
-    command:
-      - sh
-      - -c
-      - >-
-        if [ -z "$$(printf '%s' "$${DATABASE_MIGRATION_URL:-}" | tr -d '[:space:]')" ]; then
-        echo 'Migration ignorada: DATABASE_MIGRATION_URL ausente ou vazio.'; exit 0; fi;
-        exec node packages/database/cli.js migrate production
-    networks:
-      - kuruttina-prd
-
-  bot:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: bot
-    image: kuruttina-bot
-    container_name: kuruttina-bot
-    init: true
-    restart: unless-stopped
-    stop_grace_period: 15s
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    environment:
-      APP_ENV: production
-      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
-      DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}
-      DATABASE_URL: ${DATABASE_URL:-}
-      DATABASE_CA: ${DATABASE_CA:-}
-      LOG_FILES_DIR: /var/lib/kuruttina/log-files
-      # Chave da cópia cifrada das mensagens no banco (log de mensagem apagada). Vazia: o recurso fica desligado.
-      MESSAGE_CACHE_KEY: ${MESSAGE_CACHE_KEY:-}
-    # Anexos guardados por 24 h para o log de mensagem apagada. Só o bot monta esta pasta; o site não.
-    # Pasta do host num sistema de arquivos próprio montado com noexec,nosuid,nodev (preparada na VPS, dona UID 1000,
-    # modo 0700). O Compose não cria a pasta: sem ela o bot não sobe, em vez de guardar arquivos num lugar executável.
-    volumes:
-      - type: bind
-        source: /srv/kuruttina-log-files/prd
-        target: /var/lib/kuruttina/log-files
-        bind:
-          create_host_path: false
-    networks:
-      - kuruttina-prd
-
-  site:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: site
-    image: kuruttina-site
-    init: true
-    restart: unless-stopped
-    stop_grace_period: 15s
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3666/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    environment:
-      APP_ENV: production
-      HOST: 0.0.0.0
-      PORT: "3666"
-      SITE_URL: https://kuruttina.kurutta.dev
-      ASSETS_BASE_URL: ${ASSETS_BASE_URL:-}
-      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
-      DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}
-      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
-      DATABASE_URL: ${SITE_DATABASE_URL:-}
-      DATABASE_CA: ${DATABASE_CA:-}
-    # Sem porta publicada: o domínio kuruttina.kurutta.dev é configurado no Coolify, que roteia pelo proxy dele
-    # para a porta 3666 deste serviço.
-    networks:
-      - kuruttina-prd
-
-networks:
-  kuruttina-prd:
-    external: true
+# Produção: três recursos Docker Compose no Coolify da VPS Hostinger, um por serviço, para cada um receber só os
+# seus segredos (o Coolify entrega o .env do recurso inteiro a todos os serviços de um mesmo arquivo):
+#   compose.migrate.yaml -> kuruttina-migrate   compose.bot.yaml -> kuruttina-bot   compose.site.yaml -> kuruttina-site
+# A publicação (deploy.yml + ops/coolify-deploy.sh) roda a migration primeiro e só então o site e o bot.
+# Os segredos são cópias do Infisical (projeto KuruttinaBot, ambiente prd) nas variáveis de cada recurso.
+# O banco kuruttina-db-prod é outro recurso do mesmo projeto, na rede externa kuruttina-prd.
+# Este arquivo junta os três para leitura e uso manual (`docker compose config`); o Coolify não o usa.
+include:
+  - compose.migrate.yaml
+  - compose.bot.yaml
+  - compose.site.yaml

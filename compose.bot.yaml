@@ -1,0 +1,39 @@
+# Produção, recurso "kuruttina-bot" do Coolify. Recebe só DISCORD_BOT_TOKEN, DISCORD_BOT_ID, DATABASE_URL
+# (role kuruttina_bot), DATABASE_CA e MESSAGE_CACHE_KEY. O Coolify ignora container_name: o bot é o contêiner com as
+# labels com.docker.compose.project=<UUID do recurso> e com.docker.compose.service=bot.
+name: kuruttina-bot
+
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: bot
+    image: kuruttina-bot
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 15s
+    environment:
+      APP_ENV: production
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_CA: ${DATABASE_CA:-}
+      LOG_FILES_DIR: /var/lib/kuruttina/log-files
+      # Chave da cópia cifrada das mensagens no banco (log de mensagem apagada). Vazia: o recurso fica desligado.
+      MESSAGE_CACHE_KEY: ${MESSAGE_CACHE_KEY:-}
+    # Anexos guardados por 24 h para o log de mensagem apagada. Só o bot monta esta pasta; o site não.
+    # Pasta do host num sistema de arquivos próprio montado com noexec,nosuid,nodev (preparada na VPS, dona UID 1000,
+    # modo 0700). O Compose não cria a pasta: sem ela o bot não sobe, em vez de guardar arquivos num lugar executável.
+    volumes:
+      - type: bind
+        source: /srv/kuruttina-log-files/prd
+        target: /var/lib/kuruttina/log-files
+        bind:
+          create_host_path: false
+    networks:
+      - kuruttina-prd
+
+networks:
+  kuruttina-prd:
+    external: true

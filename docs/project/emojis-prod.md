@@ -27,13 +27,13 @@ Kurutta configura os revisores obrigatórios do ambiente GitHub `production`. O 
 
 O job lê `DISCORD_BOT_TOKEN` do segredo de mesmo nome do ambiente GitHub `production`, cópia do valor do Infisical (projeto `KuruttinaBot`, ambiente `prd`). Esse segredo é usado só por este workflow. Não é segredo do repositório, não entra no Compose e não é enviado à VPS.
 
-O contêiner de produção lê o mesmo nome `DISCORD_BOT_TOKEN` pelas variáveis do recurso no Coolify, outra cópia do Infisical `prd`. Desenvolvimento usa o ambiente `dev`, também com `DISCORD_BOT_TOKEN` e `DISCORD_BOT_ID`, sem o token de production.
+O contêiner de produção lê o mesmo nome `DISCORD_BOT_TOKEN` pelas variáveis dos recursos `kuruttina-bot` e `kuruttina-site` no Coolify, outras cópias do Infisical `prd`. Desenvolvimento usa o ambiente `dev`, também com `DISCORD_BOT_TOKEN` e `DISCORD_BOT_ID`, sem o token de production.
 
 ## Rotacionar o token
 
 1. No Discord Developer Portal, gere um token novo para a aplicação de produção.
 2. Atualize `DISCORD_BOT_TOKEN` no Infisical, ambiente `prd`.
-3. Copie o valor novo para as variáveis do recurso no Coolify e para o segredo `DISCORD_BOT_TOKEN` do ambiente GitHub `production`.
-4. Reinicie o recurso de produção no Coolify: bot e site usam o mesmo token.
+3. Copie o valor novo para as variáveis dos recursos `kuruttina-bot` e `kuruttina-site` no Coolify e para o segredo `DISCORD_BOT_TOKEN` do ambiente GitHub `production`.
+4. Reinicie os dois recursos no Coolify: bot e site usam o mesmo token.
 
 Não grave o token novo no repositório nem no Compose.

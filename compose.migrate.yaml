@@ -1,0 +1,31 @@
+# Produção, recurso "kuruttina-migrate" do Coolify. Recebe só DATABASE_MIGRATION_URL e DATABASE_CA.
+# O Coolify entrega o .env do recurso inteiro aos serviços do arquivo; por isso cada serviço de produção é um
+# recurso próprio, só com os seus segredos. O recurso usa o comando de início
+# `docker compose up --abort-on-container-exit --exit-code-from migrate`: o deploy espera a migration terminar e
+# falha se ela falhar. Sem DATABASE_MIGRATION_URL ela só registra a omissão.
+name: kuruttina-migrate
+
+services:
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: release
+    image: kuruttina-release
+    restart: "no"
+    environment:
+      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
+      DATABASE_CA: ${DATABASE_CA:-}
+    command:
+      - sh
+      - -c
+      - >-
+        if [ -z "$$(printf '%s' "$${DATABASE_MIGRATION_URL:-}" | tr -d '[:space:]')" ]; then
+        echo 'Migration ignorada: DATABASE_MIGRATION_URL ausente ou vazio.'; exit 0; fi;
+        exec node packages/database/cli.js migrate production
+    networks:
+      - kuruttina-prd
+
+networks:
+  kuruttina-prd:
+    external: true

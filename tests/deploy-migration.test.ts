@@ -5,15 +5,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const deployWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-const publishWorkflow = readFileSync(new URL('../.github/workflows/publish-commands.yml', import.meta.url), 'utf8');
-const productionCompose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
+const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
+const deployWorkflow = read('../.github/workflows/deploy.yml');
+const publishWorkflow = read('../.github/workflows/publish-commands.yml');
+const productionFiles = {
+  migrate: read('../compose.migrate.yaml'),
+  bot: read('../compose.bot.yaml'),
+  site: read('../compose.site.yaml'),
+} as const;
 const deployScript = new URL('../ops/coolify-deploy.sh', import.meta.url);
 const shellPath = process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin';
 
+function serviceBlock(raw: string, name: string): string {
+  const source = raw.replace(/\r\n/gu, '\n');
+  const marker = `\n  ${name}:\n`;
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error(`serviço ${name} ausente`);
+  const rest = source.slice(start + 1);
+  const next = rest.slice(1).search(/\n  [a-z]/u);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
+
 /** O comando `sh -c` do serviço migrate, já com `$$` do Compose desfeito em `$`. */
 function migrateCommand(): string {
-  const block = serviceBlock(productionCompose, 'migrate');
+  const block = serviceBlock(productionFiles.migrate, 'migrate');
   const match = block.match(/ - >-\n((?: {8}.*\n?)+)/u);
   if (!match?.[1]) throw new Error('comando do migrate ausente');
   return match[1].split('\n').map((line) => line.trim()).filter(Boolean).join(' ').replace(/\$\$/gu, '$');
@@ -29,7 +44,7 @@ function runMigrate(value: string | undefined): string {
   return execFileSync('sh', ['-c', migrateCommand()], { encoding: 'utf8', env });
 }
 
-describe('migration no Compose de produção', () => {
+describe('migration de produção', () => {
   const secret = 'postgres://migrator:s3cret@db.example/kuruttina';
 
   it('pula quando o segredo não existe, está vazio ou só tem espaço', () => {
@@ -44,56 +59,65 @@ describe('migration no Compose de produção', () => {
     expect(stdout).not.toContain('s3cret');
   });
 
-  it('bot e site esperam a migration terminar com sucesso, e ela não reinicia', () => {
-    for (const name of ['bot', 'site']) {
-      expect(serviceBlock(productionCompose, name)).toMatch(/depends_on:\n\s+migrate:\n\s+condition: service_completed_successfully/u);
-    }
-    const migrate = serviceBlock(productionCompose, 'migrate');
+  it('não reinicia e não tem profile: é um recurso próprio que roda e termina', () => {
+    const migrate = serviceBlock(productionFiles.migrate, 'migrate');
     expect(migrate).toContain('restart: "no"');
     expect(migrate).not.toContain('profiles');
-    expect(migrate).toContain('DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}');
-    for (const name of ['bot', 'site']) {
-      expect(serviceBlock(productionCompose, name)).not.toContain('${DATABASE_MIGRATION_URL');
+    expect(productionFiles.migrate).toContain('--exit-code-from migrate');
+  });
+});
+
+describe('Compose de produção no Coolify', () => {
+  it('um arquivo por recurso, cada um com um serviço só, e compose.yaml junta os três', () => {
+    for (const [name, source] of Object.entries(productionFiles)) {
+      const normalized = source.replace(/\r\n/gu, '\n');
+      const section = normalized.slice(normalized.indexOf('\nservices:\n'), normalized.indexOf('\nnetworks:\n'));
+      const services = [...section.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gmu)].map((m) => m[1]);
+      expect(services, name).toEqual([name]);
+      expect(source).toMatch(/networks:\n {2}kuruttina-prd:\n {4}external: true/u);
+      expect(source).not.toMatch(/^\s+container_name:/mu);
+    }
+    const aggregate = read('../compose.yaml');
+    for (const file of ['compose.migrate.yaml', 'compose.bot.yaml', 'compose.site.yaml']) {
+      expect(aggregate).toContain(`  - ${file}`);
     }
   });
 
-  it('cada serviço recebe só os seus segredos e zera os outros, porque o Coolify entrega o .env inteiro', () => {
+  it('cada recurso interpola só os seus segredos, porque o Coolify entrega o .env inteiro do recurso', () => {
     const controls = new Set(['APP_ENV', 'SITE_URL', 'HOST', 'PORT']);
-    const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
-    const secrets = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gmu)].map((m) => m[1] as string).filter((name) => !controls.has(name));
+    const secrets = [...read('../.env.example').matchAll(/^([A-Z][A-Z0-9_]*)=/gmu)]
+      .map((m) => m[1] as string)
+      .filter((name) => !controls.has(name));
     expect(secrets).toContain('DISCORD_PUBLIC_KEY');
-    const allowed: Record<string, string[]> = {
+    const own: Record<keyof typeof productionFiles, string[]> = {
       migrate: ['DATABASE_MIGRATION_URL', 'DATABASE_CA'],
       bot: ['DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DATABASE_URL', 'DATABASE_CA', 'MESSAGE_CACHE_KEY'],
-      site: ['ASSETS_BASE_URL', 'DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DISCORD_CLIENT_SECRET', 'DATABASE_URL', 'DATABASE_CA'],
+      site: ['ASSETS_BASE_URL', 'DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DISCORD_CLIENT_SECRET', 'SITE_DATABASE_URL', 'DATABASE_CA'],
     };
-    for (const [service, own] of Object.entries(allowed)) {
-      const block = serviceBlock(productionCompose, service);
-      for (const name of secrets) {
-        if (own.includes(name)) {
-          expect(block, `${service} recebe ${name}`).toMatch(new RegExp(`\\n {6}${name}: \\$\\{[A-Z_]+:-\\}`, 'u'));
-        } else {
-          expect(block, `${service} zera ${name}`).toContain(`\n      ${name}: ""`);
-        }
+    for (const [name, source] of Object.entries(productionFiles) as Array<[keyof typeof productionFiles, string]>) {
+      const used = new Set([...source.matchAll(/\$\{([A-Z][A-Z0-9_]*)/gu)].map((m) => m[1]));
+      for (const secret of secrets) {
+        expect(used.has(secret), `${name} ${own[name].includes(secret) ? 'recebe' : 'não recebe'} ${secret}`).toBe(own[name].includes(secret));
       }
     }
-    expect(productionCompose).not.toMatch(/^\s+container_name:/mu);
   });
 
   it('o site não publica porta no host: o Coolify roteia o domínio', () => {
-    expect(serviceBlock(productionCompose, 'site')).not.toContain('ports:');
-    expect(productionCompose).toMatch(/networks:\n {2}kuruttina-prd:\n {4}external: true/u);
+    expect(serviceBlock(productionFiles.site, 'site')).not.toContain('ports:');
   });
 });
 
 const SHA = 'a'.repeat(40);
 const PREV = 'b'.repeat(40);
+const UUIDS = { migrate: 'uuid-migrate', bot: 'uuid-bot', site: 'uuid-site' } as const;
 
 interface FakeCoolify {
   buildPack?: string;
   prev?: string;
-  envs?: Array<{ key: string; value: string }>;
-  statuses?: string[];
+  botEnvs?: Array<{ key: string; value: string }>;
+  siteEnvs?: Array<{ key: string; value: string }>;
+  /** Status finais por recurso (o primeiro poll devolve in_progress). */
+  result?: Partial<Record<keyof typeof UUIDS, string>>;
   botLog?: string;
   health?: string;
 }
@@ -103,49 +127,52 @@ function runDeploy(fake: FakeCoolify = {}, args: string[] = [SHA, 'v1.2.3']) {
   const root = mkdtempSync(path.join(tmpdir(), 'coolify-'));
   const calls = path.join(root, 'calls.log');
   writeFileSync(calls, '');
-  const state = {
-    build_pack: fake.buildPack ?? 'dockercompose',
-    git_commit_sha: fake.prev ?? PREV,
-  };
-  writeFileSync(path.join(root, 'app.json'), JSON.stringify(state));
-  writeFileSync(path.join(root, 'envs.json'), JSON.stringify(fake.envs ?? [
-    { key: 'DATABASE_URL', value: 'postgres://kuruttina_bot:s3cret-bot@db/k' },
-    { key: 'SITE_DATABASE_URL', value: 'postgres://kuruttina_site:s3cret-site@db/k' },
-  ]));
-  writeFileSync(path.join(root, 'statuses'), (fake.statuses ?? ['in_progress', 'finished']).join('\n') + '\n');
+  for (const [res, uuid] of Object.entries(UUIDS)) {
+    writeFileSync(path.join(root, `${uuid}.json`), JSON.stringify({ build_pack: fake.buildPack ?? 'dockercompose', git_commit_sha: fake.prev ?? PREV }));
+    writeFileSync(path.join(root, `${uuid}.result`), (fake.result?.[res as keyof typeof UUIDS] ?? 'finished') + '\n');
+  }
+  writeFileSync(path.join(root, `${UUIDS.bot}.envs`), JSON.stringify(fake.botEnvs ?? [{ key: 'DATABASE_URL', value: 'postgres://kuruttina_bot:s3cret-bot@db/k' }]));
+  writeFileSync(path.join(root, `${UUIDS.site}.envs`), JSON.stringify(fake.siteEnvs ?? [{ key: 'SITE_DATABASE_URL', value: 'postgres://kuruttina_site:s3cret-site@db/k' }]));
   writeFileSync(path.join(root, 'bot.log'), fake.botLog ?? 'Conectando\nBot pronto\n');
   const curl = path.join(root, 'curl');
   writeFileSync(curl, `#!/bin/bash
 set -euo pipefail
 root="$(dirname "$0")"
-method=GET; data=""; url=""; out=""; fmt=""
+method=GET; data=""; url=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -X) method="$2"; shift 2 ;;
     --data) data="$2"; shift 2 ;;
-    -H|--max-time) shift 2 ;;
-    -o) out="$2"; shift 2 ;;
-    -w) fmt="$2"; shift 2 ;;
+    -H|--max-time|-o|-w) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
 done
 echo "\${method} \${url} \${data}" >> "\${root}/calls.log"
+path="\${url#*/api/v1}"
 case "\${url}" in
   */healthz) printf '%s' "\${FAKE_HEALTH}"; exit 0 ;;
-  */api/v1/deploy\\?*) echo '{"deployments":[{"deployment_uuid":"dep-1"}]}' ;;
-  */api/v1/deployments/*)
-    status=$(head -n 1 "\${root}/statuses")
-    [ "$(wc -l < "\${root}/statuses")" -gt 1 ] && sed -i '1d' "\${root}/statuses"
-    echo "{\\"status\\":\\"\${status}\\"}" ;;
-  */logs\\?service_name=bot*) jq -cn --rawfile l "\${root}/bot.log" '{logs: $l}' ;;
-  */logs\\?service_name=site*) echo '{"logs":"site log"}' ;;
-  */envs) cat "\${root}/envs.json" ;;
-  */applications/*)
+esac
+case "\${path}" in
+  /deploy\\?uuid=*)
+    uuid="\${path#/deploy?uuid=}"; uuid="\${uuid%%&*}"
+    n=$(grep -c "/deploy?uuid=\${uuid}&" "\${root}/calls.log")
+    echo "\${uuid}" > "\${root}/dep-\${uuid}-\${n}"
+    echo "{\\"deployments\\":[{\\"deployment_uuid\\":\\"\${uuid}-\${n}\\"}]}" ;;
+  /deployments/*)
+    dep="\${path#/deployments/}"; uuid="\${dep%-*}"; n="\${dep##*-}"
+    if [ ! -f "\${root}/seen-\${dep}" ]; then touch "\${root}/seen-\${dep}"; echo '{"status":"in_progress"}'
+    elif [ "\${n}" = 1 ]; then echo "{\\"status\\":\\"$(cat "\${root}/\${uuid}.result")\\"}"
+    else echo '{"status":"finished"}'; fi ;;
+  /applications/*/logs\\?service_name=bot*) jq -cn --rawfile l "\${root}/bot.log" '{logs: $l}' ;;
+  /applications/*/logs\\?*) echo '{"logs":"outro log"}' ;;
+  /applications/*/envs) uuid="\${path#/applications/}"; cat "\${root}/\${uuid%/envs}.envs" ;;
+  /applications/*)
+    uuid="\${path#/applications/}"
     if [ "\${method}" = PATCH ]; then
-      jq --argjson b "\${data}" '. + $b' "\${root}/app.json" > "\${root}/app.tmp" && mv "\${root}/app.tmp" "\${root}/app.json"
+      jq --argjson b "\${data}" '. + $b' "\${root}/\${uuid}.json" > "\${root}/tmp.json" && mv "\${root}/tmp.json" "\${root}/\${uuid}.json"
       echo '{}'
-    else cat "\${root}/app.json"; fi ;;
+    else cat "\${root}/\${uuid}.json"; fi ;;
   *) echo "url inesperada \${url}" >&2; exit 22 ;;
 esac
 `);
@@ -157,7 +184,9 @@ esac
       HOME: root,
       COOLIFY_URL: 'https://coolify.test',
       COOLIFY_API_TOKEN: 'tok-s3cret',
-      COOLIFY_APP_UUID: 'app-1',
+      COOLIFY_MIGRATE_UUID: UUIDS.migrate,
+      COOLIFY_BOT_UUID: UUIDS.bot,
+      COOLIFY_SITE_UUID: UUIDS.site,
       SITE_HEALTH_URL: 'https://site.test/healthz',
       FAKE_HEALTH: fake.health ?? '200',
       POLL_INTERVAL: '0',
@@ -166,61 +195,69 @@ esac
     },
   });
   const log = readFileSync(calls, 'utf8');
-  const app = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8')) as { git_commit_sha: string };
-  return { status: result.status, out: result.stdout + result.stderr, calls: log, commit: app.git_commit_sha };
+  const commit = (res: keyof typeof UUIDS) =>
+    (JSON.parse(readFileSync(path.join(root, `${UUIDS[res]}.json`), 'utf8')) as { git_commit_sha: string }).git_commit_sha;
+  const deploys = [...log.matchAll(/^POST \S+\/deploy\?uuid=([a-z-]+)&/gmu)].map((m) => m[1]);
+  return { status: result.status, out: result.stdout + result.stderr, calls: log, commit, deploys };
 }
 
 describe('ops/coolify-deploy.sh', () => {
-  it('fixa o commit, espera o deploy e confirma bot e site', () => {
+  it('migration primeiro, depois site e bot, com POST, e confirma bot e site', () => {
     const run = runDeploy();
     expect(run.status).toBe(0);
-    // Coolify 4.7: o disparo do deploy é POST; GET responde "This endpoint has changed to a POST request".
-    expect(run.calls).toMatch(/^POST https:\/\/coolify\.test\/api\/v1\/deploy\?uuid=app-1&force=false/mu);
-    expect(run.commit).toBe(SHA);
+    expect(run.deploys).toEqual([UUIDS.migrate, UUIDS.site, UUIDS.bot]);
+    for (const res of ['migrate', 'bot', 'site'] as const) expect(run.commit(res)).toBe(SHA);
     expect(run.out).toContain(`KURUTTINA_DEPLOYED_COMMIT=${SHA}`);
     expect(run.out).toContain('KURUTTINA_DEPLOYED_REF=v1.2.3');
     expect(run.out).not.toContain('s3cret');
   });
 
   it('não altera nada quando faltam os segredos de runtime, e imprime só os nomes', () => {
-    const run = runDeploy({ envs: [{ key: 'DATABASE_URL', value: 'postgres://kuruttina_bot:s3cret@db/k' }, { key: 'SITE_DATABASE_URL', value: ' \t ' }] });
+    const run = runDeploy({ siteEnvs: [{ key: 'SITE_DATABASE_URL', value: ' \t ' }] });
     expect(run.status).toBe(1);
-    expect(run.out).toContain('Segredos ausentes ou vazios no Coolify: SITE_DATABASE_URL.');
+    expect(run.out).toContain('Segredos ausentes ou vazios no Coolify (site: SITE_DATABASE_URL).');
     expect(run.calls).not.toContain('PATCH');
-    expect(run.calls).not.toContain('/deploy?');
+    expect(run.deploys).toEqual([]);
     expect(run.out).not.toContain('s3cret');
   });
 
-  it('recusa uma aplicação que não é Docker Compose sem alterar nada', () => {
+  it('recusa um recurso que não é Docker Compose sem alterar nada', () => {
     const run = runDeploy({ buildPack: 'nixpacks' });
     expect(run.status).toBe(1);
     expect(run.calls).not.toContain('PATCH');
   });
 
-  it('falha de build ou migration só devolve o commit fixado, sem novo deploy', () => {
-    const run = runDeploy({ statuses: ['in_progress', 'failed'] });
+  it('falha da migration não toca em site nem bot e devolve os commits', () => {
+    const run = runDeploy({ result: { migrate: 'failed' } });
     expect(run.status).toBe(1);
-    expect(run.commit).toBe(PREV);
-    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(1);
-    expect(run.out).toContain('Os contêineres anteriores continuam no ar.');
+    expect(run.deploys).toEqual([UUIDS.migrate]);
+    for (const res of ['migrate', 'bot', 'site'] as const) expect(run.commit(res)).toBe(PREV);
+    expect(run.out).toContain('Site e bot anteriores continuam no ar.');
   });
 
-  it('sem saúde imprime os logs de site e bot antes de restaurar o commit anterior', () => {
+  it('sem saúde imprime os logs antes de restaurar site e bot', () => {
     const run = runDeploy({ botLog: 'Conectando\n' });
     expect(run.status).toBe(1);
     const logsAt = run.calls.lastIndexOf('service_name=site');
     const restoreAt = run.calls.lastIndexOf(`"git_commit_sha":"${PREV}"`);
     expect(logsAt).toBeGreaterThan(-1);
     expect(restoreAt).toBeGreaterThan(logsAt);
-    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(2);
-    expect(run.commit).toBe(PREV);
+    expect(run.deploys).toEqual([UUIDS.migrate, UUIDS.site, UUIDS.bot, UUIDS.site, UUIDS.bot]);
+    for (const res of ['migrate', 'bot', 'site'] as const) expect(run.commit(res)).toBe(PREV);
+  });
+
+  it('falha no deploy do site restaura o site e não mexe no bot', () => {
+    const run = runDeploy({ result: { site: 'failed' } });
+    expect(run.status).toBe(1);
+    expect(run.deploys).toEqual([UUIDS.migrate, UUIDS.site, UUIDS.site]);
+    expect(run.commit('bot')).toBe(PREV);
   });
 
   it('não restaura para HEAD: sem SHA anterior fixo não há redeploy', () => {
     const run = runDeploy({ prev: 'HEAD', health: '503' });
     expect(run.status).toBe(1);
-    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(1);
-    expect(run.commit).toBe(SHA);
+    expect(run.deploys).toEqual([UUIDS.migrate, UUIDS.site, UUIDS.bot]);
+    expect(run.commit('bot')).toBe(SHA);
   });
 
   it('recusa SHA inválido antes de chamar a API', () => {
@@ -235,6 +272,9 @@ describe('workflows de produção', () => {
     expect(deployWorkflow.toLowerCase()).not.toContain('doppler');
     expect(deployWorkflow).not.toContain('ssh ');
     expect(deployWorkflow).toContain('bash ops/coolify-deploy.sh "${DEPLOY_SHA}" "${DEPLOY_REF}"');
+    for (const name of ['COOLIFY_MIGRATE_UUID', 'COOLIFY_BOT_UUID', 'COOLIFY_SITE_UUID']) {
+      expect(deployWorkflow).toContain(`${name}: \${{ secrets.${name} }}`);
+    }
     expect(deployWorkflow).toContain('environment: production');
     expect(deployWorkflow).toContain('group: deploy-production');
     expect(publishWorkflow.toLowerCase()).not.toContain('doppler');
@@ -255,39 +295,27 @@ describe('workflows de produção', () => {
   });
 });
 
-function serviceBlock(raw: string, name: string): string {
-  const source = raw.replace(/\r\n/gu, '\n');
-  const marker = `\n  ${name}:\n`;
-  const start = source.indexOf(marker);
-  if (start < 0) throw new Error(`serviço ${name} ausente`);
-  const rest = source.slice(start + 1);
-  const next = rest.slice(1).search(/\n  [a-z]/u);
-  return next < 0 ? rest : rest.slice(0, next + 1);
-}
-
-
 describe('compose database env', () => {
-  it('entrega SITE_DATABASE_URL só ao site, nos dois Composes', () => {
-    for (const file of ['../compose.yaml', '../compose.dev.yaml']) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-      const bot = serviceBlock(source, 'bot');
-      const site = serviceBlock(source, 'site');
+  it('entrega SITE_DATABASE_URL só ao site, em produção e no dev', () => {
+    const development = read('../compose.dev.yaml');
+    for (const [bot, site] of [
+      [serviceBlock(productionFiles.bot, 'bot'), serviceBlock(productionFiles.site, 'site')],
+      [serviceBlock(development, 'bot'), serviceBlock(development, 'site')],
+    ] as const) {
       expect(bot).toContain('DATABASE_URL: ${DATABASE_URL:-}');
       expect(bot).toContain('DATABASE_CA: ${DATABASE_CA:-}');
-      expect(bot).not.toContain('${SITE_DATABASE_URL');
+      expect(bot).not.toContain('SITE_DATABASE_URL');
       expect(site).toContain('DATABASE_URL: ${SITE_DATABASE_URL:-}');
       expect(site).toContain('DATABASE_CA: ${DATABASE_CA:-}');
       expect(site).not.toContain('DATABASE_URL: ${DATABASE_URL:-}');
     }
   });
 
-  it('entrega ao site nos dois Composes o token do bot e o par do OAuth (id e client secret)', () => {
-    const production = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
-    const development = readFileSync(new URL('../compose.dev.yaml', import.meta.url), 'utf8');
+  it('entrega ao site o token do bot e o par do OAuth (id e client secret)', () => {
+    const development = read('../compose.dev.yaml');
     const devSite = serviceBlock(development, 'site');
     const devBot = serviceBlock(development, 'bot');
-    expect(production).not.toContain('OWNER_ID');
-    expect(development).not.toContain('OWNER_ID');
+    for (const source of [...Object.values(productionFiles), development]) expect(source).not.toContain('OWNER_ID');
     expect(devSite).toContain('DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}');
     expect(devSite).toContain('DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}');
     expect(devSite).toContain('DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}');
@@ -295,34 +323,34 @@ describe('compose database env', () => {
     expect(devBot).toContain('DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}');
     expect(devBot).toContain('DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}');
     // Decisão aprovada em 29 de outubro de 2026 (docs/decisions/site-holds-bot-token.md): o site de produção também recebe o token.
-    expect(serviceBlock(production, 'site')).toContain('DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}');
-    expect(serviceBlock(production, 'site')).toContain('DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}');
-    expect(serviceBlock(production, 'site')).toContain('DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}');
-    expect(serviceBlock(production, 'bot')).not.toContain('${DISCORD_CLIENT_SECRET');
-    expect(serviceBlock(production, 'site')).not.toContain('DISCORD_BOT_TOKEN_PRODUCTION');
+    const site = serviceBlock(productionFiles.site, 'site');
+    expect(site).toContain('DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}');
+    expect(site).toContain('DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}');
+    expect(site).toContain('DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}');
+    expect(productionFiles.bot).not.toContain('DISCORD_CLIENT_SECRET');
+    expect(site).not.toContain('DISCORD_BOT_TOKEN_PRODUCTION');
   });
 
   it('entrega GITHUB_WORKFLOW_TOKEN só ao bot de development', () => {
-    const production = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
-    const development = readFileSync(new URL('../compose.dev.yaml', import.meta.url), 'utf8');
+    const development = read('../compose.dev.yaml');
     expect(serviceBlock(development, 'bot')).toContain('GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}');
     expect(serviceBlock(development, 'site')).not.toContain('GITHUB_WORKFLOW_TOKEN');
-    expect(production).not.toContain('${GITHUB_WORKFLOW_TOKEN');
+    for (const source of Object.values(productionFiles)) expect(source).not.toContain('GITHUB_WORKFLOW_TOKEN');
   });
 });
 
 describe('pasta dos anexos do log', () => {
   it('só o bot monta a pasta noexec do host, sem o Compose criá-la, em prd e no dev da VPS', () => {
-    const production = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
-    const devVps = readFileSync(new URL('../ops/compose.dev-vps.yaml', import.meta.url), 'utf8');
-    for (const [source, folder] of [[production, '/srv/kuruttina-log-files/prd'], [devVps, '/srv/kuruttina-log-files/dev']] as const) {
+    const devVps = read('../ops/compose.dev-vps.yaml');
+    for (const [source, folder] of [[productionFiles.bot, '/srv/kuruttina-log-files/prd'], [devVps, '/srv/kuruttina-log-files/dev']] as const) {
       const bot = serviceBlock(source, 'bot');
       expect(bot).toContain(`source: ${folder}`);
       expect(bot).toContain('target: /var/lib/kuruttina/log-files');
       expect(bot).toContain('create_host_path: false');
-      expect(serviceBlock(source, 'site')).not.toContain('kuruttina-log-files');
     }
+    expect(serviceBlock(devVps, 'site')).not.toContain('kuruttina-log-files');
+    for (const name of ['migrate', 'site'] as const) expect(productionFiles[name]).not.toContain('kuruttina-log-files');
     expect(serviceBlock(devVps, 'bot')).toContain('volumes: !override');
-    expect(production).not.toMatch(/^volumes:/mu);
+    for (const source of Object.values(productionFiles)) expect(source).not.toMatch(/^volumes:/mu);
   });
 });

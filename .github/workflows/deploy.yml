@@ -94,7 +94,9 @@ jobs:
         env:
           COOLIFY_URL: https://coolify.kurutta.dev
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
-          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+          COOLIFY_MIGRATE_UUID: ${{ secrets.COOLIFY_MIGRATE_UUID }}
+          COOLIFY_BOT_UUID: ${{ secrets.COOLIFY_BOT_UUID }}
+          COOLIFY_SITE_UUID: ${{ secrets.COOLIFY_SITE_UUID }}
           SITE_HEALTH_URL: https://kuruttina.kurutta.dev/healthz
           DEPLOY_SHA: ${{ steps.resolve.outputs.sha }}
           DEPLOY_REF: ${{ steps.resolve.outputs.ref }}

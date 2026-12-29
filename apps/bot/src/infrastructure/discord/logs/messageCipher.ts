@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 /**
  * Cifra das mensagens guardadas no banco para o log de mensagem apagada (AES-256-GCM).
- * A chave (`MESSAGE_CACHE_KEY`, 32 bytes em base64) fica no Doppler e só chega ao bot; o banco e os dumps guardam
+ * A chave (`MESSAGE_CACHE_KEY`, 32 bytes em base64) fica no Infisical e só chega ao bot; o banco e os dumps guardam
  * só o bloco cifrado. O servidor, o canal e o ID da mensagem entram como dado autenticado: um bloco copiado para
  * outra linha não abre.
  *

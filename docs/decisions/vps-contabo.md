@@ -1,6 +1,6 @@
 # ADR: VPS Contabo para bot, Home e bancos
 
-Status — 15 de outubro de 2026: **vigente** para hospedagem. A execução passa a ser Docker Compose. A VPS foi ativada em 12 e 13 de dezembro de 2026; veja a atualização de 13 de dezembro. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
+Status — 29 de dezembro de 2026: **substituído para a produção** pelo [ADR Hostinger + Coolify](vps-hostinger-coolify.md); continua vigente para o desenvolvimento na VPS Contabo até a migração dele. Status anterior — 15 de outubro de 2026: vigente para hospedagem. A execução passa a ser Docker Compose. A VPS foi ativada em 12 e 13 de dezembro de 2026; veja a atualização de 13 de dezembro. Substitui a topologia Square Cloud do [ADR anterior](square-cloud-supabase.md) e a escolha de execução de 14 de outubro de 2026, resumida abaixo.
 
 ## Atualização — 13 de dezembro de 2026: VPS ativa e publicação por Release
 

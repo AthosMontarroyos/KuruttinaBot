@@ -9,7 +9,7 @@ import { migrate, initializeAccess } from '@kuruttina/database/admin';
 const configurationError = (message) => Object.assign(new Error(message), { name: 'AppConfigurationError' });
 const seedEnvNames = ['SEED_GUILD_ID', 'SEED_CREATOR_ID', 'SEED_DEV_ID'];
 
-/** Snowflakes do cadastro inicial. Vêm do Doppler do ambiente, nunca do código.
+/** Snowflakes do cadastro inicial. Vêm do gerenciador de segredos do ambiente, nunca do código.
  * @param {Record<string, string | undefined>} env */
 function readSeedIds(env) {
   const guildId = env.SEED_GUILD_ID?.trim() ?? '';

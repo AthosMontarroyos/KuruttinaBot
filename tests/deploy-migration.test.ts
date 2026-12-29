@@ -1,117 +1,234 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const deployWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+const publishWorkflow = readFileSync(new URL('../.github/workflows/publish-commands.yml', import.meta.url), 'utf8');
+const productionCompose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
+const deployScript = new URL('../ops/coolify-deploy.sh', import.meta.url);
+const shellPath = process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin';
 
-function migrationFunction(): string {
-  const match = deployWorkflow.match(/ {10}migration_configured\(\) \{[\s\S]*?\n {10}\}/);
-  if (!match) {
-    throw new Error('migration_configured não está em deploy.yml');
-  }
-  return match[0].replace(/^ {10}/gm, '');
+/** O comando `sh -c` do serviço migrate, já com `$$` do Compose desfeito em `$`. */
+function migrateCommand(): string {
+  const block = serviceBlock(productionCompose, 'migrate');
+  const match = block.match(/ - >-\n((?: {8}.*\n?)+)/u);
+  if (!match?.[1]) throw new Error('comando do migrate ausente');
+  return match[1].split('\n').map((line) => line.trim()).filter(Boolean).join(' ').replace(/\$\$/gu, '$');
 }
 
-function run(mode: string, value = ''): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'migration-doppler-'));
-  const doppler = path.join(root, 'doppler');
-  writeFileSync(
-    doppler,
-    `#!/bin/bash
-set -euo pipefail
-joined=" $* "
-if [[ "\${joined}" != *" --no-exit-on-missing-secret "* ]]; then
-  echo "flag ausente" >&2
-  exit 1
-fi
-case "\${DOPPLER_FAKE_MODE}" in
-  missing)
-    exit 0
-    ;;
-  empty)
-    printf '\\n'
-    ;;
-  blank)
-    printf ' \\t \\r\\n'
-    ;;
-  present)
-    printf '%s\\n' "\${DOPPLER_FAKE_VALUE}"
-    ;;
-  down)
-    echo "doppler indisponivel" >&2
-    exit 1
-    ;;
-  *)
-    echo "modo invalido" >&2
-    exit 1
-    ;;
-esac
-`,
-  );
-  chmodSync(doppler, 0o755);
-  const script = path.join(root, 'check.sh');
-  writeFileSync(
-    script,
-    `#!/bin/bash
-set -euo pipefail
-export PATH="$(dirname "$0"):$PATH"
-${migrationFunction()}
-status=0
-migration_configured || status=$?
-printf 'STATUS=%s\\n' "\${status}"
-`,
-  );
-  chmodSync(script, 0o755);
-  return execFileSync('bash', [script], {
-    encoding: 'utf8',
-    env: {
-      PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin',
-      DOPPLER_FAKE_MODE: mode,
-      DOPPLER_FAKE_VALUE: value,
-      HOME: root,
-    },
-  });
+function runMigrate(value: string | undefined): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'migrate-'));
+  const node = path.join(root, 'node');
+  writeFileSync(node, '#!/bin/sh\necho "node $*"\n');
+  chmodSync(node, 0o755);
+  const env: NodeJS.ProcessEnv = { PATH: `${root}:${shellPath}`, HOME: root };
+  if (value !== undefined) env.DATABASE_MIGRATION_URL = value;
+  return execFileSync('sh', ['-c', migrateCommand()], { encoding: 'utf8', env });
 }
 
-describe('migration_configured', () => {
+describe('migration no Compose de produção', () => {
   const secret = 'postgres://migrator:s3cret@db.example/kuruttina';
 
-  it('pula quando o segredo não existe', () => {
-    expect(run('missing')).toBe('STATUS=1\n');
+  it('pula quando o segredo não existe, está vazio ou só tem espaço', () => {
+    for (const value of [undefined, '', ' \t \r\n']) {
+      expect(runMigrate(value)).toBe('Migration ignorada: DATABASE_MIGRATION_URL ausente ou vazio.\n');
+    }
   });
 
-  it('pula quando o valor é vazio ou só espaço', () => {
-    expect(run('empty')).toBe('STATUS=1\n');
-    expect(run('blank')).toBe('STATUS=1\n');
-  });
-
-  it('pede migration quando há valor e não imprime o segredo', () => {
-    const stdout = run('present', `  ${secret}\r`);
-    expect(stdout).toBe('STATUS=0\n');
+  it('roda a migration de produção quando há valor e não imprime o segredo', () => {
+    const stdout = runMigrate(`  ${secret}\r`);
+    expect(stdout).toBe('node packages/database/cli.js migrate production\n');
     expect(stdout).not.toContain('s3cret');
   });
 
-  it('falha quando o Doppler não responde', () => {
-    expect(run('down')).toBe('STATUS=2\n');
+  it('bot e site esperam a migration terminar com sucesso, e ela não reinicia', () => {
+    for (const name of ['bot', 'site']) {
+      expect(serviceBlock(productionCompose, name)).toMatch(/depends_on:\n\s+migrate:\n\s+condition: service_completed_successfully/u);
+    }
+    const migrate = serviceBlock(productionCompose, 'migrate');
+    expect(migrate).toContain('restart: "no"');
+    expect(migrate).not.toContain('profiles');
+    expect(migrate).toContain('DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}');
+    for (const name of ['bot', 'site']) {
+      expect(serviceBlock(productionCompose, name)).not.toContain('DATABASE_MIGRATION_URL');
+    }
   });
 
-  it('mantém a checagem de Doppler antes de alterar o checkout', () => {
-    const preflight = deployWorkflow.indexOf('doppler secrets --only-names >/dev/null');
-    const checkout = deployWorkflow.indexOf('git checkout --detach "${resolved}"');
-    expect(preflight).toBeGreaterThan(-1);
-    expect(checkout).toBeGreaterThan(preflight);
+  it('o site não publica porta no host: o Coolify roteia o domínio', () => {
+    expect(serviceBlock(productionCompose, 'site')).not.toContain('ports:');
+    expect(productionCompose).toMatch(/networks:\n {2}kuruttina-prd:\n {4}external: true/u);
   });
 });
 
-function runtimeFunction(): string {
-  const match = deployWorkflow.match(/ {10}require_runtime_databases\(\) \{[\s\S]*?\n {10}\}/);
-  if (!match) {
-    throw new Error('require_runtime_databases não está em deploy.yml');
-  }
-  return match[0].replace(/^ {10}/gm, '');
+const SHA = 'a'.repeat(40);
+const PREV = 'b'.repeat(40);
+
+interface FakeCoolify {
+  buildPack?: string;
+  prev?: string;
+  envs?: Array<{ key: string; value: string }>;
+  statuses?: string[];
+  botLog?: string;
+  health?: string;
 }
+
+/** Roda ops/coolify-deploy.sh com um curl falso que imita a API do Coolify e registra as chamadas. */
+function runDeploy(fake: FakeCoolify = {}, args: string[] = [SHA, 'v1.2.3']) {
+  const root = mkdtempSync(path.join(tmpdir(), 'coolify-'));
+  const calls = path.join(root, 'calls.log');
+  writeFileSync(calls, '');
+  const state = {
+    build_pack: fake.buildPack ?? 'dockercompose',
+    git_commit_sha: fake.prev ?? PREV,
+  };
+  writeFileSync(path.join(root, 'app.json'), JSON.stringify(state));
+  writeFileSync(path.join(root, 'envs.json'), JSON.stringify(fake.envs ?? [
+    { key: 'DATABASE_URL', value: 'postgres://kuruttina_bot:s3cret-bot@db/k' },
+    { key: 'SITE_DATABASE_URL', value: 'postgres://kuruttina_site:s3cret-site@db/k' },
+  ]));
+  writeFileSync(path.join(root, 'statuses'), (fake.statuses ?? ['in_progress', 'finished']).join('\n') + '\n');
+  writeFileSync(path.join(root, 'bot.log'), fake.botLog ?? 'Conectando\nBot pronto\n');
+  const curl = path.join(root, 'curl');
+  writeFileSync(curl, `#!/bin/bash
+set -euo pipefail
+root="$(dirname "$0")"
+method=GET; data=""; url=""; out=""; fmt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    --data) data="$2"; shift 2 ;;
+    -H|--max-time) shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    -w) fmt="$2"; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+echo "\${method} \${url} \${data}" >> "\${root}/calls.log"
+case "\${url}" in
+  */healthz) printf '%s' "\${FAKE_HEALTH}"; exit 0 ;;
+  */api/v1/deploy\\?*) echo '{"deployments":[{"deployment_uuid":"dep-1"}]}' ;;
+  */api/v1/deployments/*)
+    status=$(head -n 1 "\${root}/statuses")
+    [ "$(wc -l < "\${root}/statuses")" -gt 1 ] && sed -i '1d' "\${root}/statuses"
+    echo "{\\"status\\":\\"\${status}\\"}" ;;
+  */logs\\?service_name=bot*) jq -cn --rawfile l "\${root}/bot.log" '{logs: $l}' ;;
+  */logs\\?service_name=site*) echo '{"logs":"site log"}' ;;
+  */envs) cat "\${root}/envs.json" ;;
+  */applications/*)
+    if [ "\${method}" = PATCH ]; then
+      jq --argjson b "\${data}" '. + $b' "\${root}/app.json" > "\${root}/app.tmp" && mv "\${root}/app.tmp" "\${root}/app.json"
+      echo '{}'
+    else cat "\${root}/app.json"; fi ;;
+  *) echo "url inesperada \${url}" >&2; exit 22 ;;
+esac
+`);
+  chmodSync(curl, 0o755);
+  const result = spawnSync('bash', [fileURLToPath(deployScript), ...args], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${root}:${shellPath}`,
+      HOME: root,
+      COOLIFY_URL: 'https://coolify.test',
+      COOLIFY_API_TOKEN: 'tok-s3cret',
+      COOLIFY_APP_UUID: 'app-1',
+      SITE_HEALTH_URL: 'https://site.test/healthz',
+      FAKE_HEALTH: fake.health ?? '200',
+      POLL_INTERVAL: '0',
+      READY_TIMEOUT: '1',
+      DEPLOY_TIMEOUT: '5',
+    },
+  });
+  const log = readFileSync(calls, 'utf8');
+  const app = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8')) as { git_commit_sha: string };
+  return { status: result.status, out: result.stdout + result.stderr, calls: log, commit: app.git_commit_sha };
+}
+
+describe('ops/coolify-deploy.sh', () => {
+  it('fixa o commit, espera o deploy e confirma bot e site', () => {
+    const run = runDeploy();
+    expect(run.status).toBe(0);
+    expect(run.commit).toBe(SHA);
+    expect(run.out).toContain(`KURUTTINA_DEPLOYED_COMMIT=${SHA}`);
+    expect(run.out).toContain('KURUTTINA_DEPLOYED_REF=v1.2.3');
+    expect(run.out).not.toContain('s3cret');
+  });
+
+  it('não altera nada quando faltam os segredos de runtime, e imprime só os nomes', () => {
+    const run = runDeploy({ envs: [{ key: 'DATABASE_URL', value: 'postgres://kuruttina_bot:s3cret@db/k' }, { key: 'SITE_DATABASE_URL', value: ' \t ' }] });
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('Segredos ausentes ou vazios no Coolify: SITE_DATABASE_URL.');
+    expect(run.calls).not.toContain('PATCH');
+    expect(run.calls).not.toContain('/deploy?');
+    expect(run.out).not.toContain('s3cret');
+  });
+
+  it('recusa uma aplicação que não é Docker Compose sem alterar nada', () => {
+    const run = runDeploy({ buildPack: 'nixpacks' });
+    expect(run.status).toBe(1);
+    expect(run.calls).not.toContain('PATCH');
+  });
+
+  it('falha de build ou migration só devolve o commit fixado, sem novo deploy', () => {
+    const run = runDeploy({ statuses: ['in_progress', 'failed'] });
+    expect(run.status).toBe(1);
+    expect(run.commit).toBe(PREV);
+    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(1);
+    expect(run.out).toContain('Os contêineres anteriores continuam no ar.');
+  });
+
+  it('sem saúde imprime os logs de site e bot antes de restaurar o commit anterior', () => {
+    const run = runDeploy({ botLog: 'Conectando\n' });
+    expect(run.status).toBe(1);
+    const logsAt = run.calls.lastIndexOf('service_name=site');
+    const restoreAt = run.calls.lastIndexOf(`"git_commit_sha":"${PREV}"`);
+    expect(logsAt).toBeGreaterThan(-1);
+    expect(restoreAt).toBeGreaterThan(logsAt);
+    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(2);
+    expect(run.commit).toBe(PREV);
+  });
+
+  it('não restaura para HEAD: sem SHA anterior fixo não há redeploy', () => {
+    const run = runDeploy({ prev: 'HEAD', health: '503' });
+    expect(run.status).toBe(1);
+    expect(run.calls.match(/\/deploy\?/gu)).toHaveLength(1);
+    expect(run.commit).toBe(SHA);
+  });
+
+  it('recusa SHA inválido antes de chamar a API', () => {
+    const run = runDeploy({}, ['main', 'v1.2.3']);
+    expect(run.status).toBe(1);
+    expect(run.calls).toBe('');
+  });
+});
+
+describe('workflows de produção', () => {
+  it('não usam Doppler nem SSH para publicar', () => {
+    expect(deployWorkflow.toLowerCase()).not.toContain('doppler');
+    expect(deployWorkflow).not.toContain('ssh ');
+    expect(deployWorkflow).toContain('bash ops/coolify-deploy.sh "${DEPLOY_SHA}" "${DEPLOY_REF}"');
+    expect(deployWorkflow).toContain('environment: production');
+    expect(deployWorkflow).toContain('group: deploy-production');
+    expect(publishWorkflow.toLowerCase()).not.toContain('doppler');
+  });
+
+  it('valida a ref antes de publicar e só aceita vX.Y.Z na Release', () => {
+    const resolve = deployWorkflow.indexOf('git merge-base --is-ancestor "${resolved}" origin/main');
+    const publish = deployWorkflow.indexOf('bash ops/coolify-deploy.sh');
+    expect(resolve).toBeGreaterThan(-1);
+    expect(publish).toBeGreaterThan(resolve);
+    expect(deployWorkflow).toContain('^v[0-9]+\\.[0-9]+\\.[0-9]+$');
+  });
+
+  it('publish-commands não envia script: o comando é o forçado pela chave', () => {
+    expect(publishWorkflow).not.toContain('bash -s');
+    expect(publishWorkflow).toContain('</dev/null');
+    expect(publishWorkflow).toContain('deploy-central.js');
+  });
+});
 
 function serviceBlock(raw: string, name: string): string {
   const source = raw.replace(/\r\n/gu, '\n');
@@ -123,121 +240,6 @@ function serviceBlock(raw: string, name: string): string {
   return next < 0 ? rest : rest.slice(0, next + 1);
 }
 
-function runRuntime(siteMode: string, botMode: string, siteValue = '', botValue = '', down = false): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'runtime-doppler-'));
-  const doppler = path.join(root, 'doppler');
-  writeFileSync(
-    doppler,
-    `#!/bin/bash
-set -euo pipefail
-if [ "\${1:-}" != "run" ] || [ "\${2:-}" != "--" ]; then
-  echo "doppler run esperado" >&2
-  exit 1
-fi
-if [ "\${DOPPLER_DOWN:-}" = "1" ]; then
-  echo "doppler indisponivel" >&2
-  exit 1
-fi
-script="\$5"
-varname="\$7"
-case "\${varname}" in
-  SITE_DATABASE_URL) mode="\${DOPPLER_SITE}" ;;
-  DATABASE_URL) mode="\${DOPPLER_BOT}" ;;
-  *) echo "nome inesperado" >&2; exit 1 ;;
-esac
-case "\${mode}" in
-  unset) unset "\${varname}" ;;
-  empty) printf -v "\${varname}" '%s' '' ;;
-  blank) printf -v "\${varname}" ' \\t \\r' ;;
-  value)
-    if [ "\${varname}" = "SITE_DATABASE_URL" ]; then
-      printf -v "\${varname}" '%s' "\${DOPPLER_SITE_VALUE}"
-    else
-      printf -v "\${varname}" '%s' "\${DOPPLER_BOT_VALUE}"
-    fi
-    ;;
-  *) echo "modo invalido" >&2; exit 1 ;;
-esac
-export "\${varname}"
-exec bash -c "\${script}" bash "\${varname}"
-`,
-  );
-  chmodSync(doppler, 0o755);
-  const script = path.join(root, 'check.sh');
-  writeFileSync(
-    script,
-    `#!/bin/bash
-set -euo pipefail
-export PATH="$(dirname "$0"):$PATH"
-${runtimeFunction()}
-status=0
-require_runtime_databases || status=$?
-printf 'STATUS=%s\\n' "\${status}"
-`,
-  );
-  chmodSync(script, 0o755);
-  return execFileSync('bash', [script], {
-    encoding: 'utf8',
-    env: {
-      PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin',
-      DOPPLER_DOWN: down ? '1' : '',
-      DOPPLER_SITE: siteMode,
-      DOPPLER_BOT: botMode,
-      DOPPLER_SITE_VALUE: siteValue,
-      DOPPLER_BOT_VALUE: botValue,
-      HOME: root,
-    },
-  });
-}
-
-describe('require_runtime_databases', () => {
-  const siteSecret = 'postgres://kuruttina_site:s3cret-site@db.example/kuruttina';
-  const botSecret = 'postgres://kuruttina_bot:s3cret-bot@db.example/kuruttina';
-
-  it('aceita os dois segredos preenchidos e não imprime os valores', () => {
-    const stdout = runRuntime('value', 'value', `  ${siteSecret}\r`, botSecret);
-    expect(stdout).toBe('STATUS=0\n');
-    expect(stdout).not.toContain('s3cret');
-  });
-
-  it('falha com o nome quando um segredo está ausente, vazio ou só espaço', () => {
-    expect(runRuntime('unset', 'value', '', botSecret)).toContain('Segredos ausentes ou vazios: SITE_DATABASE_URL.');
-    expect(runRuntime('empty', 'value', '', botSecret)).toContain('STATUS=1\n');
-    expect(runRuntime('value', 'blank', siteSecret, ' \t \r')).toContain('Segredos ausentes ou vazios: DATABASE_URL.');
-    for (const stdout of [
-      runRuntime('unset', 'empty'),
-      runRuntime('blank', 'blank', ' \t ', ' \t '),
-    ]) {
-      expect(stdout).toContain('SITE_DATABASE_URL');
-      expect(stdout).toContain('DATABASE_URL');
-      expect(stdout).not.toContain('s3cret');
-      expect(stdout).toContain('STATUS=1\n');
-    }
-  });
-
-  it('falha quando o Doppler não responde, sem imprimir valor', () => {
-    const stdout = runRuntime('value', 'value', siteSecret, botSecret, true);
-    expect(stdout).toContain('Não foi possível ler SITE_DATABASE_URL.');
-    expect(stdout).toContain('STATUS=2\n');
-    expect(stdout).not.toContain('s3cret');
-  });
-
-  it('confere os segredos de runtime antes do build e mantém a migration opcional', () => {
-    const call = deployWorkflow.indexOf('if ! require_runtime_databases; then');
-    const build = deployWorkflow.indexOf('if ! doppler run -- docker compose build; then', call);
-    expect(call).toBeGreaterThan(-1);
-    expect(build).toBeGreaterThan(call);
-    expect(deployWorkflow).toContain('Migration ignorada: DATABASE_MIGRATION_URL ausente ou vazio.');
-  });
-
-  it('imprime os logs do site e do bot antes do rollback da espera de saúde', () => {
-    const healthFail = deployWorkflow.slice(deployWorkflow.indexOf('if [ "${ready}" -ne 1 ]'));
-    const logsAt = healthFail.indexOf('doppler run -- docker compose logs site bot --tail 100');
-    const rollbackAt = healthFail.indexOf('rollback_activation');
-    expect(logsAt).toBeGreaterThan(-1);
-    expect(rollbackAt).toBeGreaterThan(logsAt);
-  });
-});
 
 describe('compose database env', () => {
   it('entrega SITE_DATABASE_URL só ao site, nos dois Composes', () => {
@@ -297,12 +299,5 @@ describe('pasta dos anexos do log', () => {
     }
     expect(serviceBlock(devVps, 'bot')).toContain('volumes: !override');
     expect(production).not.toMatch(/^volumes:/mu);
-  });
-});
-
-describe('consulta de segredo ausente', () => {
-  it('publish-commands não usa doppler secrets get', () => {
-    const source = readFileSync(new URL('../.github/workflows/publish-commands.yml', import.meta.url), 'utf8');
-    expect(source).not.toContain('doppler secrets get');
   });
 });

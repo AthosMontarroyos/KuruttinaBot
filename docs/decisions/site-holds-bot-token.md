@@ -22,7 +22,7 @@ O processo do site, que atende a internet, passa a ter uma credencial com todos 
 4. **Autorização por servidor.** `GET /api/guilds/:guildId/channels|categories|roles` exige sessão e que o usuário administre aquele servidor (dono, Administrador ou Gerenciar servidor); sem isso responde 401 ou 404 sem consultar o Discord.
 5. **Volume limitado.** Cache de 30 segundos por caminho consultado, no máximo 300 respostas em memória e timeout de 5 segundos por chamada.
 6. **Escritas no Discord pelo site** (editar o perfil do bot, por exemplo) não existem hoje. Quando forem implementadas, entram em `discord.ts` com os mesmos controles e passam a ser listadas aqui.
-7. **Um só segredo.** O site usa o mesmo `DISCORD_BOT_TOKEN` do bot, do config Doppler do ambiente. Rotacionar no Developer Portal e no Doppler vale para os dois; reinicie `bot` e `site` depois. O Compose lista só o nome da chave, sem valor, e o gitleaks continua ativo.
+7. **Um só segredo.** O site usa o mesmo `DISCORD_BOT_TOKEN` do bot, do ambiente no Infisical. Rotacionar no Developer Portal e no Infisical (com as cópias do runtime) vale para os dois; reinicie `bot` e `site` depois. O Compose lista só o nome da chave, sem valor, e o gitleaks continua ativo.
 
 ## Estado
 

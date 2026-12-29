@@ -1,5 +1,9 @@
 name: Publicar comandos
 
+# Manual. A chave VPS_SSH_KEY do ambiente production só executa um comando na VPS: o authorized_keys dela fixa
+# `command="docker exec kuruttina-bot node dist/apps/bot/src/deployments/deploy-central.js"`, sem shell, pty nem
+# encaminhamento. O contêiner do bot já tem as variáveis de produção; o workflow não recebe segredo de aplicação.
+
 on:
   workflow_dispatch:
 
@@ -41,10 +45,6 @@ jobs:
           chmod 700 "${HOME}/.ssh"
           printf '%s\n' "${VPS_KNOWN_HOSTS}" | tr -d '\r' > "${HOME}/.ssh/known_hosts"
           chmod 644 "${HOME}/.ssh/known_hosts"
-          if [ ! -s "${HOME}/.ssh/known_hosts" ]; then
-            echo "O segredo VPS_KNOWN_HOSTS está vazio. Configure a chave de host fixada no ambiente production."
-            exit 1
-          fi
 
       - name: Publicar comandos
         env:
@@ -52,6 +52,7 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           set -euo pipefail
+          # O comando remoto é o forçado pela chave; nada é enviado por stdin.
           ssh -T \
             -i "${RUNNER_TEMP}/ssh/id" \
             -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
@@ -62,16 +63,7 @@ jobs:
             -o ConnectTimeout=20 \
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=4 \
-            "${VPS_USER}@${VPS_HOST}" \
-            bash -s <<'REMOTE'
-          set -euo pipefail
-          cd /home/prd/Projects/KuruttinaBot
-          if ! command -v doppler >/dev/null 2>&1; then
-            echo "A VPS precisa do Doppler CLI configurado para o usuário deploy."
-            exit 1
-          fi
-          doppler run -- docker compose run --rm --no-deps bot node dist/apps/bot/src/deployments/deploy-central.js
-          REMOTE
+            "${VPS_USER}@${VPS_HOST}" </dev/null
 
       - name: Apagar chave SSH
         if: always()

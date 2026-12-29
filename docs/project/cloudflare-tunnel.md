@@ -19,3 +19,7 @@ O bot não usa o túnel. A porta HTTP não deve ser aberta para acesso externo d
 ## Estado em dezembro de 2026
 
 O conector `cloudflared` roda no host da VPS para o túnel `kuruttina-production`, com configuração remota, e publica `kuruttina.kurutta.dev` em `http://127.0.0.1:3666`. Em 13 de dezembro de 2026 a publicação conferiu `https://kuruttina.kurutta.dev/healthz` com 200. O token do conector fica só no host, fora do repositório e dos contêineres.
+
+## Troca para a Hostinger — dezembro de 2026
+
+`kuruttina.kurutta.dev` sai do túnel `kuruttina-production`: o hostname passa a ser registro A para a VPS Hostinger, com proxy da Cloudflare, e o proxy do Coolify publica o serviço `site` ([ADR](../decisions/vps-hostinger-coolify.md)). A regra do hostname é removida do túnel na troca. O túnel continua na Contabo para `dev-kuruttina.kurutta.dev` (atrás do Cloudflare Access) até a migração do desenvolvimento.

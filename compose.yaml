@@ -1,6 +1,33 @@
 name: kuruttina
 
+# Produção: aplicação Docker Compose no Coolify da VPS Hostinger. O Coolify constrói as imagens deste arquivo no commit
+# fixado pela publicação (deploy.yml) e roda `docker compose up`. Os segredos vêm das variáveis do recurso no Coolify,
+# copiadas do Infisical (projeto KuruttinaBot, ambiente prd); cada serviço recebe só as chaves listadas no seu bloco.
+# O banco `kuruttina-db-prod` é outro recurso do mesmo projeto no Coolify e fica na rede externa `kuruttina-prd`.
+
 services:
+  # Roda uma vez a cada publicação, antes de bot e site. Sem DATABASE_MIGRATION_URL ela só registra a omissão.
+  # Falha aqui impede a recriação de bot e site: os contêineres anteriores continuam no ar.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: release
+    image: kuruttina-release
+    restart: "no"
+    environment:
+      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
+      DATABASE_CA: ${DATABASE_CA:-}
+    command:
+      - sh
+      - -c
+      - >-
+        if [ -z "$$(printf '%s' "$${DATABASE_MIGRATION_URL:-}" | tr -d '[:space:]')" ]; then
+        echo 'Migration ignorada: DATABASE_MIGRATION_URL ausente ou vazio.'; exit 0; fi;
+        exec node packages/database/cli.js migrate production
+    networks:
+      - kuruttina-prd
+
   bot:
     build:
       context: .
@@ -11,6 +38,9 @@ services:
     init: true
     restart: unless-stopped
     stop_grace_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       APP_ENV: production
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
@@ -29,6 +59,8 @@ services:
         target: /var/lib/kuruttina/log-files
         bind:
           create_host_path: false
+    networks:
+      - kuruttina-prd
 
   site:
     build:
@@ -39,6 +71,9 @@ services:
     init: true
     restart: unless-stopped
     stop_grace_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3666/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
@@ -56,19 +91,11 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       DATABASE_URL: ${SITE_DATABASE_URL:-}
       DATABASE_CA: ${DATABASE_CA:-}
-    ports:
-      - "127.0.0.1:3666:3666"
+    # Sem porta publicada: o domínio kuruttina.kurutta.dev é configurado no Coolify, que roteia pelo proxy dele
+    # para a porta 3666 deste serviço.
+    networks:
+      - kuruttina-prd
 
-  migrate:
-    profiles:
-      - release
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: release
-    image: kuruttina-release
-    restart: "no"
-    environment:
-      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
-      DATABASE_CA: ${DATABASE_CA:-}
-    command: ["node", "packages/database/cli.js", "migrate", "production"]
+networks:
+  kuruttina-prd:
+    external: true

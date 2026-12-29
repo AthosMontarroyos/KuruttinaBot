@@ -62,7 +62,7 @@ function readLocalEnvironment(): NodeJS.ProcessEnv {
 
 /**
  * Combina um `.env` local, se existir, com `process.env`.
- * `process.env` tem precedência. Doppler injeta os segredos nesse ambiente.
+ * `process.env` tem precedência. O runtime do ambiente (Coolify em produção, Doppler `dev` no development) injeta os segredos nesse ambiente.
  * `selectBotEnvironment` então extrai apenas as chaves consumidas pelo bot.
  */
 function loadBotEnvironment(): NodeJS.ProcessEnv {

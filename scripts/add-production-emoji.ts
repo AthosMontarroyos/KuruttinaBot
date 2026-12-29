@@ -144,7 +144,7 @@ export function maskSecret(secret: string, write: (chunk: string) => void): void
 export function normalizeBotToken(raw: string | undefined): string {
   const token = raw?.trim() ?? '';
   if (token.length === 0 || /[\s\0]/u.test(token)) {
-    throw new EmojiProdError('O segredo DISCORD_BOT_TOKEN não está disponível via Doppler.');
+    throw new EmojiProdError('O segredo DISCORD_BOT_TOKEN não está configurado no ambiente production.');
   }
   return token;
 }

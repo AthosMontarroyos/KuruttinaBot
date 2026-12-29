@@ -5,7 +5,8 @@ name: Adicionar emoji de produção
 # A origem é um ID, uma marcação <:nome:id> ou uma URL HTTPS. O nome é
 # opcional: vazio, o script deriva da marcação ou do arquivo. A imagem fica
 # só em memória e não entra no repositório.
-# DOPPLER_TOKEN do ambiente GitHub production é usado só aqui.
+# DISCORD_BOT_TOKEN do ambiente GitHub production é a cópia do token de produção (Infisical, ambiente prd)
+# e só é lido por este workflow.
 
 on:
   workflow_dispatch:
@@ -46,22 +47,19 @@ jobs:
       - name: Compilar o bot
         run: npm run bot build
 
-      - name: Instalar Doppler CLI
-        uses: dopplerhq/cli-action@v4
-
       - name: Criar emoji
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           EMOJI_NAME: ${{ inputs.name }}
           EMOJI_SOURCE: ${{ inputs.source }}
         run: |
           set -euo pipefail
-          if [ -z "${DOPPLER_TOKEN}" ]; then
-            echo "O segredo DOPPLER_TOKEN não está configurado no ambiente production."
+          if [ -z "${DISCORD_BOT_TOKEN//[[:space:]]/}" ]; then
+            echo "O segredo DISCORD_BOT_TOKEN não está configurado no ambiente production."
             exit 1
           fi
           if [ -z "${EMOJI_SOURCE}" ]; then
             echo "Informe o ID de um emoji, uma marcação ou uma URL HTTPS."
             exit 1
           fi
-          doppler run --only-secrets DISCORD_BOT_TOKEN -- node scripts/add-production-emoji.ts
+          node scripts/add-production-emoji.ts

@@ -510,8 +510,9 @@ describe('emoji-prod.yml', () => {
     expect(workflow).toMatch(/source:\n\s+description:.*\n\s+required: true/u);
     expect(workflow).toContain('npm ci --engine-strict');
     expect(workflow).toContain('npm run bot build');
-    expect(workflow).toContain('doppler run --only-secrets DISCORD_BOT_TOKEN -- node scripts/add-production-emoji.ts');
-    expect(workflow).not.toMatch(/echo [^"\n]*\$\{?DOPPLER_TOKEN/u);
+    expect(workflow).toContain('DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}');
+    expect(workflow).toContain('node scripts/add-production-emoji.ts');
+    expect(workflow.toLowerCase()).not.toContain('doppler');
     expect(workflow).not.toMatch(/echo [^"\n]*\$\{?DISCORD_BOT_TOKEN/u);
   });
 });

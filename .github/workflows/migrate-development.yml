@@ -1,7 +1,8 @@
 name: Migrar banco de desenvolvimento
 
-# Aplica as migrations do banco de desenvolvimento na VPS. Só roda por acionamento manual.
-# Não toca nos contêineres de produção: o checkout é uma cópia temporária do commit pedido.
+# Aplica as migrations no banco do ambiente kuruttina-main da caixa do Hermes. Só roda por acionamento manual.
+# Não toca na produção nem muda o checkout do ambiente: a caixa usa um checkout temporário do commit pedido.
+# A chave SSH tem comando forçado (/usr/local/sbin/hermes-github-dev) e daqui só vai "migrar <ref>".
 on:
   workflow_dispatch:
     inputs:
@@ -54,18 +55,38 @@ jobs:
             exit 1
           fi
 
-      - name: Aplicar migration na VPS
+      - name: Conferir a referência
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validar que a referência sai de main
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
           MIGRATE_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          if [[ ! "${MIGRATE_REF}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
-            echo "A referência informada tem caracteres não permitidos."
+          if [[ "${MIGRATE_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+            resolved=$(git rev-parse --verify --quiet "${MIGRATE_REF}^{commit}") || { echo "O commit ${MIGRATE_REF} não existe."; exit 1; }
+          elif git check-ref-format "refs/tags/${MIGRATE_REF}" && git rev-parse --verify --quiet "refs/tags/${MIGRATE_REF}^{commit}" >/dev/null; then
+            resolved=$(git rev-parse "refs/tags/${MIGRATE_REF}^{commit}")
+          else
+            echo "A referência informada precisa ser um SHA de 40 caracteres ou uma tag."
             exit 1
           fi
-          ssh -T \
+          if ! git merge-base --is-ancestor "${resolved}" origin/main; then
+            echo "O commit ${resolved} não é alcançável a partir de origin/main."
+            exit 1
+          fi
+          echo "RESOLVED_REF=${resolved}" >> "${GITHUB_ENV}"
+
+      - name: Aplicar migration na caixa do Hermes
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -n -T \
             -i "${RUNNER_TEMP}/ssh/id" \
             -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
             -o GlobalKnownHostsFile=/dev/null \
@@ -76,68 +97,10 @@ jobs:
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=4 \
             "${VPS_USER}@${VPS_HOST}" \
-            bash -s -- "${MIGRATE_REF}" <<'REMOTE' | tee "${RUNNER_TEMP}/migrate-development.log"
-          set -euo pipefail
-          # Checkout de desenvolvimento (usuário dev). Nunca o checkout de produção.
-          dev_checkout=/srv/kuruttina-dev/KuruttinaBot
-          cd "${dev_checkout}"
-          ref="$1"
-
-          git fetch --tags --prune origin
-
-          if [[ "${ref}" =~ ^[0-9a-f]{40}$ ]]; then
-            resolved=$(git rev-parse --verify --quiet "${ref}^{commit}") || {
-              echo "O commit ${ref} não existe no repositório da VPS."
-              exit 1
-            }
-          elif git check-ref-format "refs/tags/${ref}" && git rev-parse --verify --quiet "refs/tags/${ref}^{commit}" >/dev/null; then
-            resolved=$(git rev-parse "refs/tags/${ref}^{commit}")
-          else
-            echo "A referência informada precisa ser um SHA de 40 caracteres ou uma tag."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "${resolved}" origin/main; then
-            echo "O commit ${resolved} não é alcançável a partir de origin/main."
-            exit 1
-          fi
-
-          # Cópia temporária do commit: não altera o checkout usado pela publicação de produção.
-          work=$(mktemp -d)
-          trap 'rm -rf "${work}"' EXIT
-          git archive "${resolved}" | tar -x -C "${work}"
-          cd "${work}"
-
-          # Falha cedo: confere o Doppler do config dev antes de construir a imagem. O token de serviço do
-          # a conta dev é só do config dev e vale dentro do checkout de dev. O valor não é impresso.
-          for name in DATABASE_MIGRATION_URL DATABASE_CA; do
-            if ! (cd "${dev_checkout}" && doppler secrets get "${name}" --plain >/dev/null 2>&1); then
-              echo "O Doppler não respondeu para ${name} no config dev, ou o nome está ausente. Nenhuma migration foi aplicada."
-              exit 1
-            fi
-          done
-
-          image="kuruttina-migrate-development:${resolved:0:12}"
-          docker build --target release -t "${image}" .
-
-          # O segredo entra só pelo nome (-e NOME), sem ser impresso.
-          # Doppler config dev: DATABASE_MIGRATION_URL e DATABASE_CA.
-          # A rede kuruttina-dev é a do banco de desenvolvimento (kuruttina-db-dev); produção não está nela.
-          cd "${dev_checkout}"
-          doppler run --only-secrets DATABASE_MIGRATION_URL,DATABASE_CA -- sh -c '
-            if [ -z "${DATABASE_MIGRATION_URL:-}" ]; then
-              echo "DATABASE_MIGRATION_URL ausente ou vazio no Doppler dev. Nenhuma migration foi aplicada."
-              exit 1
-            fi
-            docker run --rm \
-              --network kuruttina-dev \
-              -e APP_ENV=development \
-              -e DATABASE_MIGRATION_URL \
-              -e DATABASE_CA \
-              "$0" node packages/database/cli.js migrate development
-          ' "${image}"
-
-          echo "Migration de desenvolvimento concluída para ${resolved}."
-          REMOTE
+            "migrar ${RESOLVED_REF}" | sed -E 's#postgres(ql)?://[^ ]*#<url>#g' | tee "${RUNNER_TEMP}/migrate-development.log"
+          grep -qE "^KURUTTINA_DEV_COMMIT=${RESOLVED_REF}$" "${RUNNER_TEMP}/migrate-development.log" \
+            || { echo "A caixa não confirmou a migration de ${RESOLVED_REF}."; exit 1; }
+          echo "Migration de desenvolvimento concluída para ${RESOLVED_REF}."
 
       - name: Apagar chave SSH
         if: always()

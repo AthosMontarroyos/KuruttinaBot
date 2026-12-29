@@ -353,7 +353,27 @@ describe('pasta dos anexos do log', () => {
     // O dev da VPS é independente da produção: não herda nem sobrescreve os Composes do Coolify.
     expect(devVps).not.toContain('!override');
     expect(serviceBlock(devVps, 'bot')).toContain('target: bot');
-    expect(read('../.github/workflows/deploy-development.yml')).toContain('-p kuruttina-dev -f ops/compose.dev-vps.yaml "$@"');
     for (const source of Object.values(productionFiles)) expect(source).not.toMatch(/^volumes:/mu);
+  });
+});
+
+describe('workflows de desenvolvimento na caixa do Hermes', () => {
+  const deployDev = read('../.github/workflows/deploy-development.yml');
+  const migrateDev = read('../.github/workflows/migrate-development.yml');
+  it('só mandam "publicar <ref>" ou "migrar <ref>" para a chave de comando forçado, sem Doppler nem script remoto', () => {
+    expect(deployDev).toContain('"publicar ${DEPLOY_REF}"');
+    expect(migrateDev).toContain('"migrar ${RESOLVED_REF}"');
+    for (const source of [deployDev, migrateDev]) {
+      expect(source.toLowerCase()).not.toContain('doppler');
+      expect(source).not.toContain('base64');
+      expect(source).not.toContain('bash -s');
+      expect(source).toContain('ssh -n -T');
+      expect(source).toContain('StrictHostKeyChecking=yes');
+      expect(source).toContain('KURUTTINA_DEV_COMMIT=');
+    }
+  });
+  it('a migration manual só aceita SHA ou tag alcançável a partir de main', () => {
+    expect(migrateDev).toContain('git merge-base --is-ancestor "${resolved}" origin/main');
+    expect(migrateDev).toContain('^[0-9a-f]{40}$');
   });
 });

@@ -1,7 +1,9 @@
 name: Publicar desenvolvimento
 
-# Atualiza o ambiente de desenvolvimento na VPS (projeto compose kuruttina-dev, banco kuruttina-db-dev).
-# Roda a cada push em main e, manualmente, para uma branch, tag ou SHA escolhida. Nunca toca na produção.
+# Atualiza o ambiente de desenvolvimento kuruttina-main na caixa do Hermes (Docker rootless do usuário hermes na
+# Hostinger). Roda a cada push em main e, manualmente, para uma branch, tag ou SHA escolhida. Nunca toca na produção.
+# A chave SSH tem comando forçado (/usr/local/sbin/hermes-github-dev): só aceita "publicar <ref>" e "migrar <ref>",
+# que chamam o comando `ambiente` da caixa. Os segredos de dev vêm do Infisical (projeto Hermes dev) na própria caixa.
 on:
   push:
     branches: [main]
@@ -62,7 +64,7 @@ jobs:
           printf '%s\n' "${VPS_KNOWN_HOSTS}" | tr -d '\r' > "${HOME}/.ssh/known_hosts"
           chmod 644 "${HOME}/.ssh/known_hosts"
 
-      - name: Publicar na VPS
+      - name: Publicar na caixa do Hermes
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -73,72 +75,7 @@ jobs:
             echo "A referência informada é inválida."
             exit 1
           fi
-          # O script remoto segue em base64 como argumento: o stdin do SSH fica vazio, então nenhum comando
-          # (docker compose run, por exemplo) consegue consumir o resto do script.
-          script=$(cat <<'REMOTE'
-          set -euo pipefail
-          ref="$1"
-          dir=/srv/kuruttina-dev/KuruttinaBot
-          cd "${dir}"
-          compose() { doppler run -- docker compose -p kuruttina-dev -f ops/compose.dev-vps.yaml "$@" </dev/null; }
-
-          git fetch --tags --prune origin
-          if git rev-parse --verify --quiet "refs/remotes/origin/${ref}^{commit}" >/dev/null; then
-            resolved=$(git rev-parse "refs/remotes/origin/${ref}^{commit}")
-          elif git rev-parse --verify --quiet "refs/tags/${ref}^{commit}" >/dev/null; then
-            resolved=$(git rev-parse "refs/tags/${ref}^{commit}")
-          elif [[ "${ref}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${ref}^{commit}" 2>/dev/null; then
-            resolved="${ref}"
-          else
-            echo "A referência ${ref} não existe no repositório da VPS."
-            exit 1
-          fi
-          git checkout -q --detach "${resolved}"
-          if [ ! -f ops/compose.dev-vps.yaml ]; then
-            echo "Este commit não tem ops/compose.dev-vps.yaml. Use um ref a partir da main atual."
-            exit 1
-          fi
-          if ! doppler secrets get DATABASE_URL --plain </dev/null >/dev/null 2>&1; then
-            echo "O Doppler (config dev) não respondeu. Nada foi alterado."
-            exit 1
-          fi
-
-          # Migrations do banco de desenvolvimento (kuruttina-db-dev, rede kuruttina-dev).
-          if doppler secrets get DATABASE_MIGRATION_URL --plain </dev/null 2>/dev/null | grep -q .; then
-            compose --profile release build migrate
-            compose --profile release run --rm -T --no-deps migrate
-          else
-            echo "Migration ignorada: DATABASE_MIGRATION_URL ausente no Doppler dev."
-          fi
-
-          site=0
-          if [ -f /srv/kuruttina-dev/site.enabled ]; then site=1; fi
-          if [ "${site}" = 1 ]; then
-            compose build bot site
-            compose up -d --no-deps bot site
-          else
-            compose build bot
-            compose up -d --no-deps bot
-            echo "Site de dev desligado: crie /srv/kuruttina-dev/site.enabled depois de ativar o Cloudflare Access."
-          fi
-
-          ok=0
-          for _ in $(seq 1 24); do
-            if docker logs kuruttina-dev-bot 2>&1 | grep -q 'Bot pronto'; then
-              if [ "${site}" = 0 ] || [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3667/healthz)" = 200 ]; then ok=1; break; fi
-            fi
-            sleep 5
-          done
-          if [ "${ok}" != 1 ]; then
-            echo "O dev não ficou pronto em 120 s. Últimas linhas do bot:"
-            docker logs --tail 40 kuruttina-dev-bot 2>&1 | sed -E 's#postgres(ql)?://[^ ]*#<url>#g'
-            exit 1
-          fi
-          printf 'KURUTTINA_DEV_REF=%s\n' "${ref}"
-          printf 'KURUTTINA_DEV_COMMIT=%s\n' "$(git rev-parse HEAD)"
-          REMOTE
-          )
-          payload=$(printf '%s\n' "${script}" | base64 -w0)
+          # O comando remoto é fixo no servidor; daqui só vai "publicar <ref>". O stdin fica vazio (-n).
           ssh -n -T \
             -i "${RUNNER_TEMP}/ssh/id" \
             -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
@@ -150,7 +87,7 @@ jobs:
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=4 \
             "${VPS_USER}@${VPS_HOST}" \
-            "bash -c \"\$(echo '${payload}' | base64 -d)\" _ '${DEPLOY_REF}'" | tee "${RUNNER_TEMP}/deploy-dev.log"
+            "publicar ${DEPLOY_REF}" | sed -E 's#postgres(ql)?://[^ ]*#<url>#g' | tee "${RUNNER_TEMP}/deploy-dev.log"
           commit=$(grep -E '^KURUTTINA_DEV_COMMIT=[0-9a-f]{40}$' "${RUNNER_TEMP}/deploy-dev.log" | tail -n 1 | cut -d= -f2 || true)
           if [ -z "${commit}" ]; then
             echo "O desenvolvimento não confirmou o commit publicado."
@@ -159,7 +96,7 @@ jobs:
           {
             echo "## Desenvolvimento"
             echo
-            echo "Publicado \`${DEPLOY_REF}\` (\`${commit}\`) em kuruttina-dev."
+            echo "Publicado \`${DEPLOY_REF}\` (\`${commit}\`) em kuruttina-main, na caixa do Hermes."
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Apagar chave SSH

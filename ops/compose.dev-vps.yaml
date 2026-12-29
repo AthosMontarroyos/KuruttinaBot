@@ -1,8 +1,9 @@
-# Ambiente de desenvolvimento na VPS Contabo. Usado SEMPRE com `-p kuruttina-dev`, sozinho, no checkout
-# /srv/kuruttina-dev/KuruttinaBot (usuário dev). É independente dos Composes de produção (que rodam no Coolify da
-# Hostinger) e não toca neles. Reproduz o que antes era compose.yaml + este override.
-# O site de dev escuta só em 127.0.0.1:3667; o túnel Cloudflare o publica em https://dev-kuruttina.kurutta.dev,
-# protegido por Cloudflare Access. O callback do Discord é https://dev-kuruttina.kurutta.dev/auth/callback.
+# Ambiente de desenvolvimento. Na caixa do Hermes (Docker rootless do usuário hermes na Hostinger) o comando
+# `ambiente` usa este arquivo com um ajuste por cima (/srv/hermes/projetos/kuruttina/compose.caixa.yaml), que dá a
+# cada ambiente rede, banco, imagens e pasta de anexos próprios e publica o site pelo Traefik da caixa.
+# O ambiente principal (kuruttina-main) atende em https://dev-kuruttina.kurutta.dev, atrás do Cloudflare Access;
+# o callback do Discord é https://dev-kuruttina.kurutta.dev/auth/callback. Independente dos Composes de produção
+# (Coolify) e não toca neles. Os segredos vêm do Infisical (projeto Hermes dev, pasta /kuruttina).
 name: kuruttina-dev
 
 services:

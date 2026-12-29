@@ -1,8 +1,10 @@
 name: Publicar comandos
 
 # Manual. A chave VPS_SSH_KEY do ambiente production só executa um comando na VPS: o authorized_keys dela fixa
-# `command="docker exec kuruttina-bot node dist/apps/bot/src/deployments/deploy-central.js"`, sem shell, pty nem
-# encaminhamento. O contêiner do bot já tem as variáveis de produção; o workflow não recebe segredo de aplicação.
+# `command="/usr/local/sbin/kuruttina-publish-commands"`, sem shell, pty nem encaminhamento. Esse script acha o
+# contêiner do bot de produção pelas labels do Compose (o Coolify ignora container_name) e roda nele
+# `node dist/apps/bot/src/deployments/deploy-central.js`. O contêiner já tem as variáveis de produção; o workflow
+# não recebe segredo de aplicação.
 
 on:
   workflow_dispatch:

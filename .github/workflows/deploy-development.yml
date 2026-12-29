@@ -80,7 +80,7 @@ jobs:
           ref="$1"
           dir=/srv/kuruttina-dev/KuruttinaBot
           cd "${dir}"
-          compose() { doppler run -- docker compose -p kuruttina-dev -f compose.yaml -f ops/compose.dev-vps.yaml "$@" </dev/null; }
+          compose() { doppler run -- docker compose -p kuruttina-dev -f ops/compose.dev-vps.yaml "$@" </dev/null; }
 
           git fetch --tags --prune origin
           if git rev-parse --verify --quiet "refs/remotes/origin/${ref}^{commit}" >/dev/null; then

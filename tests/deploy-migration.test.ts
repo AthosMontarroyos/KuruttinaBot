@@ -53,8 +53,31 @@ describe('migration no Compose de produção', () => {
     expect(migrate).not.toContain('profiles');
     expect(migrate).toContain('DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}');
     for (const name of ['bot', 'site']) {
-      expect(serviceBlock(productionCompose, name)).not.toContain('DATABASE_MIGRATION_URL');
+      expect(serviceBlock(productionCompose, name)).not.toContain('${DATABASE_MIGRATION_URL');
     }
+  });
+
+  it('cada serviço recebe só os seus segredos e zera os outros, porque o Coolify entrega o .env inteiro', () => {
+    const controls = new Set(['APP_ENV', 'SITE_URL', 'HOST', 'PORT']);
+    const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+    const secrets = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gmu)].map((m) => m[1] as string).filter((name) => !controls.has(name));
+    expect(secrets).toContain('DISCORD_PUBLIC_KEY');
+    const allowed: Record<string, string[]> = {
+      migrate: ['DATABASE_MIGRATION_URL', 'DATABASE_CA'],
+      bot: ['DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DATABASE_URL', 'DATABASE_CA', 'MESSAGE_CACHE_KEY'],
+      site: ['ASSETS_BASE_URL', 'DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DISCORD_CLIENT_SECRET', 'DATABASE_URL', 'DATABASE_CA'],
+    };
+    for (const [service, own] of Object.entries(allowed)) {
+      const block = serviceBlock(productionCompose, service);
+      for (const name of secrets) {
+        if (own.includes(name)) {
+          expect(block, `${service} recebe ${name}`).toMatch(new RegExp(`\\n {6}${name}: \\$\\{[A-Z_]+:-\\}`, 'u'));
+        } else {
+          expect(block, `${service} zera ${name}`).toContain(`\n      ${name}: ""`);
+        }
+      }
+    }
+    expect(productionCompose).not.toMatch(/^\s+container_name:/mu);
   });
 
   it('o site não publica porta no host: o Coolify roteia o domínio', () => {
@@ -151,6 +174,8 @@ describe('ops/coolify-deploy.sh', () => {
   it('fixa o commit, espera o deploy e confirma bot e site', () => {
     const run = runDeploy();
     expect(run.status).toBe(0);
+    // Coolify 4.7: o disparo do deploy é POST; GET responde "This endpoint has changed to a POST request".
+    expect(run.calls).toMatch(/^POST https:\/\/coolify\.test\/api\/v1\/deploy\?uuid=app-1&force=false/mu);
     expect(run.commit).toBe(SHA);
     expect(run.out).toContain(`KURUTTINA_DEPLOYED_COMMIT=${SHA}`);
     expect(run.out).toContain('KURUTTINA_DEPLOYED_REF=v1.2.3');
@@ -249,7 +274,7 @@ describe('compose database env', () => {
       const site = serviceBlock(source, 'site');
       expect(bot).toContain('DATABASE_URL: ${DATABASE_URL:-}');
       expect(bot).toContain('DATABASE_CA: ${DATABASE_CA:-}');
-      expect(bot).not.toContain('SITE_DATABASE_URL');
+      expect(bot).not.toContain('${SITE_DATABASE_URL');
       expect(site).toContain('DATABASE_URL: ${SITE_DATABASE_URL:-}');
       expect(site).toContain('DATABASE_CA: ${DATABASE_CA:-}');
       expect(site).not.toContain('DATABASE_URL: ${DATABASE_URL:-}');
@@ -273,7 +298,7 @@ describe('compose database env', () => {
     expect(serviceBlock(production, 'site')).toContain('DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}');
     expect(serviceBlock(production, 'site')).toContain('DISCORD_BOT_ID: ${DISCORD_BOT_ID:-}');
     expect(serviceBlock(production, 'site')).toContain('DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}');
-    expect(serviceBlock(production, 'bot')).not.toContain('DISCORD_CLIENT_SECRET');
+    expect(serviceBlock(production, 'bot')).not.toContain('${DISCORD_CLIENT_SECRET');
     expect(serviceBlock(production, 'site')).not.toContain('DISCORD_BOT_TOKEN_PRODUCTION');
   });
 
@@ -282,7 +307,7 @@ describe('compose database env', () => {
     const development = readFileSync(new URL('../compose.dev.yaml', import.meta.url), 'utf8');
     expect(serviceBlock(development, 'bot')).toContain('GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}');
     expect(serviceBlock(development, 'site')).not.toContain('GITHUB_WORKFLOW_TOKEN');
-    expect(production).not.toContain('GITHUB_WORKFLOW_TOKEN');
+    expect(production).not.toContain('${GITHUB_WORKFLOW_TOKEN');
   });
 });
 

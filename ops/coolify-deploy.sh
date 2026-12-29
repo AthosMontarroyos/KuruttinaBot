@@ -39,7 +39,7 @@ set_commit() {
 # Dispara o deploy e espera o Coolify terminar. Saída 0: finished. Saída 1: falhou ou estourou o tempo.
 run_deployment() {
   local deployment status deadline
-  deployment=$(api GET "/deploy?uuid=${COOLIFY_APP_UUID}&force=false" | jq -r '.deployments[0].deployment_uuid // empty')
+  deployment=$(api POST "/deploy?uuid=${COOLIFY_APP_UUID}&force=false" | jq -r '.deployments[0].deployment_uuid // empty')
   if [ -z "${deployment}" ]; then
     echo "O Coolify não devolveu o identificador do deploy."
     return 1

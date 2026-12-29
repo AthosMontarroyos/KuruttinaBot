@@ -16,14 +16,14 @@ Para rollback, execute o workflow Publicar produção manualmente e informe o SH
 
 A fonte é o Infisical (`https://secrets.kurutta.dev`), projeto `KuruttinaBot`, ambiente `prd`. A produção usa cópias:
 
-- Variáveis do recurso Docker Compose no Coolify: as que o `compose.yaml` interpola, cada serviço só com as suas.
+- Variáveis do recurso Docker Compose no Coolify: as que o `compose.yaml` interpola. O Coolify entrega o `.env` inteiro a todos os serviços; cada serviço zera no Compose os segredos que não são dele.
 - Ambiente GitHub `production`: `DISCORD_BOT_TOKEN` (só para `emoji-prod.yml`), `COOLIFY_API_TOKEN` e `COOLIFY_APP_UUID` (deploy) e `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS` (só para `publish-commands.yml`, com chave de comando forçado).
 
 Trocou um segredo: atualize no Infisical, copie para o Coolify (e para o GitHub, se for o token do emoji) e publique de novo ou reinicie o recurso. Nada disso é versionado.
 
 ## Comandos e emojis
 
-A publicação dos comandos Discord não entra nesse fluxo. Ela é manual, pelo workflow [publish-commands.yml](../../.github/workflows/publish-commands.yml), no mesmo ambiente e na mesma fila. A chave SSH desse workflow só executa `docker exec kuruttina-bot node dist/apps/bot/src/deployments/deploy-central.js` na VPS.
+A publicação dos comandos Discord não entra nesse fluxo. Ela é manual, pelo workflow [publish-commands.yml](../../.github/workflows/publish-commands.yml), no mesmo ambiente e na mesma fila. A chave SSH desse workflow só executa `/usr/local/sbin/kuruttina-publish-commands` na VPS, que acha o contêiner do bot de produção pelas labels do Compose e roda `node dist/apps/bot/src/deployments/deploy-central.js` nele.
 
 Application Emojis do bot de produção também ficam fora desse fluxo. O procedimento está em [Emojis de produção](emojis-prod.md): o workflow [emoji-prod.yml](../../.github/workflows/emoji-prod.yml) usa o mesmo ambiente `production` e só cria o emoji depois da aprovação dos revisores. `/dev emoji add` pode disparar essa execução; a aprovação não muda.
 

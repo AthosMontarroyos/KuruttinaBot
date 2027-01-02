@@ -91,7 +91,7 @@ describe('Compose de produção no Coolify', () => {
     expect(secrets).toContain('DISCORD_PUBLIC_KEY');
     const own: Record<keyof typeof productionFiles, string[]> = {
       migrate: ['DATABASE_MIGRATION_URL', 'DATABASE_CA'],
-      bot: ['DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DATABASE_URL', 'DATABASE_CA', 'MESSAGE_CACHE_KEY'],
+      bot: ['DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DATABASE_URL', 'DATABASE_CA', 'MESSAGE_CACHE_KEY', 'GITHUB_WORKFLOW_TOKEN'],
       site: ['ASSETS_BASE_URL', 'DISCORD_BOT_TOKEN', 'DISCORD_BOT_ID', 'DISCORD_CLIENT_SECRET', 'SITE_DATABASE_URL', 'DATABASE_CA'],
     };
     for (const [name, source] of Object.entries(productionFiles) as Array<[keyof typeof productionFiles, string]>) {
@@ -331,11 +331,13 @@ describe('compose database env', () => {
     expect(site).not.toContain('DISCORD_BOT_TOKEN_PRODUCTION');
   });
 
-  it('entrega GITHUB_WORKFLOW_TOKEN só ao bot de development', () => {
+  it('entrega GITHUB_WORKFLOW_TOKEN só aos bots', () => {
     const development = read('../compose.dev.yaml');
     expect(serviceBlock(development, 'bot')).toContain('GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}');
     expect(serviceBlock(development, 'site')).not.toContain('GITHUB_WORKFLOW_TOKEN');
-    for (const source of Object.values(productionFiles)) expect(source).not.toContain('GITHUB_WORKFLOW_TOKEN');
+    expect(serviceBlock(productionFiles.bot, 'bot')).toContain('GITHUB_WORKFLOW_TOKEN: ${GITHUB_WORKFLOW_TOKEN:-}');
+    expect(productionFiles.site).not.toContain('GITHUB_WORKFLOW_TOKEN');
+    expect(productionFiles.migrate).not.toContain('GITHUB_WORKFLOW_TOKEN');
   });
 });
 

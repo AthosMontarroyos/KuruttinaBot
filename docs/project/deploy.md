@@ -16,7 +16,7 @@ Para rollback, execute o workflow Publicar produção manualmente e informe o SH
 
 A fonte é o Infisical (`https://secrets.kurutta.dev`), projeto `KuruttinaBot`, ambiente `prd`. A produção usa cópias:
 
-- Variáveis de cada recurso no Coolify, só as do seu serviço: `kuruttina-migrate` (`DATABASE_MIGRATION_URL`, `DATABASE_CA`), `kuruttina-bot` (`DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DATABASE_URL`, `DATABASE_CA`, `MESSAGE_CACHE_KEY`) e `kuruttina-site` (`ASSETS_BASE_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DISCORD_CLIENT_SECRET`, `SITE_DATABASE_URL`, `DATABASE_CA`). O Coolify entrega o `.env` inteiro de um recurso a todos os serviços dele, por isso são três recursos.
+- Variáveis de cada recurso no Coolify, só as do seu serviço: `kuruttina-migrate` (`DATABASE_MIGRATION_URL`, `DATABASE_CA`), `kuruttina-bot` (`DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DATABASE_URL`, `DATABASE_CA`, `MESSAGE_CACHE_KEY`, `GITHUB_WORKFLOW_TOKEN`) e `kuruttina-site` (`ASSETS_BASE_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_BOT_ID`, `DISCORD_CLIENT_SECRET`, `SITE_DATABASE_URL`, `DATABASE_CA`). O Coolify entrega o `.env` inteiro de um recurso a todos os serviços dele, por isso são três recursos.
 - Ambiente GitHub `production`: `DISCORD_BOT_TOKEN` (só para `emoji-prod.yml`), `COOLIFY_API_TOKEN`, `COOLIFY_MIGRATE_UUID`, `COOLIFY_BOT_UUID` e `COOLIFY_SITE_UUID` (deploy) e `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS` (só para `publish-commands.yml`, com chave de comando forçado).
 
 Trocou um segredo: atualize no Infisical, copie para os recursos que o usam (e para o GitHub, se for o token do emoji) e publique de novo ou reinicie esses recursos. Nada disso é versionado.

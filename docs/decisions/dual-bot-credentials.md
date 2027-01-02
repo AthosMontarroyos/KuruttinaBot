@@ -49,3 +49,7 @@ Um bot `production` continua rejeitando um banco de development: o startup confe
 ## Atualização — 2 de novembro de 2026
 
 `/dev emoji add` passa a disparar `emoji-prod.yml` em `main` pela API `workflow_dispatch`. O bot continua sem o token de production e sem criar o emoji. A aprovação dos revisores do ambiente GitHub `production` permanece no workflow. O disparo usa `GITHUB_WORKFLOW_TOKEN`, opcional, somente no config Doppler `dev`: um PAT fine-grained com Actions de leitura e escrita só neste repositório. Sem esse segredo o comando volta à orientação manual e o processo não falha. O token não é registrado em log. O `compose.yaml` de produção não o recebe.
+
+## Atualização — 2 de janeiro de 2027
+
+As funções do bot de development passam para o bot de production, publicadas pela guilda registrada em `bot_dev_guilds`. O serviço `bot` de production passa a receber `GITHUB_WORKFLOW_TOKEN`, para `/dev emoji add` disparar `emoji-prod.yml`. O PAT é fine-grained, com Actions só neste repositório; a aprovação dos revisores no ambiente `production` permanece. Isto substitui, na atualização de 2 de novembro de 2026, o trecho que deixava o token só no development.

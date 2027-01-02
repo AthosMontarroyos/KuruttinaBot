@@ -34,3 +34,13 @@ A troca da Contabo para a Hostinger aceita alguns minutos sem bot e sem Home: o 
 - Memória agregada continua com teto operacional de 70% estável e picos abaixo de 90%, agora somando os serviços de infraestrutura da mesma VPS.
 
 Responsável: Athos Montarroyos.
+
+## Atualização — 2 de janeiro de 2027
+
+Estado conferido na VPS. Onde divergir do texto acima, vale esta seção.
+
+- **Infisical:** roda dentro do Coolify, não como projeto do Docker Manager. O n8n segue como projeto Compose próprio.
+- **Desenvolvimento:** o usuário `hermes` e a caixa descrita não existem nesta VPS. Onde o dev vai rodar está em aberto; os workflows de development dependem disso.
+- **Backup:** timer `kuruttina-backup` no host, diário às 03:30 (America/Sao_Paulo), com o banco do bot (dados e roles) e o do Infisical, 14 diários e 8 semanais, cópia no prefixo `hostinger/` do bucket `kuruttina-db-backups`. Restauração testada com `kuruttina-restore-test`.
+- **SSH:** somente chave; senha desligada em `/etc/ssh/sshd_config.d/00-hardening.conf`.
+- **Assets:** domínio próprio `assets-kuruttina.kurutta.dev`.

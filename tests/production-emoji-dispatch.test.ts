@@ -33,7 +33,7 @@ const ATTACHMENT: EmojiAttachment = {
   contentType: 'image/png',
 };
 const DISPATCH_URL =
-  'https://api.github.com/repos/AthosMontarroyos/KuruttinaBot/actions/workflows/emoji-prod.yml/dispatches';
+  'https://api.github.com/repos/AthosMontarroyos/kuruttina/actions/workflows/emoji-prod.yml/dispatches';
 
 const full = new PermissionsBitField(PermissionFlagsBits.Administrator);
 

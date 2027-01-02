@@ -5,8 +5,8 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Licença AGPL-3.0" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue"></a>
-  <a href="https://github.com/AthosMontarroyos/KuruttinaBot/actions/workflows/quality.yml"><img alt="Quality" src="https://github.com/AthosMontarroyos/KuruttinaBot/actions/workflows/quality.yml/badge.svg"></a>
-  <a href="https://github.com/AthosMontarroyos/KuruttinaBot/actions/workflows/gitleaks.yml"><img alt="Gitleaks" src="https://github.com/AthosMontarroyos/KuruttinaBot/actions/workflows/gitleaks.yml/badge.svg"></a>
+  <a href="https://github.com/AthosMontarroyos/kuruttina/actions/workflows/quality.yml"><img alt="Quality" src="https://github.com/AthosMontarroyos/kuruttina/actions/workflows/quality.yml/badge.svg"></a>
+  <a href="https://github.com/AthosMontarroyos/kuruttina/actions/workflows/gitleaks.yml"><img alt="Gitleaks" src="https://github.com/AthosMontarroyos/kuruttina/actions/workflows/gitleaks.yml/badge.svg"></a>
 </p>
 
 **Em operação · desenvolvimento ativo**

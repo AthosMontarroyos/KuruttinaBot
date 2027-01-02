@@ -1,7 +1,7 @@
 import type { ProductionEmojiDispatchPort } from '#bot/command-system/types.js';
 
 const OWNER = 'AthosMontarroyos';
-const REPO = 'KuruttinaBot';
+const REPO = 'kuruttina';
 const WORKFLOW_FILE = 'emoji-prod.yml';
 const REF = 'main';
 

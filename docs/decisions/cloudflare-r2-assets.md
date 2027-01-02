@@ -10,7 +10,7 @@ Os 135 arquivos de imagem ocupavam aproximadamente 165 MB, acima do limite real 
 
 O bucket R2 `kurrutina-bot-pictures` é a origem operacional compartilhada. Features que consomem mídia recebem uma `ASSETS_BASE_URL` HTTPS e armazenam somente caminhos relativos; processos sem consumidor não recebem a variável. `Pictures/` não é versionada; o backup fora do repositório permanece sob responsabilidade do mantenedor. Não há automação de gerenciamento de R2 neste projeto; veja o [registro de ferramentas aposentadas](../project/tooling-retirement.md).
 
-O endpoint público `r2.dev` atende provisoriamente. Antes do uso de produção sustentado, o bucket deve receber um domínio próprio para cache e confiabilidade adequados.
+O bucket é servido pelo domínio próprio `assets-kuruttina.kurutta.dev` desde 2 de janeiro de 2027.
 
 ## Impacto e controles
 
